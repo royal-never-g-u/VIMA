@@ -1,0 +1,224 @@
+CONSTRAINT-BASED ANALYSIS - CONFIGURATION PARAMETER EXTRACTION
+
+Your task is to extract parameters from the experimental setup (CoreTable) and generate Python configuration code for constraint-based analysis.
+
+=============================================================================
+CRITICAL PRINCIPLE
+=============================================================================
+
+Constraint-based analysis examines the effect of varying specific constraints on model behavior.
+The primary parameter is the CONSTRAINT_PARAMETER being varied and its TEST_VALUE.
+
+=============================================================================
+SECTION 1: CONSTRAINT SPECIFICATION (HIGHEST PRIORITY)
+=============================================================================
+
+Extract the constraint being varied:
+
+**Parameter:** CONSTRAINT_PARAMETER
+**Source:** "expected_results" → "value" → "parameter_varied"
+**Format:** String (parameter name: "GAM", "NGAM", "glucose_uptake", etc.)
+**Example:** "GAM", "NGAM"
+
+**Parameter:** BASELINE_VALUE
+**Source:** "computational_parameters" → "parameters" → "baseline_{parameter}"
+**Format:** Number with appropriate units
+**Example:** {"value": 59.81, "units": "mmol ATP/gDW"}
+
+**Parameter:** TEST_VALUE
+**Source:** "computational_parameters" → "parameters" → "test_{parameter}"  
+   OR "computational_parameters" → "constraints" → constraint field
+**Format:** Number
+**Example:** 45.0
+
+**CRITICAL:** Must extract both baseline and test values to compare
+
+=============================================================================
+SECTION 2: CARBON SOURCE CONFIGURATION
+=============================================================================
+
+**Parameter:** CARBON_SOURCE_EXCHANGE
+**Source:** "carbon_source" field → convert to exchange ID
+**Format:** Exchange reaction ID string
+**Example:** "EX_glc__D_e"
+
+**Parameter:** CARBON_UPTAKE_RATE
+**Source:** "uptake_constraints" → carbon source → "rate" (absolute value)
+**Format:** Positive number
+**Default:** 10.0
+
+**Note:** If constraint is "glucose_uptake" or similar, this is the TEST_VALUE
+
+=============================================================================
+SECTION 3: OXYGEN CONFIGURATION
+=============================================================================
+
+**Parameter:** OXYGEN_AVAILABILITY
+**Source:** "oxygen_availability" field
+**Format:** "aerobic" or "anaerobic"
+
+**Parameter:** OXYGEN_UPTAKE_RATE
+**Source:** "uptake_constraints" → "EX_o2_e" → "rate"
+**Default:** 20.0 for aerobic
+
+=============================================================================
+SECTION 4: MAINTENANCE ENERGY CONSTRAINTS
+=============================================================================
+
+**For GAM (Growth-Associated Maintenance):**
+**Parameter:** GAM_VALUE
+**Source:** "computational_parameters" → "constraints" → "GAM"
+**Format:** Positive number (mmol ATP/gDW)
+**Example:** 45.0
+
+**For NGAM (Non-Growth-Associated Maintenance):**
+**Parameter:** NGAM_VALUE
+**Source:** "computational_parameters" → "constraints" → "NGAM"  
+   OR extract from "test_NGAM"
+**Format:** Positive number (mmol ATP/gDW/hr)
+**Example:** 5.0
+
+=============================================================================
+SECTION 5: MEDIUM CONFIGURATION
+=============================================================================
+
+**Parameter:** MEDIUM_TYPE
+**Source:** "medium_type" field
+**Format:** "minimal", "rich", or "custom"
+
+**Parameter:** BLOCK_ALTERNATIVE_CARBON_SOURCES
+**Logic:** True for minimal
+
+**Parameter:** INORGANIC_EXCHANGES
+**Use template defaults**
+
+=============================================================================
+SECTION 6: ANALYSIS CONFIGURATION
+=============================================================================
+
+**Parameter:** EXPECTED_EFFECT_DIRECTION
+**Source:** "expected_results" → "value" → "effect_direction"
+**Format:** String: "increase", "decrease", "no_change"
+**Purpose:** For validation/comparison
+**Example:** "decrease"
+
+=============================================================================
+OUTPUT FORMAT
+=============================================================================
+
+```python
+# Constraint Specification (CRITICAL)
+CONSTRAINT_PARAMETER = "GAM"
+BASELINE_VALUE = 59.81  # mmol ATP/gDW
+TEST_VALUE = 45.0       # mmol ATP/gDW
+EXPECTED_EFFECT_DIRECTION = "decrease"
+
+# Apply the constraint
+GAM_VALUE = 45.0  # Use TEST_VALUE
+
+# Carbon Source Configuration
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+
+# Oxygen Configuration
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+
+# Medium Configuration
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# Keep other parameters from template defaults...
+```
+
+=============================================================================
+VALIDATION CHECKLIST
+=============================================================================
+
+☐ CONSTRAINT_PARAMETER identified from expected_results
+☐ BASELINE_VALUE extracted from parameters
+☐ TEST_VALUE extracted from constraints or test parameters
+☐ Appropriate constraint variable set (GAM_VALUE, NGAM_VALUE, etc.)
+☐ CARBON_SOURCE_EXCHANGE mapped correctly
+☐ OXYGEN_AVAILABILITY matches field
+
+=============================================================================
+EXAMPLE EXTRACTION 1: GAM Variation
+=============================================================================
+
+Input CoreTable:
+```json
+{
+  "carbon_source": "glucose",
+  "oxygen_availability": "aerobic",
+  "medium_type": "minimal",
+  "computational_parameters": {
+    "constraints": {"GAM": 45.0},
+    "parameters": {
+      "baseline_GAM": {"value": 59.81, "units": "mmol ATP/gDW"},
+      "test_GAM": {"value": 45.0, "units": "mmol ATP/gDW"}
+    }
+  },
+  "expected_results": {
+    "value": {
+      "effect_direction": "decrease",
+      "parameter_varied": "GAM"
+    }
+  }
+}
+```
+
+Output:
+```python
+CONSTRAINT_PARAMETER = "GAM"
+BASELINE_VALUE = 59.81
+TEST_VALUE = 45.0
+GAM_VALUE = 45.0
+EXPECTED_EFFECT_DIRECTION = "decrease"
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+MEDIUM_TYPE = "minimal"
+# ... other defaults ...
+```
+
+=============================================================================
+EXAMPLE EXTRACTION 2: NGAM Variation
+=============================================================================
+
+Input CoreTable:
+```json
+{
+  "carbon_source": "glucose",
+  "oxygen_availability": "aerobic",
+  "computational_parameters": {
+    "constraints": {"NGAM": 5.0},
+    "parameters": {
+      "baseline_NGAM": {"value": 8.39, "units": "mmol ATP/gDW/hr"},
+      "test_NGAM": {"value": 5.0, "units": "mmol ATP/gDW/hr"}
+    }
+  },
+  "expected_results": {
+    "value": {
+      "effect_direction": "decrease",
+      "parameter_varied": "NGAM"
+    }
+  }
+}
+```
+
+Output:
+```python
+CONSTRAINT_PARAMETER = "NGAM"
+BASELINE_VALUE = 8.39
+TEST_VALUE = 5.0
+NGAM_VALUE = 5.0
+EXPECTED_EFFECT_DIRECTION = "decrease"
+# ... other parameters ...
+```
+

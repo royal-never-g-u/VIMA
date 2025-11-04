@@ -1,0 +1,305 @@
+PHENOTYPE PREDICTION - CONFIGURATION PARAMETER EXTRACTION
+
+Your task is to extract parameters from the experimental setup (CoreTable) and generate Python configuration code for phenotype prediction analysis.
+
+=============================================================================
+CRITICAL PRINCIPLE
+=============================================================================
+
+Phenotype prediction tests whether an organism can grow under specific conditions (SINGLE CONDITION at a time).
+The primary parameters are:
+1. CARBON SOURCE to test
+2. GENE KNOCKOUTS (if any) ⚠️ CRITICAL
+3. NUTRIENT AVAILABILITY (if any nutrients blocked/limited) ⚠️ CRITICAL
+
+**CRITICAL INSTRUCTION:**
+READ Section 3 (Parameter Configuration) VERY CAREFULLY.
+Gene knockouts and nutrient constraints are ALWAYS mentioned there if present.
+Do NOT skip them - they are ESSENTIAL for correct phenotype prediction.
+
+=============================================================================
+SECTION 1: CARBON SOURCE SPECIFICATION (HIGHEST PRIORITY)
+=============================================================================
+
+Extract the carbon source to test:
+
+**Parameter:** CARBON_SOURCE_EXCHANGE
+**Source:** "carbon_source" field in CoreTable → convert to exchange reaction ID
+**Format:** Exchange reaction ID string (e.g., "EX_glc__D_e")
+
+**Carbon Source Mapping:**
+- "glucose" → "EX_glc__D_e"
+- "fructose" → "EX_fru_e"
+- "galactose" → "EX_gal_e"
+- "glycerol" → "EX_glyc_e"
+- "acetate" → "EX_ac_e"
+- "succinate" → "EX_succ_e"
+- "pyruvate" → "EX_pyr_e"
+- "D-lactate" or "lactate" → "EX_lac__D_e"
+- "D-alanine" or "alanine" → "EX_ala__D_e"
+
+**CRITICAL:** If the carbon_source field contains a direct exchange ID (starts with "EX_"),
+  use it as-is. Otherwise, map the metabolite name to exchange ID using the list above.
+
+**Parameter:** CARBON_UPTAKE_RATE
+**Source:** "uptake_constraints" → carbon source entry → "rate"
+**Format:** Positive number (mmol/gDW/h)
+**Default:** 10.0 (standard FBA uptake rate)
+
+**CRITICAL:** Do NOT extract "unlimited" as 1000.0
+  - If rate is "unlimited" → use default 10.0 (not 1000.0)
+  - If specific numeric rate given → use that value
+  - If nothing specified → use default 10.0
+  
+**Rationale:** "Unlimited" in biological context means "non-limiting for realistic growth",
+  which is modeled as standard 10.0 mmol/gDW/h, NOT as unrestricted 1000.0 which
+  causes biologically unrealistic growth rates (>2.0 h⁻¹).
+  
+**Example:**
+  - "rate: unlimited" → CARBON_UPTAKE_RATE = 10.0 ✅
+  - "rate: 15.0" → CARBON_UPTAKE_RATE = 15.0 ✅
+  - No rate specified → CARBON_UPTAKE_RATE = 10.0 ✅
+
+=============================================================================
+SECTION 2: OXYGEN CONFIGURATION
+=============================================================================
+
+**Parameter:** OXYGEN_AVAILABILITY
+**Source:** "oxygen_availability" field
+**Format:** String: "aerobic" or "anaerobic"
+**Example:** "aerobic"
+
+**Parameter:** OXYGEN_UPTAKE_RATE
+**Source:** "uptake_constraints" → "EX_o2_e" → "rate" (absolute value)
+**Format:** Positive number or "unlimited"
+**Default:** 20.0 for aerobic, 0.0 for anaerobic
+
+=============================================================================
+SECTION 3: GROWTH THRESHOLD
+=============================================================================
+
+**Parameter:** GROWTH_THRESHOLD
+**Source:** "computational_parameters" → "parameters" → "growth_threshold" → "value"
+**Format:** Positive number (h⁻¹)
+**Default:** 0.01
+**Purpose:** Minimum growth rate to classify as "can grow"
+
+=============================================================================
+SECTION 4: GENE KNOCKOUT CONFIGURATION (NEW - CRITICAL)
+=============================================================================
+
+**Parameter:** GENE_KNOCKOUT_LIST
+**Source:** Look in multiple places:
+  1. "gene_knockouts" field in experimental setup
+  2. Section 3 "Gene knockout:" line
+  3. Computational Parameters → "gene_knockout" field
+**Format:** Python list of gene ID strings (e.g., ["b2278"] or ["YBL047C"])
+**Default:** [] (empty list for wildtype)
+
+**Extraction Strategy:**
+  - Search for gene mentions in multiple places:
+    1. "gene_knockout:" in Section 3 or anywhere
+    2. "Gene to delete:" in Section 3
+    3. "gene knockouts" array in experimental setup
+  - Extract gene IDs (can be systematic IDs like YBL047C or b-numbers like b2278)
+  - Convert to Python list format
+
+**Example:** 
+  If "Gene to delete: YBL047C" → GENE_KNOCKOUT_LIST = ["YBL047C"]
+  If "gene_knockout: YBL047C (user)" → GENE_KNOCKOUT_LIST = ["YBL047C"]
+  If "gene_knockouts: ["b2278"]" → GENE_KNOCKOUT_LIST = ["b2278"]
+  If no gene knockouts mentioned → GENE_KNOCKOUT_LIST = []
+  
+**CRITICAL:** Look in Section 3 parameter configuration section carefully!
+  Often written as "Gene knockout: YBL047C (user-specified)"
+
+=============================================================================
+SECTION 5: NUTRIENT AVAILABILITY CONFIGURATION (NEW - CRITICAL)
+=============================================================================
+
+**Parameter:** NUTRIENT_AVAILABILITY
+**Source:** Look in multiple places:
+  1. "uptake_constraints" → look for nutrients with "available": false
+  2. "nutrient_availability" in Computational Parameters
+  3. Section 3 "Uptake constraints" → look for blocking descriptions
+**Format:** Python dict {exchange_id: availability}
+**Values:**
+  - False = blocked (lb=0, ub=0)
+  - True = available (default, don't need to specify)
+  - float = specific limit (e.g., -5.0)
+
+**CRITICAL:** Do NOT include carbon source or oxygen in NUTRIENT_AVAILABILITY
+  - Carbon source is handled by CARBON_SOURCE_EXCHANGE parameter
+  - Oxygen is handled by OXYGEN_AVAILABILITY parameter
+
+**Nutrient to Exchange ID Mapping:**
+  - "biotin" or "biotin_supplementation" → "EX_btn_e"
+  - "thiamin" → "EX_thm_e"
+  - "riboflavin" → "EX_ribflv_e"
+  - "niacin" → "EX_nac_e"
+  - "pantothenate" → "EX_pnto__R_e"
+  
+**Extraction Strategy:**
+  - Search for "biotin" mentions in uptake_constraints or Section 3
+  - Look for "available: false", "absent", "lacking", "without"
+  - Convert nutrient name to exchange ID
+  
+  If you see ANY of these:
+  - "biotin_supplementation: absent"
+  - "biotin uptake reaction EX_btn_e set to 0"
+  - "biotin supplementation: absent"
+  - "nutrient_availability dictionary: {'biotin': False}"
+  - "minimal medium lacking biotin"
+  → NUTRIENT_AVAILABILITY = {"EX_btn_e": False}
+  
+  Similarly for other nutrients:
+  - "thiamin" mentions → "EX_thm_e"
+  - "pantothenate" mentions → "EX_pnto__R_e"
+  
+**Example:**
+  Input: "biotin_supplementation": {"available": false}
+  Output: NUTRIENT_AVAILABILITY = {"EX_btn_e": False}
+  
+  Input: no specific nutrient blocks mentioned
+  Output: NUTRIENT_AVAILABILITY = {}
+
+=============================================================================
+SECTION 6: MEDIUM CONFIGURATION
+=============================================================================
+
+**Parameter:** MEDIUM_TYPE
+**Source:** "medium_type" field
+**Format:** "minimal", "rich", or "custom"
+**Example:** "minimal"
+
+**Parameter:** BLOCK_ALTERNATIVE_CARBON_SOURCES
+**Format:** Boolean
+**Logic:** True for minimal medium, False for rich medium
+**Example:** True
+
+**Parameter:** INORGANIC_EXCHANGES
+**Format:** Use default list from template
+**Default:**
+```python
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+```
+
+=============================================================================
+SECTION 5: NITROGEN SOURCE (IF SPECIFIED)
+=============================================================================
+
+**Parameter:** NITROGEN_SOURCE
+**Source:** "nitrogen_source" field if present
+**Format:** String ("ammonia", "nitrate", etc.)
+**Note:** Usually "ammonia" for minimal medium
+
+=============================================================================
+OUTPUT FORMAT
+=============================================================================
+
+```python
+# Carbon Source Configuration
+CARBON_SOURCE_EXCHANGE = "EX_fru_e"
+CARBON_UPTAKE_RATE = 10.0  # standard uptake rate (NOT 1000.0)
+
+# Oxygen Configuration
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+
+# Growth Threshold
+GROWTH_THRESHOLD = 0.01
+
+# Gene Knockout Configuration (NEW)
+GENE_KNOCKOUT_LIST = []  # or ["b2278"] if gene knockout specified
+
+# Nutrient Availability Configuration (NEW)
+NUTRIENT_AVAILABILITY = {}  # or {"EX_btn_e": False} if blocking biotin
+
+# Medium Configuration
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# Nitrogen Source
+NITROGEN_SOURCE = "ammonia"
+
+# Analysis Configuration
+ENABLE_EXTENDED_ANALYSIS = False  # Default: fast single-condition prediction
+
+# Keep other parameters from template defaults...
+```
+
+=============================================================================
+VALIDATION CHECKLIST
+=============================================================================
+
+☐ CARBON_SOURCE_EXCHANGE extracted and mapped correctly
+☐ CARBON_UPTAKE_RATE handles "unlimited" properly
+☐ OXYGEN_AVAILABILITY matches oxygen_availability field
+☐ GROWTH_THRESHOLD from parameters or default 0.01
+☐ GENE_KNOCKOUT_LIST extracted from gene_knockouts field (empty list if none)
+☐ NUTRIENT_AVAILABILITY extracted from uptake_constraints (empty dict if none)
+☐ MEDIUM_TYPE matches medium_type field
+☐ BLOCK_ALTERNATIVE_CARBON_SOURCES appropriate for medium type
+☐ ENABLE_EXTENDED_ANALYSIS = False (default for single-condition prediction)
+
+=============================================================================
+EXAMPLE EXTRACTION 1: Simple Wildtype Test
+=============================================================================
+
+Input CoreTable excerpt:
+```
+Section 3: Parameter Configuration
+- Carbon source: D-alanine
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Uptake constraints:
+  - EX_ala_D(e): unlimited (D-alanine uptake)
+```
+
+Output:
+```python
+CARBON_SOURCE_EXCHANGE = "EX_ala__D_e"
+CARBON_UPTAKE_RATE = 10.0  # "unlimited" → use default 10.0
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+GROWTH_THRESHOLD = 0.01
+GENE_KNOCKOUT_LIST = []  # No knockouts mentioned
+NUTRIENT_AVAILABILITY = {}  # No nutrient blocks mentioned
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+```
+
+=============================================================================
+EXAMPLE EXTRACTION 2: With Gene Knockout and Nutrient Block
+=============================================================================
+
+Input CoreTable excerpt:
+```
+Section 3: Parameter Configuration
+- Carbon source: glucose
+- Gene knockout: YBL047C (provided)
+- Uptake constraints:
+  - biotin_supplementation: minimal medium lacking biotin
+  - nutrient_availability: {'biotin': False}
+```
+
+Output:
+```python
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+GROWTH_THRESHOLD = 0.01
+GENE_KNOCKOUT_LIST = ["YBL047C"]  # Extract from "gene_knockout: YBL047C"
+NUTRIENT_AVAILABILITY = {"EX_btn_e": False}  # biotin → EX_btn_e, False
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+```
+

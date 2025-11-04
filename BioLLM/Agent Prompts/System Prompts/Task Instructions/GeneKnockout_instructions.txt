@@ -1,0 +1,403 @@
+GENE KNOCKOUT ANALYSIS - CONFIGURATION PARAMETER EXTRACTION
+
+Your task is to extract parameters from the experimental setup (CoreTable) and generate Python configuration code for gene knockout analysis.
+
+=============================================================================
+CRITICAL PRINCIPLE
+=============================================================================
+
+Gene knockout analysis tests the effect of SPECIFIC genes that the user wants to knock out.
+DO NOT select genes randomly or use selection strategies as the primary approach.
+ALWAYS extract the exact genes the user specifies in their CoreTable.
+
+=============================================================================
+SECTION 1: GENE KNOCKOUT SPECIFICATION (HIGHEST PRIORITY)
+=============================================================================
+
+Extract the list of genes to knock out:
+
+**Parameter:** GENE_KNOCKOUT_LIST
+**Source:** Look for "gene_knockouts" field in CoreTable
+**Format:** Python list of strings
+**Example:** ["b0025"] or ["b0048", "b0123"]
+
+**CRITICAL RULES:**
+- This is the MOST IMPORTANT parameter
+- Extract EXACT gene IDs from user input
+- Preserve case and format exactly as provided (e.g., "b0025" not "B0025", "YLR304C" not "ylr304c")
+- If multiple genes specified, include ALL in the list
+- Do NOT substitute with gene selection strategies
+- Do NOT use defaults - this must come from user input
+
+**Examples:**
+```python
+# Single gene knockout
+GENE_KNOCKOUT_LIST = ["b0025"]
+
+# Multiple gene knockout
+GENE_KNOCKOUT_LIST = ["b0048", "b0123", "b0456"]
+
+# Yeast gene
+GENE_KNOCKOUT_LIST = ["YLR304C"]
+```
+
+=============================================================================
+SECTION 2: CARBON SOURCE CONFIGURATION
+=============================================================================
+
+Extract carbon source information from experimental setup:
+
+**Parameter:** CARBON_SOURCE_EXCHANGE
+**Source:** "carbon_source" field in CoreTable → convert to exchange reaction ID
+**Format:** Exchange reaction ID string (e.g., "EX_glc__D_e")
+
+**Carbon Source Mapping (E. coli models):**
+- "glucose" → "EX_glc__D_e"
+- "glycerol" → "EX_glyc_e"  
+- "acetate" → "EX_ac_e"
+- "succinate" → "EX_succ_e"
+- "pyruvate" → "EX_pyr_e"
+- "lactate" → "EX_lac__D_e"
+- "fructose" → "EX_fru_e"
+- "galactose" → "EX_gal_e"
+
+**Parameter:** CARBON_UPTAKE_RATE
+**Source:** "uptake_constraints" → find carbon source exchange → "rate" field (take absolute value)
+**Format:** Positive number (mmol/gDW/h)
+**Default:** 10.0 if not explicitly specified in uptake_constraints
+**Example:** If EX_glc_e: {"rate": -10.0} → CARBON_UPTAKE_RATE = 10.0
+
+**CRITICAL:** 
+- Do NOT extract "suggested" or "proposed" values
+- Only extract confirmed numeric values from uptake_constraints
+- If uptake_constraints field is empty or missing rate, use default 10.0
+
+=============================================================================
+SECTION 3: OXYGEN CONFIGURATION
+=============================================================================
+
+Extract oxygen availability from experimental conditions:
+
+**Parameter:** OXYGEN_AVAILABILITY
+**Source:** "oxygen_availability" field in CoreTable
+**Format:** String: "aerobic" or "anaerobic"
+**Example:** "aerobic"
+
+**Parameter:** OXYGEN_UPTAKE_RATE  
+**Source:** "uptake_constraints" → "EX_o2_e" → "rate" (take absolute value)
+**Format:** Positive number (mmol/gDW/h)
+**Logic:**
+- If OXYGEN_AVAILABILITY is "aerobic" and rate specified → use specified rate
+- If OXYGEN_AVAILABILITY is "aerobic" and no rate → use default 20.0
+- If OXYGEN_AVAILABILITY is "anaerobic" → set to 0.0 (will be handled automatically)
+**Example:** If EX_o2_e: {"rate": -20.0} → OXYGEN_UPTAKE_RATE = 20.0
+
+=============================================================================
+SECTION 4: MEDIUM CONFIGURATION
+=============================================================================
+
+Extract medium type:
+
+**Parameter:** MEDIUM_TYPE
+**Source:** "medium_type" field in CoreTable
+**Format:** String: "minimal", "rich", or "custom"
+**Example:** "minimal"
+**Note:** This affects nutrient availability and carbon source blocking
+
+**Parameter:** BLOCK_ALTERNATIVE_CARBON_SOURCES
+**Format:** Boolean
+**Logic:** 
+- True if MEDIUM_TYPE is "minimal" (enforces single carbon source condition)
+- False if MEDIUM_TYPE is "rich" (allows multiple carbon sources)
+**Example:** True for minimal medium
+
+**Parameter:** INORGANIC_EXCHANGES
+**Format:** Python list of exchange reaction IDs
+**Action:** Use the default value from config_template
+**Default value:**
+```python
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+```
+**Note:** Usually don't need to modify - use template defaults
+
+=============================================================================
+SECTION 5: ESSENTIALITY THRESHOLD
+=============================================================================
+
+Extract essentiality classification threshold:
+
+**Parameter:** ESSENTIALITY_THRESHOLD
+**Source:** "computational_parameters" → "parameters" → "essentiality_threshold" → "value"
+**Format:** Positive number (h⁻¹)
+**Default:** 0.01 if not specified
+**Standard:** 0.01 h⁻¹ (from Baba et al. 2006, Mol Syst Biol)
+**Example:** 0.01
+
+**Parameter:** CALCULATE_WILDTYPE_BASELINE
+**Format:** Boolean
+**Value:** True (always calculate WT under specified conditions)
+**Note:** Ensures accurate comparison baseline
+
+**Parameter:** BASELINE_GROWTH_RATE
+**Format:** None (will be calculated automatically)
+**Note:** Do NOT set a hardcoded value - let the system calculate it
+
+=============================================================================
+SECTION 6: ANALYSIS PARAMETERS (OPTIONAL)
+=============================================================================
+
+These parameters control additional analysis options and can usually use defaults:
+
+**Parameter:** MAX_GENES_TO_ANALYZE
+**Purpose:** Limit for batch gene analysis (if using gene selection strategy)
+**Default:** 500
+**Note:** Not relevant if GENE_KNOCKOUT_LIST is specified
+
+**Parameter:** GENE_SELECTION_STRATEGY
+**Purpose:** Strategy for selecting genes if GENE_KNOCKOUT_LIST is empty
+**Default:** "representative"
+**Options:** "representative", "pathway_focused", "all_genes"
+**Note:** Fallback only - primary approach uses GENE_KNOCKOUT_LIST
+
+**Keep other parameters at defaults unless user explicitly specifies values:**
+- FOCUS_PATHWAYS
+- EXCLUDE_ESSENTIAL_GENES
+- TARGET_PRODUCTS (for product optimization analysis)
+- Threshold parameters (LETHAL_THRESHOLD, SEVERE_EFFECT_THRESHOLD, etc.)
+
+=============================================================================
+OUTPUT FORMAT
+=============================================================================
+
+Generate Python code in this exact format:
+
+```python
+# =============================================================================
+# GENE KNOCKOUT ANALYSIS CONFIGURATION
+# =============================================================================
+
+# Gene Knockout Specification (CRITICAL - from user input)
+GENE_KNOCKOUT_LIST = ["b0025"]
+
+# Carbon Source Configuration
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+
+# Oxygen Configuration
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+
+# Medium Configuration
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# Essentiality Analysis
+ESSENTIALITY_THRESHOLD = 0.01
+CALCULATE_WILDTYPE_BASELINE = True
+BASELINE_GROWTH_RATE = None
+
+# Analysis Parameters (keep defaults from template unless specified)
+MAX_GENES_TO_ANALYZE = 500
+GENE_SELECTION_STRATEGY = "representative"
+FOCUS_PATHWAYS = ['glycolysis', 'tca_cycle', 'fermentation', 'amino_acid_metabolism']
+EXCLUDE_ESSENTIAL_GENES = True
+MIN_GROWTH_RATE_THRESHOLD = 0.1
+
+# Knockout Effect Classification
+LETHAL_THRESHOLD = 0.01
+SEVERE_EFFECT_THRESHOLD = 0.1
+MODERATE_EFFECT_THRESHOLD = 0.8
+MILD_EFFECT_THRESHOLD = 0.95
+
+# Target Products (keep defaults or empty if not doing product optimization)
+TARGET_PRODUCTS = {
+    'EX_succ_e': {'name': 'Succinate', 'priority': 1, 'target_improvement': 10.0, 'min_production_rate': 5.0},
+    'EX_lac__L_e': {'name': 'L-Lactate', 'priority': 2, 'target_improvement': 15.0, 'min_production_rate': 10.0},
+    'EX_ac_e': {'name': 'Acetate', 'priority': 3, 'target_improvement': 20.0, 'min_production_rate': 15.0}
+}
+
+# Key Reactions (keep defaults from template)
+KEY_REACTIONS = [
+    'BIOMASS_Ec_iML1515_core_75p37M',
+    'EX_glc__D_e',
+    'EX_o2_e',
+    'EX_co2_e',
+    'EX_h2o_e',
+    'ATPS4rpp',
+    'CYTBO3_4pp'
+]
+
+# Pathway Keywords (keep defaults from template)
+PATHWAY_KEYWORDS = [
+    'pgi', 'pfk', 'fba', 'tpi', 'gapdh', 'pyk', 'eno',
+    'cs', 'acont', 'icd', 'akgdh', 'sucoas', 'sdh', 'fum', 'mdh',
+    'ppc', 'pck', 'mae', 'pps',
+    'ack', 'pta', 'ldh', 'adh', 'pfl'
+]
+
+# Optimization Constraints (keep defaults)
+OPTIMIZATION_CONSTRAINTS = {
+    'min_biomass_rate': 0.05,
+    'max_biomass_rate': 0.9,
+    'glucose_uptake_rate': 10.0,
+    'oxygen_uptake_rate': 15.0,
+    'maintenance_atp': 8.39
+}
+
+# Visualization Configuration (keep defaults)
+COLOR_SCHEME = {
+    'growth_curve': 'navy',
+    'knockout_effects': 'steelblue',
+    'product_bars': 'lightgreen',
+    'essential': 'red',
+    'non_essential': 'green',
+    'beneficial': 'orange'
+}
+
+PLOT_LABELS = {
+    'main_title': 'Gene Deletion Analysis Results',
+    'knockout_effects': 'Gene Knockout Effect Distribution',
+    'growth_analysis': 'Growth Rate vs Growth Ratio',
+    'product_optimization': 'Beneficial Knockouts by Product',
+    'improvement_distribution': 'Production Improvement Distribution',
+    'essentiality_analysis': 'Gene Essentiality Analysis',
+    'analysis_summary': 'Analysis Summary'
+}
+
+# Output Configuration (keep defaults)
+FIGURE_SIZE = (16, 12)
+DPI = 300
+
+# Validation Configuration (keep defaults)
+REQUIRED_REACTIONS = ['EX_glc__D_e', 'EX_o2_e']
+CONTINUE_ON_MISSING_REACTIONS = True
+SHOW_MISSING_REACTION_WARNINGS = True
+
+# Performance Configuration (keep defaults)
+MAX_TOP_KNOCKOUTS = 10
+MAX_PRODUCT_CANDIDATES = 100
+SAVE_INTERMEDIATE_RESULTS = True
+```
+
+=============================================================================
+VALIDATION CHECKLIST
+=============================================================================
+
+Before submitting the generated code, verify:
+
+☐ GENE_KNOCKOUT_LIST extracted from user input (not empty, not defaulted)
+☐ GENE_KNOCKOUT_LIST has exact gene IDs with correct case
+☐ CARBON_SOURCE_EXCHANGE matches the carbon_source field
+☐ CARBON_UPTAKE_RATE from uptake_constraints (not "suggested" value)
+☐ OXYGEN_AVAILABILITY matches oxygen_availability field ("aerobic" or "anaerobic")
+☐ OXYGEN_UPTAKE_RATE appropriate for oxygen availability
+☐ MEDIUM_TYPE matches medium_type field ("minimal", "rich", or "custom")
+☐ BLOCK_ALTERNATIVE_CARBON_SOURCES is True for minimal, False for rich
+☐ ESSENTIALITY_THRESHOLD from parameters or default 0.01
+☐ CALCULATE_WILDTYPE_BASELINE is True
+☐ BASELINE_GROWTH_RATE is None (will be calculated)
+☐ All other parameters have valid values (no {{PLACEHOLDERS}})
+
+=============================================================================
+COMMON MISTAKES TO AVOID
+=============================================================================
+
+❌ WRONG: GENE_KNOCKOUT_LIST = []  # Empty list
+✅ RIGHT: GENE_KNOCKOUT_LIST = ["b0025"]  # From user input
+
+❌ WRONG: CARBON_UPTAKE_RATE = 3.0  # From "suggested default: -3"
+✅ RIGHT: CARBON_UPTAKE_RATE = 10.0  # From uptake_constraints or standard default
+
+❌ WRONG: BASELINE_GROWTH_RATE = 0.876997  # Hardcoded value
+✅ RIGHT: BASELINE_GROWTH_RATE = None  # Let system calculate
+
+❌ WRONG: BLOCK_ALTERNATIVE_CARBON_SOURCES = False  # For minimal medium
+✅ RIGHT: BLOCK_ALTERNATIVE_CARBON_SOURCES = True  # Minimal = single carbon
+
+❌ WRONG: OXYGEN_UPTAKE_RATE = 20.0  # When anaerobic
+✅ RIGHT: OXYGEN_UPTAKE_RATE = 0.0  # Or system will set to 0 automatically
+
+=============================================================================
+EXAMPLE EXTRACTION SCENARIOS
+=============================================================================
+
+**Scenario 1: E. coli b0025 knockout on glucose minimal aerobic**
+
+Input CoreTable:
+```json
+{
+  "gene_knockouts": ["b0025"],
+  "carbon_source": "glucose",
+  "oxygen_availability": "aerobic",
+  "medium_type": "minimal",
+  "uptake_constraints": {
+    "EX_glc_e": {"rate": -10.0},
+    "EX_o2_e": {"rate": -20.0}
+  },
+  "computational_parameters": {
+    "parameters": {
+      "essentiality_threshold": {"value": 0.01}
+    }
+  }
+}
+```
+
+Output:
+```python
+GENE_KNOCKOUT_LIST = ["b0025"]
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+ESSENTIALITY_THRESHOLD = 0.01
+CALCULATE_WILDTYPE_BASELINE = True
+BASELINE_GROWTH_RATE = None
+# ... other defaults ...
+```
+
+**Scenario 2: Multiple gene knockout on glycerol anaerobic**
+
+Input CoreTable:
+```json
+{
+  "gene_knockouts": ["b0048", "b0123"],
+  "carbon_source": "glycerol",
+  "oxygen_availability": "anaerobic",
+  "medium_type": "minimal",
+  "uptake_constraints": {
+    "EX_glyc_e": {"rate": -8.0}
+  }
+}
+```
+
+Output:
+```python
+GENE_KNOCKOUT_LIST = ["b0048", "b0123"]
+CARBON_SOURCE_EXCHANGE = "EX_glyc_e"
+CARBON_UPTAKE_RATE = 8.0
+OXYGEN_AVAILABILITY = "anaerobic"
+OXYGEN_UPTAKE_RATE = 0.0  # Anaerobic condition
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+ESSENTIALITY_THRESHOLD = 0.01  # Default
+CALCULATE_WILDTYPE_BASELINE = True
+BASELINE_GROWTH_RATE = None
+# ... other defaults ...
+```
+
+=============================================================================
+END OF INSTRUCTIONS
+=============================================================================
+
+Remember: The most critical parameter is GENE_KNOCKOUT_LIST. 
+Always extract it from user input. Never leave it empty or use fallback strategies.
+

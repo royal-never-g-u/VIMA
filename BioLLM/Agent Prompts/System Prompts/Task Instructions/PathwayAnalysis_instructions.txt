@@ -1,0 +1,164 @@
+PATHWAY ANALYSIS - CONFIGURATION PARAMETER EXTRACTION
+
+Your task is to extract parameters from the experimental setup (CoreTable) and generate Python configuration code for pathway analysis.
+
+=============================================================================
+CRITICAL PRINCIPLE
+=============================================================================
+
+Pathway analysis examines the activity and flux distribution of specific metabolic pathways.
+The primary parameters are PATHWAY_SUBSYSTEM and KEY_REACTIONS.
+
+=============================================================================
+SECTION 1: PATHWAY SPECIFICATION (HIGHEST PRIORITY)
+=============================================================================
+
+Extract the pathway to analyze:
+
+**Parameter:** PATHWAY_SUBSYSTEM
+**Source:** "computational_parameters" → "constraints" → "pathway_subsystem"
+**Format:** String (pathway name)
+**Example:** "Glycolysis/Gluconeogenesis", "Pyruvate Metabolism", "TCA Cycle"
+
+**Parameter:** KEY_REACTIONS
+**Source:** "computational_parameters" → "constraints" → "key_reactions"
+**Format:** Python list of reaction IDs
+**Example:** ["PGI", "PFK", "FBA", "TPI", "GAPD", "PGK", "PGM", "ENO", "PYK"]
+
+**CRITICAL:** These are the PRIMARY parameters - extract them from user input, do NOT use defaults
+
+=============================================================================
+SECTION 2: CARBON SOURCE CONFIGURATION
+=============================================================================
+
+**Parameter:** CARBON_SOURCE_EXCHANGE
+**Source:** "carbon_source" field → convert to exchange reaction ID
+**Format:** Exchange reaction ID string
+**Mapping:** glucose="EX_glc__D_e", glycerol="EX_glyc_e", etc.
+
+**Parameter:** CARBON_UPTAKE_RATE
+**Source:** "uptake_constraints" → carbon source → "rate" (absolute value)
+**Format:** Positive number (mmol/gDW/h)
+**Default:** 10.0
+
+=============================================================================
+SECTION 3: OXYGEN CONFIGURATION
+=============================================================================
+
+**Parameter:** OXYGEN_AVAILABILITY
+**Source:** "oxygen_availability" field
+**Format:** "aerobic" or "anaerobic"
+
+**Parameter:** OXYGEN_UPTAKE_RATE
+**Source:** "uptake_constraints" → "EX_o2_e" → "rate" (absolute value)
+**Default:** 20.0 for aerobic
+
+=============================================================================
+SECTION 4: MEDIUM CONFIGURATION
+=============================================================================
+
+**Parameter:** MEDIUM_TYPE
+**Source:** "medium_type" field
+**Format:** "minimal", "rich", or "custom"
+
+**Parameter:** BLOCK_ALTERNATIVE_CARBON_SOURCES
+**Logic:** True for minimal, False for rich
+
+**Parameter:** INORGANIC_EXCHANGES
+**Use template defaults**
+
+=============================================================================
+SECTION 5: ANALYSIS METHOD (OPTIONAL)
+=============================================================================
+
+**Parameter:** PATHWAY_ANALYSIS_METHOD
+**Source:** "computational_parameters" → "constraints" → "analysis_method"
+**Format:** String
+**Example:** "sum of absolute fluxes through pathway reactions"
+**Default:** "flux_sum"
+
+**Parameter:** ACTIVITY_THRESHOLD
+**Purpose:** Minimum flux sum to classify pathway as "active"
+**Format:** Positive number
+**Default:** 0.01
+
+=============================================================================
+OUTPUT FORMAT
+=============================================================================
+
+```python
+# Pathway Specification (CRITICAL)
+PATHWAY_SUBSYSTEM = "Glycolysis/Gluconeogenesis"
+KEY_REACTIONS = ["PGI", "PFK", "FBA", "TPI", "GAPD", "PGK", "PGM", "ENO", "PYK"]
+
+# Carbon Source Configuration
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+
+# Oxygen Configuration
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+
+# Medium Configuration
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# Analysis Configuration
+PATHWAY_ANALYSIS_METHOD = "flux_sum"
+ACTIVITY_THRESHOLD = 0.01
+
+# Keep other parameters from template defaults...
+```
+
+=============================================================================
+VALIDATION CHECKLIST
+=============================================================================
+
+☐ PATHWAY_SUBSYSTEM extracted from constraints
+☐ KEY_REACTIONS list extracted (not empty)
+☐ CARBON_SOURCE_EXCHANGE mapped correctly
+☐ OXYGEN_AVAILABILITY matches field
+☐ MEDIUM_TYPE matches field
+
+=============================================================================
+EXAMPLE EXTRACTION
+=============================================================================
+
+Input CoreTable:
+```json
+{
+  "carbon_source": "glucose",
+  "oxygen_availability": "aerobic",
+  "medium_type": "minimal",
+  "uptake_constraints": {
+    "EX_glc": {"rate": -10.0}
+  },
+  "computational_parameters": {
+    "constraints": {
+      "pathway_subsystem": "Glycolysis/Gluconeogenesis",
+      "key_reactions": ["PGI", "PFK", "FBA", "TPI", "GAPD"],
+      "analysis_method": "sum of absolute fluxes"
+    }
+  }
+}
+```
+
+Output:
+```python
+PATHWAY_SUBSYSTEM = "Glycolysis/Gluconeogenesis"
+KEY_REACTIONS = ["PGI", "PFK", "FBA", "TPI", "GAPD"]
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+CARBON_UPTAKE_RATE = 10.0
+OXYGEN_AVAILABILITY = "aerobic"
+OXYGEN_UPTAKE_RATE = 20.0
+MEDIUM_TYPE = "minimal"
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+PATHWAY_ANALYSIS_METHOD = "flux_sum"
+ACTIVITY_THRESHOLD = 0.01
+# ... other defaults ...
+```
+

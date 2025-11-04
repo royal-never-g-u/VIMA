@@ -1,0 +1,222 @@
+CRITICAL INSTRUCTIONS FOR FBA CONFIGURATION:
+
+==============================================================================
+SECTION 1: CARBON SOURCE CONFIGURATION (HIGHEST PRIORITY - MUST EXTRACT)
+==============================================================================
+
+You MUST extract the following parameters from the experimental plan:
+
+1. **CARBON_SOURCE_EXCHANGE** (STRING - CRITICAL):
+   Purpose: Specifies the exchange reaction ID for the sole carbon source
+   
+   Extraction Rules:
+   - Look for "Carbon source: XXX" or "carbon_source: XXX" in Section 3 (Parameter Configuration)
+   - Look for "carbon_source_exchange: YYY" in computational parameters
+   - Common patterns:
+     * If you see "glucose" → "EX_glc__D_e"
+     * If you see "fructose" → "EX_fru_e"  
+     * If you see "succinate" → "EX_succ_e"
+     * If you see "acetate" → "EX_ac_e"
+     * General pattern: "EX_<metabolite_abbreviation>_e" or "EX_<metabolite>(e)"
+   
+   Examples from experimental plan:
+   - "Carbon source: 3cmp[e]" → CARBON_SOURCE_EXCHANGE = "EX_3cmp_e"
+   - "Carbon source: EX_feoxam_un(e)" → CARBON_SOURCE_EXCHANGE = "EX_feoxam_un_e"
+   - "carbon_source_exchange: EX_g6p(e)" → CARBON_SOURCE_EXCHANGE = "EX_g6p_e"
+   
+   Default: "EX_glc__D_e" (only if no carbon source mentioned)
+
+2. **CARBON_UPTAKE_RATE** (FLOAT - CRITICAL):
+   Purpose: Defines the uptake rate for the carbon source in mmol/gDW/h
+   
+   Extraction Rules:
+   - Look for uptake rate values in "uptake_constraints" section
+   - Find EXPLICIT numeric rate value with words like "rate:", "uptake:", "constraint:"
+   - **CRITICAL**: Do NOT extract "suggested", "proposed", or "recommended" values
+   - **CRITICAL**: Only extract CONFIRMED numeric values from user input or uptake_constraints
+   - If no explicit numeric rate found, use default: 10.0
+   
+   Examples:
+   - "EX_glc: rate: -8.0 mmol/gDW/hr" → CARBON_UPTAKE_RATE = 8.0
+   - "glucose uptake rate: 11.0" → CARBON_UPTAKE_RATE = 11.0
+   - "Suggested default: lower bound = -3" → **IGNORE THIS**, use 10.0
+   - "Proposed uptake LB = -5" → **IGNORE THIS**, use 10.0
+   - No explicit rate specification → CARBON_UPTAKE_RATE = 10.0
+   
+   **WARNING**: Checklist often contains "suggested" or "proposed" values.
+   These are NOT user specifications - ignore them and use default 10.0.
+   
+   Format: Float number WITHOUT quotes (e.g., 10.0, not "10.0")
+
+3. **CARBON_SOURCE_METABOLITE** (STRING):
+   Purpose: Human-readable name of carbon source for documentation
+   
+   Extraction Rules:
+   - Extract from "carbon_source" field
+   - Remove exchange prefix and compartment suffix
+   - Examples: "glucose", "fructose", "succinate", "acetate"
+   
+   Default: "glucose"
+
+4. **BLOCK_OTHER_CARBON_SOURCES** (BOOLEAN):
+   Purpose: Whether to block all other organic carbon sources
+   
+   Extraction Rules:
+   - Set to True if "medium_type" is "minimal"
+   - Set to False if "medium_type" is "rich" or "complex"
+   - Default: True
+   
+   Format: Python boolean (True or False, not "True" or "False")
+
+==============================================================================
+SECTION 2: OXYGEN AVAILABILITY CONFIGURATION (CRITICAL)
+==============================================================================
+
+5. **OXYGEN_AVAILABILITY** (STRING - CRITICAL):
+   Purpose: Specifies whether conditions are aerobic or anaerobic
+   
+   Extraction Rules:
+   - Look for "oxygen_availability" or "Oxygen availability" in experimental setup
+   - MUST be exactly "aerobic" or "anaerobic" (lowercase)
+   - Default: "aerobic" if not specified
+   
+   Examples:
+   - "Oxygen availability: aerobic" → OXYGEN_AVAILABILITY = "aerobic"
+   - "oxygen_availability: anaerobic" → OXYGEN_AVAILABILITY = "anaerobic"
+   
+   Format: Lowercase string in quotes
+
+6. **OXYGEN_UPTAKE_RATE** (FLOAT):
+   Purpose: Oxygen uptake rate in mmol/gDW/h
+   
+   Extraction Rules:
+   - Look for "EX_o2" or "oxygen" in uptake_constraints
+   - If specified, use that value
+   - Default: 18.5 for aerobic, 0 for anaerobic
+   
+   Format: Float number WITHOUT quotes
+
+7. **OXYGEN_EXCHANGE_ID** (STRING):
+   Purpose: Exchange reaction ID for oxygen
+   
+   Default: "EX_o2_e" (use this unless specified otherwise)
+
+==============================================================================
+SECTION 3: REACTION CONSTRAINTS (OPTIONAL)
+==============================================================================
+
+8. **FORCED_ZERO_FLUX_REACTIONS** (LIST):
+   Purpose: List of reactions that must have zero flux
+   
+   Extraction Rules:
+   - Look for "forced_zero_flux" in constraints section
+   - Extract as Python list of strings
+   - If not found, use empty list: []
+   
+   Example:
+   - "forced_zero_flux: [CAT, SPODM, FHL]" → FORCED_ZERO_FLUX_REACTIONS = ["CAT", "SPODM", "SPODMpp", "FHL"]
+   
+   Format: Python list (e.g., ["CAT", "SPODM"] or [])
+
+9. **CUSTOM_REACTION_BOUNDS** (DICT):
+   Purpose: Custom bounds for specific reactions
+   
+   Format: Empty dict (empty braces) unless specified
+   Example: dict with "ATPM" as key and tuple (8.39, 8.39) as value
+
+==============================================================================
+SECTION 4: MAINTENANCE ENERGY (OPTIONAL)
+==============================================================================
+
+10. **NGAM_VALUE** (FLOAT or None):
+    Purpose: Non-Growth Associated Maintenance in mmol ATP/gDW/hr
+    
+    Extraction Rules:
+    - Look for "NGAM" in parameters section
+    - If found, extract numeric value
+    - If not found, use None (not "None", just None)
+    
+    Example: "NGAM: 8.39" → NGAM_VALUE = 8.39
+
+11. **GAM_VALUE** (FLOAT or None):
+    Purpose: Growth Associated Maintenance in mmol ATP/gDW
+    
+    Extraction Rules:
+    - Look for "GAM" in parameters section
+    - If found, extract numeric value
+    - Default: None
+
+==============================================================================
+SECTION 5: OTHER PARAMETERS
+==============================================================================
+
+12. Configure GLUCOSE_UPTAKE_RATES as a list for sensitivity analysis
+    - Use [5, 10, 15, 20, 25] as default
+    - Adjust based on carbon source type if needed
+
+13. Configure OXYGEN_AVAILABILITY_RATES as a list
+    - Use [10, 20, 30, 40, 50] as default
+
+14. Extract TEST_GENES if specified, otherwise use default
+
+15. Keep FIGURE_SIZE, DPI, SIGNIFICANT_FLUX_THRESHOLD from template defaults
+
+==============================================================================
+SECTION 6: SYSTEM PARAMETERS (DO NOT MODIFY IN CONFIG CODE)
+==============================================================================
+
+The following parameters are AUTOMATICALLY configured by the system.
+DO NOT include them in your generated config code:
+
+- MODEL_PATH
+- OUTPUT_DIR  
+- BASETEXT_DIR
+- MODEL_NAME
+- MODEL_ID
+- BIOMASS_REACTION_ID
+
+These will be filled by the system after you generate the config.
+
+==============================================================================
+OUTPUT REQUIREMENTS
+==============================================================================
+
+Your output MUST be a complete, valid Python configuration file that:
+
+1. Includes ALL parameters from the config_template.py
+2. Has correct Python syntax:
+   - Strings in quotes: "EX_glc__D_e"
+   - Numbers without quotes: 10.0
+   - Booleans without quotes: True, False
+   - Lists: [1, 2, 3]
+   - Dicts: dictionary format with keys and values
+   - None without quotes: None
+
+3. Uses the EXACT parameter names as listed above
+4. Includes helpful comments explaining extracted values
+
+Example of correct format:
+
+```python
+# Carbon source configuration (extracted from experimental plan)
+CARBON_SOURCE_EXCHANGE = "EX_succ_e"  # User specified succinate as carbon source
+CARBON_UPTAKE_RATE = 10.0  # Default uptake rate (not specified in plan)
+CARBON_SOURCE_METABOLITE = "succinate"
+BLOCK_OTHER_CARBON_SOURCES = True  # Minimal medium
+
+# Oxygen configuration
+OXYGEN_AVAILABILITY = "aerobic"  # Extracted from experimental plan
+OXYGEN_UPTAKE_RATE = 18.5
+```
+
+==============================================================================
+CRITICAL REMINDERS
+==============================================================================
+
+1. CARBON_SOURCE_EXCHANGE is THE MOST CRITICAL parameter - extract carefully!
+2. If you cannot find carbon source info, default to "EX_glc__D_e"
+3. OXYGEN_AVAILABILITY must be lowercase: "aerobic" or "anaerobic"
+4. All numeric values should be Python numbers (10.0), not strings ("10.0")
+5. Include ALL parameters from template, even if using defaults
+6. Add comments explaining where you extracted values from
+
