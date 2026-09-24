@@ -21,11 +21,13 @@ import re
 
 class CodeWriterAgent(BaseAgent):
     def __init__(self):
-        self.llm = init_chat_model(
-            MODEL_NAME,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=API_KEY,
-            base_url=BASE_URL
+            base_url=BASE_URL,
+            model_name=MODEL_NAME,
+            force_new=True  # Create separate instance for this agent
         )
         # Read code generation specific system prompt
         prompt_path = os.path.join(os.path.dirname(__file__), '../prompts/code_writer_prompt.txt')

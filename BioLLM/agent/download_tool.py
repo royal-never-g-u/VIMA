@@ -42,6 +42,7 @@ class DownloadTool:
             'iJR904': ['ijr904', 'IJR904', 'iJR_904', 'ijr_904'],
             'iAF1260': ['iaf1260', 'IAF1260', 'iAF_1260', 'iaf_1260'],
             'iJO1366': ['ijo1366', 'IJO1366', 'iJO_1366', 'ijo_1366'],
+            'iML1515': ['iml1515', 'IML1515', 'iML_1515', 'iml_1515'],
             'iMM904': ['imm904', 'IMM904', 'iMM_904', 'imm_904'],
             'iND750': ['ind750', 'IND750', 'iND_750', 'ind_750'],
             'iNJ661': ['inj661', 'INJ661', 'iNJ_661', 'inj_661'],
@@ -244,6 +245,9 @@ class DownloadTool:
             # iJO series - keep original case
             r'^iJO\d+$': lambda m: m,
             
+            # iML series - keep original case (BiGG URLs are case-sensitive)
+            r'^iML\d+$': lambda m: m,
+            
             # iMM series - keep original case
             r'^iMM\d+$': lambda m: m,
             
@@ -393,15 +397,17 @@ class DownloadTool:
 
     def check_model_url(self, model_name: str) -> bool:
         """
-        Check if model URL is valid
+        Check if a model can be downloaded from BiGG (static .mat or model page).
         
         Args:
             model_name: Model name
             
         Returns:
-            bool: Whether URL is valid
+            bool: Whether a downloadable .mat file or model page exists
         """
-        # Normalize model name for download to match BIGG database format
+        if self.find_model_file_link(model_name):
+            return True
+
         normalized_name = self.normalize_model_name_for_download(model_name)
         url = f"{self.base_url}{normalized_name}"
         try:
@@ -519,22 +525,19 @@ class DownloadTool:
         
         # Create download directory
         os.makedirs(download_dir, exist_ok=True)
-        
-        # Check if URL is valid
-        if not self.check_model_url(model_name):
-            return {
-                'success': False,
-                'message': f"Model URL is not accessible: {self.base_url}{model_name}",
-                'file_path': None
-            }
-        
-        # Find .mat file link
+
+        # Resolve static .mat URL (do not gate on model HTML page availability)
         model_file_url = self.find_model_file_link(model_name)
         if not model_file_url:
+            normalized_name = self.normalize_model_name_for_download(model_name)
             return {
                 'success': False,
-                'message': f"No .mat file found for model: {model_name}",
-                'file_path': None
+                'message': (
+                    f"No .mat file found for model: {model_name} "
+                    f"(normalized: {normalized_name})"
+                ),
+                'file_path': None,
+                'model_name': model_name,
             }
         
         # Download file

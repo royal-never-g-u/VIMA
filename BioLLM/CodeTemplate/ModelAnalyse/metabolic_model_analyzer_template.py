@@ -30,6 +30,9 @@ SLOT_MODEL_PATH = "downloads/your_model_file.xml"  # Supports .xml, .json, .mat 
 # SLOT: Output directory - Please modify to your desired output directory
 SLOT_OUTPUT_DIR = "analysis_results"
 
+# SLOT: BaseText directory - For saving analysis results for LLM
+SLOT_BASETEXT_DIR = "BioLLM/BaseText"
+
 # SLOT: Model name - Used for report and chart titles
 SLOT_MODEL_NAME = "Your Model Name"
 
@@ -505,6 +508,187 @@ def generate_report(model, basic_info, classification_stats, pathway_data, core_
     print(f"Detailed report saved to: {report_file}")
 
 # =============================================================================
+# ANALYSIS RESULT EXPORT FUNCTION FOR LLM
+# =============================================================================
+
+def save_analysis_results_for_llm(model, basic_info, classification_stats, pathway_data, core_pathways, basetext_dir):
+    """
+    Save comprehensive analysis results to AnalyseResult.txt for LLM report generation
+    This file contains all the data that the LLM will use to generate the final analysis report
+    
+    Args:
+        model: cobra.Model object
+        basic_info: Basic information dictionary
+        classification_stats: Reaction classification statistics dictionary
+        pathway_data: Pathway distribution data dictionary
+        core_pathways: Core pathway analysis results dictionary
+        basetext_dir: BaseText directory path
+    """
+    print(f"\n=== Saving Analysis Results for LLM Report Generation ===")
+    
+    # Ensure basetext directory exists
+    os.makedirs(basetext_dir, exist_ok=True)
+    
+    # AnalyseResult.txt file path
+    result_file = os.path.join(basetext_dir, 'AnalyseResult.txt')
+    
+    with open(result_file, 'w', encoding='utf-8') as f:
+        # Header
+        f.write("="*80 + "\n")
+        f.write("METABOLIC MODEL ANALYSIS RESULTS\n")
+        f.write("="*80 + "\n")
+        f.write(f"Model: {SLOT_MODEL_NAME}\n")
+        f.write(f"Model Path: {SLOT_MODEL_PATH}\n")
+        f.write(f"Analysis Date: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"Output Directory: {SLOT_OUTPUT_DIR}\n")
+        f.write("="*80 + "\n\n")
+        
+        # Section 1: Model Basic Information
+        f.write("="*80 + "\n")
+        f.write("SECTION 1: MODEL BASIC INFORMATION\n")
+        f.write("="*80 + "\n")
+        f.write(f"Model ID: {basic_info['model_id']}\n")
+        f.write(f"Model Name: {basic_info['model_name']}\n")
+        f.write(f"Reaction Count: {basic_info['reactions_count']}\n")
+        f.write(f"Metabolite Count: {basic_info['metabolites_count']}\n")
+        f.write(f"Gene Count: {basic_info['genes_count']}\n")
+        f.write(f"Compartments: {', '.join(basic_info['compartments'])}\n")
+        f.write(f"Number of Compartments: {len(basic_info['compartments'])}\n")
+        f.write("\nBiological Significance:\n")
+        f.write("- Reaction count indicates the metabolic network complexity\n")
+        f.write("- Metabolite count reflects the diversity of chemical compounds\n")
+        f.write("- Gene count shows the genetic basis of metabolism\n")
+        f.write("- Compartments represent cellular localization of reactions\n\n")
+        
+        # Section 2: Reaction Classification
+        f.write("="*80 + "\n")
+        f.write("SECTION 2: REACTION CLASSIFICATION ANALYSIS\n")
+        f.write("="*80 + "\n")
+        f.write(f"Exchange Reactions: {classification_stats['exchange_reactions']}\n")
+        f.write(f"Transport Reactions: {classification_stats['transport_reactions']}\n")
+        f.write(f"Biomass Reactions: {classification_stats['biomass_reactions']}\n")
+        f.write(f"Maintenance Reactions: {classification_stats['maintenance_reactions']}\n")
+        f.write(f"Internal Reactions: {classification_stats['internal_reactions']}\n")
+        
+        total_classified = (classification_stats['exchange_reactions'] + 
+                           classification_stats['transport_reactions'] +
+                           classification_stats['biomass_reactions'] +
+                           classification_stats['maintenance_reactions'] +
+                           classification_stats['internal_reactions'])
+        
+        f.write(f"\nPercentage Distribution:\n")
+        f.write(f"- Exchange: {classification_stats['exchange_reactions']/total_classified*100:.1f}%\n")
+        f.write(f"- Transport: {classification_stats['transport_reactions']/total_classified*100:.1f}%\n")
+        f.write(f"- Biomass: {classification_stats['biomass_reactions']/total_classified*100:.1f}%\n")
+        f.write(f"- Maintenance: {classification_stats['maintenance_reactions']/total_classified*100:.1f}%\n")
+        f.write(f"- Internal: {classification_stats['internal_reactions']/total_classified*100:.1f}%\n")
+        
+        f.write("\nBiological Significance:\n")
+        f.write("- Exchange reactions control nutrient uptake and waste secretion\n")
+        f.write("- Transport reactions enable metabolite movement between compartments\n")
+        f.write("- Biomass reactions represent cellular growth requirements\n")
+        f.write("- Maintenance reactions account for non-growth energy requirements\n")
+        f.write("- Internal reactions perform metabolic transformations\n\n")
+        
+        # Section 3: Metabolic Pathway Distribution
+        f.write("="*80 + "\n")
+        f.write("SECTION 3: METABOLIC PATHWAY DISTRIBUTION\n")
+        f.write("="*80 + "\n")
+        f.write(f"Total Reactions Analyzed: {pathway_data['total_reactions']}\n")
+        f.write(f"Number of Pathways Identified: {len(pathway_data['sorted_pathways'])}\n\n")
+        
+        f.write("Pathway Breakdown:\n")
+        for pathway, count in pathway_data['sorted_pathways']:
+            percentage = (count / pathway_data['total_reactions']) * 100
+            f.write(f"- {pathway}: {count} reactions ({percentage:.1f}%)\n")
+        
+        f.write("\nBiological Significance:\n")
+        f.write("- Pathway distribution reveals metabolic capabilities\n")
+        f.write("- High representation suggests core metabolic functions\n")
+        f.write("- Low representation may indicate specialized metabolism\n\n")
+        
+        # Section 4: Top Reaction Prefixes
+        f.write("="*80 + "\n")
+        f.write("SECTION 4: REACTION PREFIX ANALYSIS\n")
+        f.write("="*80 + "\n")
+        sorted_prefixes = sorted(classification_stats['reaction_prefixes'].items(), 
+                               key=lambda x: x[1], reverse=True)
+        f.write("Top 20 Reaction Prefixes:\n")
+        for i, (prefix, count) in enumerate(sorted_prefixes[:20], 1):
+            f.write(f"{i:2d}. {prefix:10s}: {count:3d} reactions\n")
+        f.write("\n")
+        
+        # Section 5: Core Pathway Details
+        f.write("="*80 + "\n")
+        f.write("SECTION 5: CORE PATHWAY DETAILED ANALYSIS\n")
+        f.write("="*80 + "\n")
+        
+        f.write("5.1 GLYCOLYSIS PATHWAY\n")
+        f.write("-" * 40 + "\n")
+        f.write(f"Number of Key Reactions Found: {len(core_pathways['glycolysis_reactions'])}\n")
+        if core_pathways['glycolysis_reactions']:
+            f.write("Key Reactions:\n")
+            for i, rxn in enumerate(core_pathways['glycolysis_reactions'][:10], 1):
+                f.write(f"{i:2d}. {rxn.id:20s} | {rxn.name}\n")
+        else:
+            f.write("No glycolysis reactions identified\n")
+        f.write("\nBiological Significance: Glycolysis is the primary glucose catabolism pathway\n\n")
+        
+        f.write("5.2 TCA CYCLE\n")
+        f.write("-" * 40 + "\n")
+        f.write(f"Number of Key Reactions Found: {len(core_pathways['tca_reactions'])}\n")
+        if core_pathways['tca_reactions']:
+            f.write("Key Reactions:\n")
+            for i, rxn in enumerate(core_pathways['tca_reactions'][:10], 1):
+                f.write(f"{i:2d}. {rxn.id:20s} | {rxn.name}\n")
+        else:
+            f.write("No TCA cycle reactions identified\n")
+        f.write("\nBiological Significance: TCA cycle is central to aerobic energy metabolism\n\n")
+        
+        f.write("5.3 IMPORTANT EXCHANGE REACTIONS\n")
+        f.write("-" * 40 + "\n")
+        f.write(f"Number of Important Exchanges Found: {len(core_pathways['important_exchanges'])}\n")
+        if core_pathways['important_exchanges']:
+            f.write("Key Exchange Reactions:\n")
+            for i, rxn in enumerate(core_pathways['important_exchanges'][:15], 1):
+                f.write(f"{i:2d}. {rxn.id:20s} | {rxn.name}\n")
+        else:
+            f.write("No important exchange reactions identified\n")
+        f.write("\nBiological Significance: Exchange reactions define growth medium requirements\n\n")
+        
+        # Section 6: Generated Files
+        f.write("="*80 + "\n")
+        f.write("SECTION 6: GENERATED OUTPUT FILES\n")
+        f.write("="*80 + "\n")
+        f.write(f"Output Directory: {SLOT_OUTPUT_DIR}\n\n")
+        
+        f.write("Visualization Files:\n")
+        viz_file = f"{SLOT_MODEL_NAME}_metabolic_network_overview.png"
+        f.write(f"- {viz_file}\n")
+        f.write("  Description: Comprehensive 4-panel visualization showing:\n")
+        f.write("    * Metabolic pathway distribution pie chart\n")
+        f.write("    * Main pathway reaction counts\n")
+        f.write("    * Model basic statistics\n")
+        f.write("    * Reaction type distribution\n\n")
+        
+        f.write("Data Files:\n")
+        report_file = f"{SLOT_MODEL_NAME}_analysis_report.txt"
+        f.write(f"- {report_file}\n")
+        f.write("  Description: Detailed text report with all analysis results\n\n")
+        
+        # Footer
+        f.write("="*80 + "\n")
+        f.write("END OF ANALYSIS RESULTS\n")
+        f.write("="*80 + "\n")
+        f.write("\nNOTE: This file contains the raw analysis data.\n")
+        f.write("The LLM will use this data to generate a comprehensive biological interpretation.\n")
+    
+    print(f"✓ Analysis results written to AnalyseResult.txt")
+    print(f"  File location: {result_file}")
+    print(f"  File size: {os.path.getsize(result_file):,} bytes")
+    return result_file
+
+# =============================================================================
 # MAIN FUNCTION
 # =============================================================================
 
@@ -545,9 +729,13 @@ def main():
     if SLOT_SAVE_REPORT:
         generate_report(model, basic_info, classification_stats, pathway_data, core_pathways, SLOT_OUTPUT_DIR)
     
+    # 9. Save analysis results for LLM report generation
+    save_analysis_results_for_llm(model, basic_info, classification_stats, pathway_data, core_pathways, SLOT_BASETEXT_DIR)
+    
     print("\n" + "="*60)
     print("✓ Analysis completed!")
     print(f"Results saved in: {SLOT_OUTPUT_DIR}")
+    print(f"Analysis results for LLM saved in: {SLOT_BASETEXT_DIR}")
     print("="*60)
 
 # =============================================================================

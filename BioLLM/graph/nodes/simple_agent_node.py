@@ -42,30 +42,51 @@ class SimpleAgentNode:
         print(f"🔍 Simple Agent Node - Base URL: {BASE_URL}")
         print(f"🔍 Simple Agent Node - Model Name: {MODEL_NAME}")
         
-        # Initialize LLM for conversation
-        self.llm = init_chat_model(
-            MODEL_NAME,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=API_KEY,
-            base_url=BASE_URL
+            base_url=BASE_URL,
+            model_name=MODEL_NAME,
+            force_new=True  # Create separate instance for this node
         )
         
         # Initialize RAG tool for knowledge enhancement
         try:
             from BioLLM.agent.rag_skill import RAGSkill
+            from BioLLM.config import RAG_ENABLED
             import os
             
             knowledge_base_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "knowledge_base")
             if os.path.exists(knowledge_base_path):
                 self.rag_tool = RAGSkill(
                     knowledge_base_path=knowledge_base_path,
-                    api_key=API_KEY  # API_KEY from outer scope
+                    api_key=API_KEY,  # API_KEY from outer scope
+                    enabled=RAG_ENABLED  # Use global RAG enabled setting
                 )
             else:
                 self.rag_tool = None
         except Exception as e:
             print(f"⚠️  RAG initialization failed: {e}")
             self.rag_tool = None
+        except ImportError:
+            # If RAG_ENABLED not in config, default to enabled
+            try:
+                from BioLLM.agent.rag_skill import RAGSkill
+                import os
+                
+                knowledge_base_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "knowledge_base")
+                if os.path.exists(knowledge_base_path):
+                    self.rag_tool = RAGSkill(
+                        knowledge_base_path=knowledge_base_path,
+                        api_key=API_KEY,
+                        enabled=True  # Default to enabled if config not available
+                    )
+                else:
+                    self.rag_tool = None
+            except Exception as e:
+                print(f"⚠️  RAG initialization failed: {e}")
+                self.rag_tool = None
         
         # Initialize memory system
         self.memory = SimpleMemory()
@@ -83,10 +104,10 @@ class SimpleAgentNode:
     def _load_table_filling_prompt(self) -> Optional[str]:
         """
         Load Table Filling Prompt from the legacy prompts directory
-        This prompt guides the agent in computational biology conversations
+        Dynamically merge model list from BiosimulationModels.txt
         
         Returns:
-            Table Filling Prompt content or default prompt if not found
+            Table Filling Prompt content with dynamically loaded model list
         """
         try:
             # Try to load from legacy prompts directory
@@ -96,6 +117,8 @@ class SimpleAgentNode:
                 with open(prompt_path, 'r', encoding='utf-8') as f:
                     content = f.read().strip()
                     if content:
+                        # Dynamically load model list from BiosimulationModels.txt
+                        content = self._merge_model_list_into_prompt(content)
                         print(f"📋 Table Filling Prompt loaded from: {prompt_path}")
                         return content
             
@@ -105,6 +128,64 @@ class SimpleAgentNode:
         except Exception as e:
             print(f"❌ Error loading Table Filling Prompt: {str(e)}")
             return self._get_default_system_prompt()
+    
+    def _merge_model_list_into_prompt(self, prompt_content: str) -> str:
+        """
+        Dynamically load model list from BiosimulationModels.txt and merge into prompt
+        
+        Args:
+            prompt_content: Original prompt content
+            
+        Returns:
+            Prompt content with updated model list
+        """
+        try:
+            # Load models from BiosimulationModels.txt
+            biosim_models_path = os.path.join(os.path.dirname(__file__), '..', '..', 'BiosimulationModels.txt')
+            
+            if not os.path.exists(biosim_models_path):
+                print(f"⚠️ BiosimulationModels.txt not found at: {biosim_models_path}, using original prompt")
+                return prompt_content
+            
+            valid_models = []
+            with open(biosim_models_path, 'r', encoding='utf-8') as f:
+                for line in f:
+                    line = line.strip()
+                    # Skip empty lines and comments
+                    if not line or line.startswith('#'):
+                        continue
+                    
+                    # Extract model name (before any comment or annotation)
+                    model_name = line.split('#')[0].strip()
+                    if model_name:
+                        valid_models.append(model_name)
+            
+            if not valid_models:
+                print("⚠️ No valid models found in BiosimulationModels.txt, using original prompt")
+                return prompt_content
+            
+            # Create model list string
+            model_list_str = ', '.join(valid_models)
+            
+            # Replace the hardcoded model list in prompt
+            # Pattern: "Valid Models: ..." followed by model names
+            import re
+            pattern = r'Valid Models:\s*[^\n]+'
+            replacement = f'Valid Models: {model_list_str}'
+            
+            updated_content = re.sub(pattern, replacement, prompt_content)
+            
+            if updated_content != prompt_content:
+                print(f"✅ Dynamically merged {len(valid_models)} models from BiosimulationModels.txt into prompt")
+            else:
+                print(f"⚠️ Could not find 'Valid Models:' pattern in prompt, using original")
+                return prompt_content
+            
+            return updated_content
+            
+        except Exception as e:
+            print(f"⚠️ Error merging model list into prompt: {e}, using original prompt")
+            return prompt_content
     
     def _get_default_system_prompt(self) -> str:
         """
@@ -458,7 +539,6 @@ Once you reply with those details I will update this checklist and produce a det
             print("🧠 Calling LLM with Table Filling Prompt...")
             response = self.llm.invoke(messages)
             llm_response = response.content if hasattr(response, 'content') else str(response)
-            
             print("✅ LLM response received")
             
             # Step 4: Extract core table information

@@ -64,13 +64,13 @@ class AnalyseAgent(BaseAgent):
         self.download_tool = DownloadTool()
         self.code_executor = CodeExecutor()
         
-        # Initialize LLM with no timeout for analysis reports
-        self.llm = init_chat_model(
-            MODEL_NAME,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=API_KEY,
-            base_url=BASE_URL
-            # No timeout - wait for LLM to complete report generation
+            base_url=BASE_URL,
+            model_name=MODEL_NAME,
+            force_new=True  # Create separate instance for this agent
         )
         self.memory = ConversationBufferMemory(return_messages=True)
         
@@ -127,8 +127,15 @@ class AnalyseAgent(BaseAgent):
             with open(self.template_path, 'r', encoding='utf-8') as f:
                 template_content = f.read()
             
-            # Replace SLOT parameters
+            # Get absolute paths for all directories
+            current_file_dir = os.path.dirname(os.path.abspath(__file__))
+            project_root = os.path.dirname(current_file_dir)  # BioLLM directory
+            workspace_root = os.path.dirname(project_root)  # Project workspace root
+            
+            # Replace SLOT parameters with absolute paths
             model_file_path = os.path.join(self.downloads_dir, f"{model_name}.mat")
+            output_dir = os.path.join(workspace_root, f"analysis_results_{model_name}")
+            basetext_dir = os.path.join(project_root, "BaseText")
             
             # Replace SLOT parameters in template
             template_content = template_content.replace(
@@ -141,12 +148,17 @@ class AnalyseAgent(BaseAgent):
             )
             template_content = template_content.replace(
                 'SLOT_OUTPUT_DIR = "analysis_results"',
-                f'SLOT_OUTPUT_DIR = "analysis_results_{model_name}"'
+                f'SLOT_OUTPUT_DIR = "{output_dir}"'
             )
             template_content = template_content.replace(
-                'SLOT_BASETEXT_DIR = "analysis_results"',
-                f'SLOT_BASETEXT_DIR = "BioLLM/BaseText"'
+                'SLOT_BASETEXT_DIR = "BioLLM/BaseText"',
+                f'SLOT_BASETEXT_DIR = "{basetext_dir}"'
             )
+            
+            print(f"📝 Configuration paths:")
+            print(f"   Model file: {model_file_path}")
+            print(f"   Output directory: {output_dir}")
+            print(f"   BaseText directory: {basetext_dir}")
             # Ensure FBA, fluxmap generation, and report saving are enabled
             template_content = template_content.replace(
                 'SLOT_GENERATE_FLUXMAP = True',
@@ -202,7 +214,8 @@ class AnalyseAgent(BaseAgent):
                 "Generated visualization:",
                 "Generated flux visualization:",
                 "Generated fluxmap:",
-                "Generated heatmap:"
+                "Generated heatmap:",
+                "Analysis results written to AnalyseResult.txt"  # New indicator from template
             ]
             
             has_success_indicators = any(indicator in output_text for indicator in success_indicators)
@@ -363,75 +376,77 @@ Please generate a comprehensive analysis report based on the above results.
     def _collect_analysis_files(self, model_name: str) -> List[str]:
         """
         Collect all generated analysis files for the specified model
+        Collects visualization charts and data files, but NOT intermediate files like AnalyseResult.txt
         
         Args:
             model_name (str): Name of the analyzed model
             
         Returns:
-            List[str]: List of absolute paths to generated files
+            List[str]: List of absolute paths to generated files (images, reports, CSV files)
         """
         generated_files = []
         seen_filenames = set()  # Track seen filenames to avoid duplicates
         
-        # Define possible output directories (UNIFIED: all files now in single directory)
-        possible_dirs = [
-            f"analysis_results_{model_name}",  # Primary unified output directory
-            os.path.join("BioLLM", f"analysis_results_{model_name}"),  # Alternative location
-        ]
-        
         # Get project root directory
         current_file_dir = os.path.dirname(os.path.abspath(__file__))
-        project_root = os.path.dirname(current_file_dir)
-        workspace_root = os.path.dirname(project_root)
+        project_root = os.path.dirname(current_file_dir)  # BioLLM directory
+        workspace_root = os.path.dirname(project_root)  # Project workspace root
         
-        # Search in all possible locations
-        for dir_name in possible_dirs:
-            # Try relative to workspace root
-            full_dir_path = os.path.join(workspace_root, dir_name)
-            if os.path.exists(full_dir_path):
-                print(f"📁 Found analysis directory: {full_dir_path}")
-                for file_name in os.listdir(full_dir_path):
-                    file_path = os.path.join(full_dir_path, file_name)
-                    if os.path.isfile(file_path) and file_name not in seen_filenames:
-                        # Additional validation: ensure it's a valid file
-                        try:
-                            if os.path.getsize(file_path) > 0:  # File is not empty
-                                generated_files.append(file_path)
-                                seen_filenames.add(file_name)
-                                print(f"   ✅ Found file: {file_name}")
-                            else:
-                                print(f"   ⚠️ Skipping empty file: {file_name}")
-                        except OSError as e:
-                            print(f"   ⚠️ Error checking file {file_name}: {e}")
+        print(f"🔍 DEBUG: Searching for analysis files...")
+        print(f"   Workspace root: {workspace_root}")
+        print(f"   Project root: {project_root}")
+        print(f"   Model name: {model_name}")
+        
+        # Primary search location: workspace_root/analysis_results_{model_name}
+        # This is where the template saves files (using absolute path)
+        primary_dir = os.path.join(workspace_root, f"analysis_results_{model_name}")
+        
+        print(f"🔍 Primary search directory: {primary_dir}")
+        
+        def collect_files_from_directory(dir_path):
+            """Helper function to collect files from a directory"""
+            if not os.path.exists(dir_path):
+                print(f"   ⚠️ Directory does not exist: {dir_path}")
+                return
             
-            # Try relative to project root
-            full_dir_path = os.path.join(project_root, dir_name)
-            if os.path.exists(full_dir_path):
-                print(f"📁 Found analysis directory: {full_dir_path}")
-                for file_name in os.listdir(full_dir_path):
-                    file_path = os.path.join(full_dir_path, file_name)
-                    if os.path.isfile(file_path) and file_name not in seen_filenames:
-                        # Additional validation: ensure it's a valid file
-                        try:
-                            if os.path.getsize(file_path) > 0:  # File is not empty
-                                generated_files.append(file_path)
-                                seen_filenames.add(file_name)
-                                print(f"   ✅ Found file: {file_name}")
-                            else:
-                                print(f"   ⚠️ Skipping empty file: {file_name}")
-                        except OSError as e:
-                            print(f"   ⚠️ Error checking file {file_name}: {e}")
+            print(f"   📁 Searching in: {dir_path}")
+            file_count = 0
+            
+            for file_name in os.listdir(dir_path):
+                file_path = os.path.join(dir_path, file_name)
+                
+                # Skip if already seen
+                if file_name in seen_filenames:
+                    continue
+                
+                # Only collect files (not directories)
+                if os.path.isfile(file_path):
+                    try:
+                        file_size = os.path.getsize(file_path)
+                        if file_size > 0:  # File is not empty
+                            generated_files.append(file_path)
+                            seen_filenames.add(file_name)
+                            file_count += 1
+                            print(f"      ✅ {file_name} ({file_size:,} bytes)")
+                        else:
+                            print(f"      ⚠️ Skipping empty file: {file_name}")
+                    except OSError as e:
+                        print(f"      ⚠️ Error checking file {file_name}: {e}")
+            
+            if file_count > 0:
+                print(f"   ✅ Collected {file_count} files from this directory")
+            else:
+                print(f"   ℹ️ No valid files found in this directory")
         
-        # Also check current working directory
-        cwd_dir = os.path.join(os.getcwd(), f"analysis_results_{model_name}")
-        if os.path.exists(cwd_dir):
-            print(f"📁 Found analysis directory in CWD: {cwd_dir}")
-            for file_name in os.listdir(cwd_dir):
-                file_path = os.path.join(cwd_dir, file_name)
-                if os.path.isfile(file_path) and file_name not in seen_filenames:
-                    generated_files.append(file_path)
-                    seen_filenames.add(file_name)
-                    print(f"   ✅ Found file: {file_name}")
+        # Search in primary directory (absolute path where template saves files)
+        collect_files_from_directory(primary_dir)
+        
+        # Fallback: Also check current working directory
+        if os.getcwd() != workspace_root:
+            cwd_dir = os.path.join(os.getcwd(), f"analysis_results_{model_name}")
+            if os.path.exists(cwd_dir) and cwd_dir != primary_dir:
+                print(f"🔍 Fallback: Checking current working directory...")
+                collect_files_from_directory(cwd_dir)
         
         print(f"📊 Total files collected: {len(generated_files)}")
         

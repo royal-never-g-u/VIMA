@@ -384,6 +384,23 @@ CONTINUE_ON_MISSING_REACTIONS = True
 SHOW_MISSING_REACTION_WARNINGS = True
 
 # =============================================================================
+# BACKWARD COMPATIBILITY ALIASES (NEW)
+# =============================================================================
+# Provide legacy variable names expected by older prompts or downstream tools.
+# These assignments do not override user-specified values if they already exist
+# and keep defaults (None) when dataset provides no maintenance metadata so the
+# behavior remains identical to previous releases.
+
+if 'GAM' not in globals():
+    GAM = GAM_VALUE
+
+if 'NGAM' not in globals():
+    NGAM = NGAM_VALUE
+
+if 'NGAM_REACTION' not in globals():
+    NGAM_REACTION = NGAM_REACTION_ID
+
+# =============================================================================
 # PERFORMANCE SLOTS
 # =============================================================================
 # These slots control analysis performance and output limits

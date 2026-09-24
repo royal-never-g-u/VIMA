@@ -1,6 +1,66 @@
 CRITICAL INSTRUCTIONS FOR FBA CONFIGURATION:
 
 ==============================================================================
+IMPORTANT: NEGATIVE CONTROL DETECTION
+==============================================================================
+
+Before extracting any parameters, you MUST analyze the experimental configuration 
+to determine if this is a negative control experiment. A negative control 
+experiment is one where NO GROWTH is expected (growth rate = 0).
+
+**How to detect negative controls (in order of priority - CONSERVATIVE APPROACH):**
+
+CRITICAL: Use CONSERVATIVE approach - only identify as negative control if ABSOLUTELY CERTAIN.
+When in doubt, treat as positive control (normal growth expected).
+
+1. **Exact Name Match (PRIMARY METHOD - REQUIRED):**
+   - Check if carbon source EXACTLY matches (character-by-character, case-sensitive) a confirmed negative control carbon source.
+   - Use RAG knowledge base to verify: search for the exact carbon source name.
+   - Confirmed negative controls include: EX_tym(e), EX_acser(e), EX_cpgn(e), EX_enlipa(e), EX_feoxam_un(e), EX_kdo2lipid4(e), EX_nmn(e), EX_his_L(e), EX_hom_L(e), EX_ile_L(e), 12ppd-R[e], 15dap[e], 4hoxpacd[e], acser[e], arbt[e], cbi[e], colipap[e].
+   - DO NOT use partial matching, substring matching, or similarity matching.
+   - DO NOT confuse similar names (e.g., EX_ala_D ≠ EX_tym, EX_ac_e ≠ EX_acser).
+   - If carbon source name does not EXACTLY match a confirmed negative control → NOT a negative control.
+
+2. **Analyze Experimental Configuration (SECONDARY METHOD):**
+   - Check if carbon source is missing or not specified in configuration
+   - Check if carbon source is explicitly blocked or set to zero in uptake constraints
+   - Check if uptake constraints indicate no carbon source available
+   - Analyze the configuration: If no carbon source is configured, this likely indicates
+     a test of "growth without carbon source" → negative control
+
+3. **Analyze Experimental Description (TERTIARY METHOD - if available):**
+   - Look for explicit statements about no growth, zero growth, or negative controls
+   - Look for context indicating carbon source should be blocked
+   - Use your understanding of the experimental intent
+   - DO NOT infer negative control from description alone if carbon source name suggests positive control
+
+4. **Conservative Decision Rule:**
+   - If carbon source EXACTLY matches confirmed negative control list → Set CARBON_UPTAKE_RATE = 0.0
+   - If carbon source is missing/empty/blocked → Set CARBON_UPTAKE_RATE = 0.0
+   - If uncertain or carbon source name suggests positive control → Use normal uptake rate (e.g., 10.0)
+   - When in doubt, default to positive control configuration
+
+**Examples of negative control indicators from configuration:**
+- Carbon source field is empty or missing
+- "Carbon source: None" or "No carbon source"
+- Uptake constraints show carbon source blocked or set to zero
+- Configuration explicitly states "no carbon source available"
+- Carbon source not mentioned in experimental setup
+
+**Examples of negative control indicators from description (if available):**
+- "No growth expected without carbon source"
+- "Test if organism can grow without glucose"
+- "Negative control: should not grow"
+- "Expected growth rate: 0"
+- "Carbon source blocked in this experiment"
+
+**Important:** 
+- PRIMARY: Analyze the CONFIGURATION to see if carbon source is missing or blocked
+- SECONDARY: If description is available, use it to confirm
+- The decision should be based on experimental configuration and intent, not just keywords
+- Use your reasoning to understand what the experiment is trying to test
+
+==============================================================================
 SECTION 1: CARBON SOURCE CONFIGURATION (HIGHEST PRIORITY - MUST EXTRACT)
 ==============================================================================
 
@@ -12,6 +72,9 @@ You MUST extract the following parameters from the experimental plan:
    Extraction Rules:
    - Look for "Carbon source: XXX" or "carbon_source: XXX" in Section 3 (Parameter Configuration)
    - Look for "carbon_source_exchange: YYY" in computational parameters
+   - **CRITICAL**: If carbon source is missing, empty, or "None" → this indicates negative control
+     * In this case, you should still set CARBON_SOURCE_EXCHANGE to a default (e.g., "EX_glc__D_e")
+     * BUT set CARBON_UPTAKE_RATE = 0.0 to block it
    - Common patterns:
      * If you see "glucose" → "EX_glc__D_e"
      * If you see "fructose" → "EX_fru_e"  
@@ -23,30 +86,91 @@ You MUST extract the following parameters from the experimental plan:
    - "Carbon source: 3cmp[e]" → CARBON_SOURCE_EXCHANGE = "EX_3cmp_e"
    - "Carbon source: EX_feoxam_un(e)" → CARBON_SOURCE_EXCHANGE = "EX_feoxam_un_e"
    - "carbon_source_exchange: EX_g6p(e)" → CARBON_SOURCE_EXCHANGE = "EX_g6p_e"
+   - "Carbon source: None" or missing → CARBON_SOURCE_EXCHANGE = "EX_glc__D_e" (default), CARBON_UPTAKE_RATE = 0.0
    
    Default: "EX_glc__D_e" (only if no carbon source mentioned)
 
 2. **CARBON_UPTAKE_RATE** (FLOAT - CRITICAL):
    Purpose: Defines the uptake rate for the carbon source in mmol/gDW/h
    
-   Extraction Rules:
+   **STEP 1: NEGATIVE CONTROL DETECTION (HIGHEST PRIORITY)**
+   - **CRITICAL**: First, analyze the experimental CONFIGURATION to determine if this is a negative control
+   - **Primary method: Analyze Configuration:**
+     * Check if carbon source is missing or not specified in experimental setup
+     * Check if carbon source is explicitly blocked or set to zero in uptake constraints
+     * Check if uptake constraints indicate no carbon source available
+     * If carbon source is NOT configured → this likely means testing "growth without carbon" → set CARBON_UPTAKE_RATE = 0.0
+   - **Secondary method: Analyze Description (if available):**
+     * Look for explicit statements: "no growth expected", "cannot grow", "negative control", "zero growth"
+     * Look for context clues: "without carbon source", "carbon source blocked", "no carbon available"
+     * Look for experimental design: "test if organism can grow without X", "verify no growth under condition Y"
+   - **Decision Logic:**
+     * PRIMARY: If carbon source is missing/not configured → CARBON_UPTAKE_RATE = 0.0
+     * PRIMARY: If carbon source is explicitly blocked → CARBON_UPTAKE_RATE = 0.0
+     * SECONDARY: If description indicates negative control → CARBON_UPTAKE_RATE = 0.0
+     * Use your reasoning to understand experimental intent, not just keyword matching
+   - **If negative control detected**: Set CARBON_UPTAKE_RATE = 0.0 (this will block carbon source in template)
+   - **Examples of negative control → CARBON_UPTAKE_RATE = 0.0:**
+     * Carbon source field is empty/missing → 0.0
+     * "Carbon source: None" or not specified → 0.0
+     * "No carbon source specified" → 0.0
+     * Carbon source blocked in uptake constraints → 0.0
+     * "Test if E. coli can grow without carbon source" → 0.0
+     * "Expected result: growth_rate = 0" → 0.0
+
+   **STEP 2: OPTIMAL UPTAKE RATE SELECTION (FOR POSITIVE CONTROLS)**
+   - **CRITICAL**: For positive controls, select an appropriate uptake rate based on carbon source type
+   - **Use RAG knowledge base** to find optimal uptake rates for different carbon sources
+   - **General Guidelines:**
+     * **Sugars (glucose, fructose, galactose, etc.)**: 10-15 mmol/gDW/h (standard)
+     * **Amino acids (alanine, aspartate, etc.)**: 15-25 mmol/gDW/h (higher needed due to lower carbon content)
+     * **Organic acids (pyruvate, lactate, succinate, etc.)**: 12-20 mmol/gDW/h
+     * **Alcohols (glycerol, ethanol)**: 10-15 mmol/gDW/h
+     * **Complex compounds (dihydroxyacetone, etc.)**: 15-25 mmol/gDW/h
+   - **Reasoning:**
+     * Amino acids have lower carbon content per molecule → need higher uptake rate for same growth
+     * Organic acids may require more uptake for optimal growth
+     * Sugars are efficient carbon sources → moderate uptake rate sufficient
+   - **When in doubt, use higher uptake rate (15-20 mmol/gDW/h) for non-sugar carbon sources**
+   - **Default**: 10.0 mmol/gDW/h (only if carbon source type is unknown)
+   
+   **STEP 2: OPTIMAL UPTAKE RATE SELECTION (FOR POSITIVE CONTROLS)**
+   - **CRITICAL**: For positive controls, select an appropriate uptake rate based on carbon source type
+   - **Use RAG knowledge base** to find optimal uptake rates for different carbon sources
+   - **Priority Order:**
+     1. **First**: Check if explicit uptake rate is specified in experimental setup
+     2. **Second**: Use RAG knowledge to find optimal rate for carbon source type
+     3. **Third**: Apply general guidelines based on carbon source category
+     4. **Last**: Use default 10.0 only if carbon source type is unknown
+   
+   **General Guidelines (use RAG knowledge for specific values):**
+     * **Sugars (glucose, fructose, galactose, etc.)**: 10-12 mmol/gDW/h
+     * **Amino acids (alanine, aspartate, serine, etc.)**: 18-22 mmol/gDW/h (higher needed due to lower carbon content)
+     * **Organic acids (pyruvate, lactate, succinate, etc.)**: 15-18 mmol/gDW/h
+     * **Complex compounds (dihydroxyacetone, etc.)**: 18-22 mmol/gDW/h
+     * **When in doubt**: Use 15-20 mmol/gDW/h for non-sugar carbon sources
+   
+   **Extraction Rules:**
    - Look for uptake rate values in "uptake_constraints" section
    - Find EXPLICIT numeric rate value with words like "rate:", "uptake:", "constraint:"
    - **CRITICAL**: Do NOT extract "suggested", "proposed", or "recommended" values
    - **CRITICAL**: Only extract CONFIRMED numeric values from user input or uptake_constraints
-   - If no explicit numeric rate found, use default: 10.0
+   - **If no explicit numeric rate found**: Use RAG knowledge to select optimal rate based on carbon source type
    
-   Examples:
-   - "EX_glc: rate: -8.0 mmol/gDW/hr" → CARBON_UPTAKE_RATE = 8.0
-   - "glucose uptake rate: 11.0" → CARBON_UPTAKE_RATE = 11.0
-   - "Suggested default: lower bound = -3" → **IGNORE THIS**, use 10.0
-   - "Proposed uptake LB = -5" → **IGNORE THIS**, use 10.0
-   - No explicit rate specification → CARBON_UPTAKE_RATE = 10.0
+   **Examples:**
+   - "EX_glc: rate: -8.0 mmol/gDW/hr" → CARBON_UPTAKE_RATE = 8.0 (explicit)
+   - "glucose uptake rate: 11.0" → CARBON_UPTAKE_RATE = 11.0 (explicit)
+   - "Carbon source: EX_ala_D(e)" → CARBON_UPTAKE_RATE = 20.0 (from RAG: amino acid needs 18-22)
+   - "Carbon source: EX_pyr(e)" → CARBON_UPTAKE_RATE = 16.0 (from RAG: pyruvate needs 15-18)
+   - "Carbon source: EX_dha(e)" → CARBON_UPTAKE_RATE = 20.0 (from RAG: complex compound needs 18-22)
+   - "Suggested default: lower bound = -3" → **IGNORE THIS**, use RAG knowledge
+   - "Proposed uptake LB = -5" → **IGNORE THIS**, use RAG knowledge
+   - No explicit rate + unknown carbon source type → CARBON_UPTAKE_RATE = 10.0 (safe default)
    
    **WARNING**: Checklist often contains "suggested" or "proposed" values.
-   These are NOT user specifications - ignore them and use default 10.0.
+   These are NOT user specifications - use RAG knowledge instead.
    
-   Format: Float number WITHOUT quotes (e.g., 10.0, not "10.0")
+   Format: Float number WITHOUT quotes (e.g., 10.0, 0.0, not "10.0" or "0.0")
 
 3. **CARBON_SOURCE_METABOLITE** (STRING):
    Purpose: Human-readable name of carbon source for documentation
@@ -213,10 +337,12 @@ OXYGEN_UPTAKE_RATE = 18.5
 CRITICAL REMINDERS
 ==============================================================================
 
-1. CARBON_SOURCE_EXCHANGE is THE MOST CRITICAL parameter - extract carefully!
-2. If you cannot find carbon source info, default to "EX_glc__D_e"
-3. OXYGEN_AVAILABILITY must be lowercase: "aerobic" or "anaerobic"
-4. All numeric values should be Python numbers (10.0), not strings ("10.0")
-5. Include ALL parameters from template, even if using defaults
-6. Add comments explaining where you extracted values from
+1. **NEGATIVE CONTROL DETECTION IS HIGHEST PRIORITY** - Always check experimental description first!
+2. CARBON_SOURCE_EXCHANGE is THE MOST CRITICAL parameter - extract carefully!
+3. If you cannot find carbon source info, default to "EX_glc__D_e"
+4. OXYGEN_AVAILABILITY must be lowercase: "aerobic" or "anaerobic"
+5. All numeric values should be Python numbers (10.0, 0.0), not strings ("10.0", "0.0")
+6. Include ALL parameters from template, even if using defaults
+7. Add comments explaining where you extracted values from, especially for negative control decisions
+8. **For negative controls**: Always set CARBON_UPTAKE_RATE = 0.0 and add a comment explaining why
 

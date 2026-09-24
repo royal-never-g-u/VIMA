@@ -824,117 +824,201 @@ All analysis data, code, and visualizations are available in the output director
     print(f"Comprehensive evolutionary analysis report saved at: {report_path}")
 
 def generate_additional_evolutionary_visualizations():
-    """Generate additional PNG visualizations for evolutionary analysis"""
+    """Generate additional PNG visualizations for evolutionary analysis using real data"""
     additional_plots = []
     
     try:
-        # 1. Species comparison radar chart
-        fig, ax = plt.subplots(figsize=(10, 10), subplot_kw=dict(projection='polar'))
+        # Load real data from CSV files
+        comparison_file = os.path.join(OUTPUT_DIR, f'species_comparison_{MODEL_NAME}.csv')
+        trajectory_file = os.path.join(OUTPUT_DIR, f'evolutionary_trajectories_{MODEL_NAME}.csv')
+        constraint_file = os.path.join(OUTPUT_DIR, f'evolutionary_constraints_{MODEL_NAME}.csv')
         
-        # Define metrics for comparison
-        metrics = ['Growth Rate', 'Flux Diversity', 'Network Size', 'Connectivity', 'Robustness']
-        species_data = {
-            'E. coli': [0.8, 0.7, 0.9, 0.8, 0.6],
-            'Salmonella': [0.7, 0.6, 0.8, 0.7, 0.5],
-            'Klebsiella': [0.6, 0.5, 0.7, 0.6, 0.4]
-        }
+        # 1. Species comparison radar chart - USE REAL DATA
+        if os.path.exists(comparison_file):
+            comparison_df = pd.read_csv(comparison_file)
+            
+            if len(comparison_df) > 0:
+                fig, ax = plt.subplots(figsize=(10, 10), subplot_kw=dict(projection='polar'))
+                
+                # Use actual columns from the comparison dataframe
+                numeric_columns = comparison_df.select_dtypes(include=[np.number]).columns.tolist()
+                # Remove index-like columns
+                numeric_columns = [col for col in numeric_columns if col not in ['Unnamed: 0']]
+                
+                if len(numeric_columns) >= 3 and 'Species' in comparison_df.columns:
+                    # Normalize data to 0-1 range for radar chart
+                    metrics = numeric_columns[:5]  # Use first 5 numeric metrics
+                    
+                    angles = np.linspace(0, 2 * np.pi, len(metrics), endpoint=False).tolist()
+                    angles += angles[:1]  # Complete the circle
+                    
+                    colors = plt.cm.Set2(np.linspace(0, 1, len(comparison_df)))
+                    
+                    for idx, (i, row) in enumerate(comparison_df.iterrows()):
+                        species_name = row.get('Species', f'Species {i+1}')
+                        values = []
+                        
+                        for metric in metrics:
+                            val = row[metric]
+                            # Normalize to 0-1 range
+                            col_max = comparison_df[metric].max()
+                            col_min = comparison_df[metric].min()
+                            if col_max != col_min:
+                                normalized = (val - col_min) / (col_max - col_min)
+                            else:
+                                normalized = 0.5
+                            values.append(normalized)
+                        
+                        values += values[:1]  # Complete the circle
+                        ax.plot(angles, values, 'o-', linewidth=2, label=species_name, color=colors[idx])
+                        ax.fill(angles, values, alpha=0.25, color=colors[idx])
+                    
+                    ax.set_xticks(angles[:-1])
+                    ax.set_xticklabels(metrics, size=10)
+                    ax.set_ylim(0, 1)
+                    ax.set_title('Species Comparison Radar Chart', size=16, fontweight='bold', pad=20)
+                    ax.legend(loc='upper right', bbox_to_anchor=(1.3, 1.0))
+                    ax.grid(True)
+                    
+                    plt.tight_layout()
+                    radar_file = os.path.join(OUTPUT_DIR, "species_comparison_radar.png")
+                    plt.savefig(radar_file, dpi=DPI, bbox_inches='tight')
+                    plt.close()
+                    additional_plots.append(radar_file)
+                    print(f"✓ Species comparison radar chart saved: {radar_file}")
+                else:
+                    print("⚠️ Insufficient data for radar chart")
+        else:
+            print(f"⚠️ Species comparison file not found: {comparison_file}")
         
-        angles = np.linspace(0, 2 * np.pi, len(metrics), endpoint=False).tolist()
-        angles += angles[:1]  # Complete the circle
+        # 2. Evolutionary trajectory timeline - USE REAL DATA
+        if os.path.exists(trajectory_file):
+            trajectory_df = pd.read_csv(trajectory_file)
+            
+            if len(trajectory_df) > 0 and 'Generation' in trajectory_df.columns:
+                fig, ax = plt.subplots(figsize=(14, 8))
+                
+                # Plot growth rate over generations
+                time_col = 'Generation'
+                growth_col = [col for col in trajectory_df.columns if 'growth' in col.lower() or 'rate' in col.lower()]
+                
+                if growth_col:
+                    growth_col = growth_col[0]
+                    ax.plot(trajectory_df[time_col], trajectory_df[growth_col], 
+                           'o-', linewidth=3, markersize=8, label='Growth Rate', color='blue')
+                    
+                    # Plot second metric if available
+                    other_numeric = [col for col in trajectory_df.select_dtypes(include=[np.number]).columns 
+                                   if col not in [time_col, growth_col]]
+                    if other_numeric:
+                        ax2 = ax.twinx()
+                        ax2.plot(trajectory_df[time_col], trajectory_df[other_numeric[0]], 
+                                's-', linewidth=3, markersize=8, label=other_numeric[0], color='red')
+                        ax2.set_ylabel(other_numeric[0], fontsize=12, color='red')
+                        ax2.legend(loc='upper right')
+                    
+                    ax.set_xlabel('Evolutionary Time (generations)', fontsize=12)
+                    ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12, color='blue')
+                    ax.set_title('Evolutionary Trajectory Timeline', fontsize=14, fontweight='bold')
+                    
+                    # Add annotations for start and end
+                    if len(trajectory_df) > 1:
+                        start_val = trajectory_df[growth_col].iloc[0]
+                        end_val = trajectory_df[growth_col].iloc[-1]
+                        start_gen = trajectory_df[time_col].iloc[0]
+                        end_gen = trajectory_df[time_col].iloc[-1]
+                        
+                        ax.annotate('Initial State', xy=(start_gen, start_val), 
+                                   xytext=(start_gen + (end_gen-start_gen)*0.1, start_val + 0.05),
+                                   arrowprops=dict(arrowstyle='->', color='black'))
+                        ax.annotate('Final State', xy=(end_gen, end_val), 
+                                   xytext=(end_gen - (end_gen-start_gen)*0.2, end_val + 0.05),
+                                   arrowprops=dict(arrowstyle='->', color='black'))
+                    
+                    ax.grid(True, alpha=0.3)
+                    ax.legend(loc='upper left')
+                    
+                    plt.tight_layout()
+                    timeline_file = os.path.join(OUTPUT_DIR, "evolutionary_timeline.png")
+                    plt.savefig(timeline_file, dpi=DPI, bbox_inches='tight')
+                    plt.close()
+                    additional_plots.append(timeline_file)
+                    print(f"✓ Evolutionary timeline plot saved: {timeline_file}")
+                else:
+                    print("⚠️ No growth rate column found in trajectory data")
+            else:
+                print("⚠️ Insufficient trajectory data")
+        else:
+            print(f"⚠️ Evolutionary trajectory file not found: {trajectory_file}")
         
-        colors = ['blue', 'red', 'green']
-        for i, (species, values) in enumerate(species_data.items()):
-            values += values[:1]  # Complete the circle
-            ax.plot(angles, values, 'o-', linewidth=2, label=species, color=colors[i])
-            ax.fill(angles, values, alpha=0.25, color=colors[i])
-        
-        ax.set_xticks(angles[:-1])
-        ax.set_xticklabels(metrics)
-        ax.set_ylim(0, 1)
-        ax.set_title('Species Comparison Radar Chart', size=16, fontweight='bold', pad=20)
-        ax.legend(loc='upper right', bbox_to_anchor=(1.3, 1.0))
-        ax.grid(True)
-        
-        plt.tight_layout()
-        radar_file = os.path.join(OUTPUT_DIR, "species_comparison_radar.png")
-        plt.savefig(radar_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(radar_file)
-        print(f"✓ Species comparison radar chart saved: {radar_file}")
-        
-        # 2. Evolutionary trajectory timeline
-        fig, ax = plt.subplots(figsize=(14, 8))
-        
-        # Simulate evolutionary timeline data
-        time_points = np.arange(0, 100, 10)
-        growth_rates = [0.5, 0.6, 0.7, 0.75, 0.8, 0.82, 0.85, 0.87, 0.88, 0.89]
-        adaptability = [0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.82, 0.85, 0.87]
-        
-        ax.plot(time_points, growth_rates, 'o-', linewidth=3, markersize=8, label='Growth Rate', color='blue')
-        ax2 = ax.twinx()
-        ax2.plot(time_points, adaptability, 's-', linewidth=3, markersize=8, label='Adaptability', color='red')
-        
-        ax.set_xlabel('Evolutionary Time (generations)', fontsize=12)
-        ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12, color='blue')
-        ax2.set_ylabel('Adaptability Score', fontsize=12, color='red')
-        ax.set_title('Evolutionary Trajectory Timeline', fontsize=14, fontweight='bold')
-        
-        # Add annotations
-        ax.annotate('Initial State', xy=(0, 0.5), xytext=(10, 0.6),
-                   arrowprops=dict(arrowstyle='->', color='black'))
-        ax.annotate('Optimized State', xy=(90, 0.89), xytext=(70, 0.95),
-                   arrowprops=dict(arrowstyle='->', color='black'))
-        
-        ax.grid(True, alpha=0.3)
-        ax.legend(loc='upper left')
-        ax2.legend(loc='upper right')
-        
-        plt.tight_layout()
-        timeline_file = os.path.join(OUTPUT_DIR, "evolutionary_timeline.png")
-        plt.savefig(timeline_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(timeline_file)
-        print(f"✓ Evolutionary timeline plot saved: {timeline_file}")
-        
-        # 3. Constraint analysis heatmap
-        fig, ax = plt.subplots(figsize=(12, 8))
-        
-        # Create constraint matrix
-        constraint_data = np.random.rand(5, 8)
-        species_names = ['E. coli', 'Salmonella', 'Klebsiella', 'Pseudomonas', 'Bacillus']
-        constraint_types = ['Gene Essentiality', 'Reaction Essentiality', 'Flux Constraint', 
-                          'Network Constraint', 'Environmental Constraint', 'Metabolic Constraint',
-                          'Regulatory Constraint', 'Structural Constraint']
-        
-        im = ax.imshow(constraint_data, cmap='RdYlBu_r', aspect='auto')
-        
-        # Set ticks and labels
-        ax.set_xticks(range(len(constraint_types)))
-        ax.set_yticks(range(len(species_names)))
-        ax.set_xticklabels(constraint_types, rotation=45, ha='right')
-        ax.set_yticklabels(species_names)
-        
-        # Add colorbar
-        cbar = plt.colorbar(im, ax=ax)
-        cbar.set_label('Constraint Level', fontsize=12)
-        
-        # Add text annotations
-        for i in range(len(species_names)):
-            for j in range(len(constraint_types)):
-                text = ax.text(j, i, f'{constraint_data[i, j]:.2f}',
-                             ha="center", va="center", color="black", fontweight='bold')
-        
-        ax.set_title('Evolutionary Constraint Analysis Heatmap', fontsize=14, fontweight='bold')
-        plt.tight_layout()
-        
-        heatmap_file = os.path.join(OUTPUT_DIR, "constraint_analysis_heatmap.png")
-        plt.savefig(heatmap_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(heatmap_file)
-        print(f"✓ Constraint analysis heatmap saved: {heatmap_file}")
+        # 3. Constraint analysis heatmap - USE REAL DATA
+        if os.path.exists(constraint_file):
+            constraint_df = pd.read_csv(constraint_file)
+            
+            if len(constraint_df) > 0:
+                fig, ax = plt.subplots(figsize=(12, 8))
+                
+                # Prepare data matrix from constraint dataframe
+                if 'Species' in constraint_df.columns:
+                    species_col = 'Species'
+                elif 'species' in constraint_df.columns:
+                    species_col = 'species'
+                else:
+                    species_col = None
+                
+                if species_col:
+                    numeric_cols = constraint_df.select_dtypes(include=[np.number]).columns.tolist()
+                    numeric_cols = [col for col in numeric_cols if col not in ['Unnamed: 0']][:8]  # Max 8 metrics
+                    
+                    if numeric_cols:
+                        # Create data matrix
+                        species_names = constraint_df[species_col].tolist()
+                        constraint_data = constraint_df[numeric_cols].values
+                        
+                        # Normalize for better visualization
+                        from sklearn.preprocessing import MinMaxScaler
+                        scaler = MinMaxScaler()
+                        constraint_data_normalized = scaler.fit_transform(constraint_data)
+                        
+                        im = ax.imshow(constraint_data_normalized, cmap='RdYlBu_r', aspect='auto')
+                        
+                        # Set ticks and labels
+                        ax.set_xticks(range(len(numeric_cols)))
+                        ax.set_yticks(range(len(species_names)))
+                        ax.set_xticklabels(numeric_cols, rotation=45, ha='right')
+                        ax.set_yticklabels(species_names)
+                        
+                        # Add colorbar
+                        cbar = plt.colorbar(im, ax=ax)
+                        cbar.set_label('Normalized Constraint Level', fontsize=12)
+                        
+                        # Add text annotations
+                        for i in range(len(species_names)):
+                            for j in range(len(numeric_cols)):
+                                text = ax.text(j, i, f'{constraint_data_normalized[i, j]:.2f}',
+                                             ha="center", va="center", color="black", fontweight='bold', fontsize=8)
+                        
+                        ax.set_title('Evolutionary Constraint Analysis Heatmap', fontsize=14, fontweight='bold')
+                        plt.tight_layout()
+                        
+                        heatmap_file = os.path.join(OUTPUT_DIR, "constraint_analysis_heatmap.png")
+                        plt.savefig(heatmap_file, dpi=DPI, bbox_inches='tight')
+                        plt.close()
+                        additional_plots.append(heatmap_file)
+                        print(f"✓ Constraint analysis heatmap saved: {heatmap_file}")
+                    else:
+                        print("⚠️ No numeric columns found in constraint data")
+                else:
+                    print("⚠️ No species column found in constraint data")
+            else:
+                print("⚠️ Empty constraint dataframe")
+        else:
+            print(f"⚠️ Evolutionary constraint file not found: {constraint_file}")
         
     except Exception as e:
         print(f"⚠️ Error generating additional evolutionary visualizations: {e}")
+        import traceback
+        traceback.print_exc()
     
     return additional_plots
 

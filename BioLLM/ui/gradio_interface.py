@@ -6,7 +6,7 @@ Modern web-based interface that integrates with the LangGraph agent workflow
 import os
 import sys
 import gradio as gr
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 import traceback
 import json
 import re
@@ -344,6 +344,222 @@ class BioLLMGradioInterface:
         
         return show_files, image_files, txt_file, file_status
     
+    def _infer_experiment_task_type(self, agent_result: Dict[str, Any]) -> Optional[int]:
+        """
+        Read ``task_type`` (1–6, see ``ExperimentCore.task_type_mapping``) for
+        experiment flows. Used only when routing Gallery images for experiments.
+        """
+        if not isinstance(agent_result, dict):
+            return None
+        er = agent_result.get("experiment_results")
+        if isinstance(er, dict):
+            tt = er.get("task_type")
+            if isinstance(tt, int):
+                return tt
+            if isinstance(tt, str) and tt.isdigit():
+                return int(tt)
+        tt_top = agent_result.get("task_type")
+        if isinstance(tt_top, int):
+            return tt_top
+        if isinstance(tt_top, str) and tt_top.isdigit():
+            return int(tt_top)
+        ar = agent_result.get("analysis_results")
+        if isinstance(ar, dict):
+            tt_ar = ar.get("task_type")
+            if isinstance(tt_ar, int):
+                return tt_ar
+            if isinstance(tt_ar, str) and tt_ar.isdigit():
+                return int(tt_ar)
+        return None
+    
+    def _experiment_gallery_images_task_type_1_fba(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        FBA (task type 1): build top-8 histogram + glucose sensitivity lines
+        (ShowFig / ShowFig2 styling) under BioLLM/Experimental Results only.
+        """
+        try:
+            from fba_experiment_gallery_plots import build_fba_gallery_images
+
+            return build_fba_gallery_images(agent_result, pipeline_image_paths)
+        except Exception as e:
+            print(f"⚠️ FBA gallery images failed: {e}")
+            return []
+    
+    def _experiment_gallery_images_task_type_2_gene_knockout(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        Gene knockout (task type 2): build biomass + top-flux comparison charts
+        under BioLLM/Experimental Results only.
+        """
+        try:
+            from gene_knockout_experiment_gallery_plots import build_gene_knockout_gallery_images
+
+            return build_gene_knockout_gallery_images(agent_result, pipeline_image_paths)
+        except Exception as e:
+            print(f"⚠️ Gene-knockout gallery images failed: {e}")
+            return []
+    
+    def _experiment_gallery_images_task_type_3_phenotype_prediction(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        Phenotype prediction (task type 3): build metabolite production + top-8
+        flux histograms under BioLLM/Experimental Results only.
+        """
+        try:
+            from phenotype_experiment_gallery_plots import build_phenotype_gallery_images
+
+            return build_phenotype_gallery_images(agent_result, pipeline_image_paths)
+        except Exception as e:
+            print(f"⚠️ Phenotype gallery images failed: {e}")
+            return []
+    
+    def _experiment_gallery_images_task_type_4_pathway_analysis(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        Pathway analysis (task type 4): build flux comparison, growth impact and
+        compact heatmap under BioLLM/Experimental Results only.
+        """
+        try:
+            from pathway_experiment_gallery_plots import build_pathway_gallery_images
+
+            return build_pathway_gallery_images(agent_result, pipeline_image_paths)
+        except Exception as e:
+            print(f"⚠️ Pathway gallery images failed: {e}")
+            return []
+    
+    def _experiment_gallery_images_task_type_5_evolutionary_analysis(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """TODO: Gallery image paths for task type 5 — Evolutionary analysis."""
+        return []
+    
+    def _experiment_gallery_images_task_type_6_constraint_based(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        Constraint-based analysis (task type 6): build flux comparison and
+        growth-vs-glucose charts under BioLLM/Experimental Results only.
+        """
+        try:
+            from constraint_based_experiment_gallery_plots import build_constraint_based_gallery_images
+
+            return build_constraint_based_gallery_images(agent_result, pipeline_image_paths)
+        except Exception as e:
+            print(f"⚠️ Constraint-based gallery images failed: {e}")
+            return []
+    
+    def _experiment_gallery_images_task_type_unknown(
+        self,
+        *,
+        task_type: Optional[int],
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """Fallback when ``task_type`` is missing or not in 1–6."""
+        return []
+    
+    def _resolve_experiment_gallery_image_paths(
+        self,
+        *,
+        agent_result: Dict[str, Any],
+        pipeline_image_paths: List[str],
+    ) -> List[str]:
+        """
+        Dispatch experiment Gallery paths by ``task_type`` (ExperimentCore 1–6).
+
+        Implement the per-type methods above; this function only routes.
+        """
+        task_type = self._infer_experiment_task_type(agent_result)
+        kwargs = {"agent_result": agent_result, "pipeline_image_paths": pipeline_image_paths}
+        if task_type == 1:
+            return self._experiment_gallery_images_task_type_1_fba(**kwargs)
+        if task_type == 2:
+            return self._experiment_gallery_images_task_type_2_gene_knockout(**kwargs)
+        if task_type == 3:
+            return self._experiment_gallery_images_task_type_3_phenotype_prediction(**kwargs)
+        if task_type == 4:
+            return self._experiment_gallery_images_task_type_4_pathway_analysis(**kwargs)
+        if task_type == 5:
+            return self._experiment_gallery_images_task_type_5_evolutionary_analysis(**kwargs)
+        if task_type == 6:
+            return self._experiment_gallery_images_task_type_6_constraint_based(**kwargs)
+        return self._experiment_gallery_images_task_type_unknown(
+            task_type=task_type,
+            agent_result=agent_result,
+            pipeline_image_paths=pipeline_image_paths,
+        )
+    
+    def _resolve_ui_gallery_image_paths(
+        self,
+        *,
+        show_files: bool,
+        pipeline_image_paths: List[str],
+        agent_result: Dict[str, Any],
+        gallery_context: str,
+    ) -> List[str]:
+        """
+        Resolve which image paths are shown in the right-hand Gallery only.
+
+        ``show_files`` and the handlers that build ``file_status`` / ``txt_file``
+        are unchanged; this hook solely decides ``files_images`` for Gradio.
+
+        Parameters
+        ----------
+        pipeline_image_paths
+            For **analyze**, these are the image paths built by
+            :meth:`_handle_analyze_agent_files` from ``analysis_results`` /
+            ``generated_files`` (existing files under the analysis output layout).
+            For **experiment**, passed into per-``task_type`` resolvers as
+            ``pipeline_image_paths`` for optional use (defaults do not use them).
+        gallery_context
+            ``"analyze"`` | ``"experiment"`` | ``"none"``.
+            ``"experiment"`` covers both the Experiment graph node path and the
+            ``experiment_core`` direct-result path; use ``agent_result`` if you
+            need to tell them apart inside the hook.
+
+        Experiment Gallery routing
+        ----------------------------
+        :meth:`_resolve_experiment_gallery_image_paths` dispatches by integer
+        ``task_type`` (1–6 per ``ExperimentCore``). Override the
+        ``_experiment_gallery_images_task_type_*`` methods to implement each
+        class of images.
+        """
+        if not show_files:
+            return []
+        if gallery_context == "analyze":
+            # Same as pre-Gallery-hook behavior: show PNGs from analyze output paths
+            # (see _handle_analyze_agent_files: generated_files + exists check).
+            return list(pipeline_image_paths)
+        if gallery_context == "experiment":
+            return self._resolve_experiment_gallery_image_paths(
+                agent_result=agent_result,
+                pipeline_image_paths=pipeline_image_paths,
+            )
+        return []
+    
     def process_message(self, message: str, history: List[List[str]]) -> Tuple[str, List[List[str]], bool, list, str, str, str, bool, list, str]:
         """
         Process user message through the agent system and return formatted response with file display
@@ -422,16 +638,19 @@ class BioLLMGradioInterface:
             image_files = []
             txt_file = None
             file_status = ""
+            gallery_context = "none"
             
             # Check for analysis results (from analyse node)
             if analysis_results and analysis_results.get("success", False):
                 # Use dedicated method for analyze agent file handling
                 show_files, image_files, txt_file, file_status = self._handle_analyze_agent_files(analysis_results)
+                gallery_context = "analyze"
             
             # Check for experiment results (from experiment node)
             elif experiment_results and experiment_results.get("success", False):
                 # Use dedicated method for experiment agent file handling
                 show_files, image_files, txt_file, file_status = self._handle_experiment_agent_files(experiment_results)
+                gallery_context = "experiment"
             
             # Check for experiment core results (from experiment_core execution)
             elif result is not None and isinstance(result, dict):
@@ -466,6 +685,7 @@ class BioLLMGradioInterface:
                         file_status += f"\n*Files will be hidden when you send a new message.*"
                         
                         print(f"📁 DEBUG: Found {len(image_files)} images and {1 if txt_file else 0} text files")
+                        gallery_context = "experiment"
                     else:
                         print("📁 DEBUG: No experiment core files found, hiding file display")
             else:
@@ -491,8 +711,13 @@ class BioLLMGradioInterface:
                 show_coretable = self._should_show_coretable(response)
                 print(f"📋 DEBUG: Showing CoreTable content (simple agent or other nodes)")
             
-            # Prepare files display (for now, use existing file logic)
-            files_images = image_files if show_files else []
+            # Gallery images only: resolved via hook (experiment flows placeholder)
+            files_images = self._resolve_ui_gallery_image_paths(
+                show_files=show_files,
+                pipeline_image_paths=image_files,
+                agent_result=result if isinstance(result, dict) else {},
+                gallery_context=gallery_context,
+            )
             files_download = txt_file if show_files else None
             
             return response, new_history, show_files, image_files, txt_file, file_status, coretable_content, show_coretable, files_images, files_download

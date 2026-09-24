@@ -40,6 +40,11 @@ OUTPUT_DIR = "{{OUTPUT_DIR}}"
 # SLOT: Gene knockout specification (CRITICAL - PRIMARY PARAMETER)
 GENE_KNOCKOUT_LIST = {{GENE_KNOCKOUT_LIST}}
 
+# SLOT: Target gene ID (FALLBACK - used if GENE_KNOCKOUT_LIST is empty)
+# This parameter can be set from parse_result.json target_gene_id field
+# It ensures that even if GENE_KNOCKOUT_LIST extraction fails, we still analyze the correct gene
+TARGET_GENE_ID = "{{TARGET_GENE_ID}}"
+
 # SLOT: Carbon source configuration
 CARBON_SOURCE_EXCHANGE = "{{CARBON_SOURCE_EXCHANGE}}"
 CARBON_UPTAKE_RATE = {{CARBON_UPTAKE_RATE}}
@@ -418,12 +423,33 @@ def calculate_wildtype_baseline(model):
     
     Returns the baseline growth rate for knockout comparison.
     This is critical for accurate knockout effect assessment.
+    
+    Enhanced with validation and diagnostic information.
     """
     print("\n" + "=" * 60)
     print("CALCULATING WILD TYPE BASELINE")
     print("=" * 60)
     
     try:
+        # Validate model before optimization
+        if model is None:
+            print("❌ Model is None - cannot calculate baseline")
+            print("=" * 60 + "\n")
+            return 0.0
+        
+        # Check if model has an objective
+        if model.objective is None:
+            print("⚠️  Warning: Model has no objective function set")
+            print("   Attempting to find and set biomass reaction...")
+            biomass_rxn = find_biomass_reaction(model)
+            if biomass_rxn:
+                model.objective = biomass_rxn.id
+                print(f"   Set objective to: {biomass_rxn.id}")
+            else:
+                print("   ❌ Could not find biomass reaction")
+                print("=" * 60 + "\n")
+                return 0.0
+        
         with model:
             solution = model.optimize()
             
@@ -432,10 +458,30 @@ def calculate_wildtype_baseline(model):
                 print(f"✓ Wild type growth rate: {wt_growth:.6f} h⁻¹")
                 print(f"  Status: {solution.status}")
                 
+                # Enhanced validation and warnings
                 if wt_growth < 0.01:
-                    print(f"⚠️  Warning: Very low growth rate - check medium configuration")
+                    print(f"⚠️  Warning: Very low growth rate ({wt_growth:.6f}) - check medium configuration")
+                    print("   Possible issues:")
+                    print("   - Carbon source not properly configured")
+                    print("   - Essential nutrients missing")
+                    print("   - Constraints too restrictive")
                 elif wt_growth < 0.1:
-                    print(f"⚠️  Warning: Low growth rate - may indicate suboptimal conditions")
+                    print(f"⚠️  Warning: Low growth rate ({wt_growth:.6f}) - may indicate suboptimal conditions")
+                    print("   Consider checking:")
+                    print("   - Carbon source uptake rate")
+                    print("   - Medium composition")
+                    print("   - Model parameters (GAM/NGAM)")
+                elif wt_growth > 2.0:
+                    print(f"⚠️  Warning: Unusually high growth rate ({wt_growth:.6f})")
+                    print("   This may indicate:")
+                    print("   - Model configuration issues")
+                    print("   - Unrealistic constraints")
+                
+                # Validate growth rate is reasonable
+                if wt_growth < 0:
+                    print(f"❌ Error: Negative growth rate ({wt_growth:.6f}) - model configuration error")
+                    print("=" * 60 + "\n")
+                    return 0.0
                 
                 print("=" * 60 + "\n")
                 return wt_growth
@@ -445,10 +491,21 @@ def calculate_wildtype_baseline(model):
                 print("   - Missing essential nutrients")
                 print("   - Incompatible medium configuration")
                 print("   - Model infeasibility issues")
+                
+                # Additional diagnostics for infeasible models
+                if solution.status == 'infeasible':
+                    print("\n   Diagnostic suggestions:")
+                    print("   1. Check carbon source exchange reaction bounds")
+                    print("   2. Verify inorganic exchanges are open")
+                    print("   3. Check for conflicting constraints")
+                    print("   4. Review medium type configuration")
+                
                 print("=" * 60 + "\n")
                 return 0.0
     except Exception as e:
         print(f"❌ Error calculating wild type baseline: {e}")
+        import traceback
+        print(f"   Traceback: {traceback.format_exc()}")
         print("=" * 60 + "\n")
         return 0.0
 
@@ -458,6 +515,10 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
     
     This is the PRIMARY analysis method - uses GENE_KNOCKOUT_LIST from user input.
     Falls back to gene selection only if GENE_KNOCKOUT_LIST is empty.
+    
+    IMPORTANT: When target genes are specified, they MUST be analyzed.
+    The fallback to gene_selection should only happen when no specific genes
+    are requested (e.g., for exploratory analysis).
     """
     print("\n" + "=" * 60)
     print("GENE KNOCKOUT ANALYSIS")
@@ -468,12 +529,66 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
         gene_list = GENE_KNOCKOUT_LIST
         print(f"✓ Using user-specified genes: {gene_list}")
         analysis_mode = "user_specified"
+        
+        # Validate that all specified genes exist in the model
+        model_gene_ids = set(g.id for g in model.genes)
+        missing_genes = [g for g in gene_list if g not in model_gene_ids]
+        if missing_genes:
+            print(f"\n⚠️  WARNING: The following specified genes were NOT found in the model:")
+            for g in missing_genes:
+                print(f"     - {g}")
+            print(f"   Model has {len(model.genes)} genes. Please verify gene IDs match the model.")
+            print(f"   Model gene ID examples: {list(model_gene_ids)[:5]}")
+        
+        found_genes = [g for g in gene_list if g in model_gene_ids]
+        if found_genes:
+            print(f"✓ Found {len(found_genes)}/{len(gene_list)} specified genes in model")
+        
     else:
-        print("⚠️  No genes specified in GENE_KNOCKOUT_LIST")
-        print("   Falling back to gene selection strategy...")
-        gene_list = select_genes_for_analysis(model)
-        print(f"✓ Selected {len(gene_list)} genes using '{GENE_SELECTION_STRATEGY}' strategy")
-        analysis_mode = "gene_selection"
+        # Check if TARGET_GENE_ID is available as a fallback
+        target_gene_fallback = None
+        try:
+            if TARGET_GENE_ID and TARGET_GENE_ID != "{{TARGET_GENE_ID}}" and TARGET_GENE_ID.strip():
+                target_gene_fallback = TARGET_GENE_ID.strip()
+        except:
+            pass
+        
+        if target_gene_fallback:
+            # Use TARGET_GENE_ID as fallback
+            print(f"⚠️  GENE_KNOCKOUT_LIST is empty, but TARGET_GENE_ID is set: {target_gene_fallback}")
+            print(f"   Using TARGET_GENE_ID as the target gene for analysis.")
+            gene_list = [target_gene_fallback]
+            analysis_mode = "target_gene_fallback"
+            
+            # Validate the gene exists
+            model_gene_ids = set(g.id for g in model.genes)
+            if target_gene_fallback not in model_gene_ids:
+                print(f"\n⚠️  WARNING: Target gene {target_gene_fallback} NOT found in model!")
+                print(f"   Model gene ID examples: {list(model_gene_ids)[:10]}")
+                print(f"   This may indicate a model-organism mismatch.")
+        else:
+            print("⚠️  WARNING: No genes specified in GENE_KNOCKOUT_LIST!")
+            print("=" * 60)
+            print("   IMPORTANT: For Gene Knockout Analysis, specific target genes")
+            print("   should normally be provided. An empty GENE_KNOCKOUT_LIST means")
+            print("   the analysis will use a generic gene selection strategy instead")
+            print("   of testing the user's intended target gene(s).")
+            print()
+            print("   This may indicate:")
+            print("   1. The config generation failed to extract the target gene")
+            print("   2. The target gene was not properly passed to the template")
+            print("   3. This is an intentional exploratory analysis")
+            print("=" * 60)
+            print("   Falling back to gene selection strategy...")
+            gene_list = select_genes_for_analysis(model)
+            print(f"✓ Selected {len(gene_list)} genes using '{GENE_SELECTION_STRATEGY}' strategy")
+            analysis_mode = "gene_selection"
+            
+            # CRITICAL: Print warning about what this means
+            print()
+            print("⚠️  CRITICAL NOTE: If you expected a specific gene to be analyzed,")
+            print("   the results may not contain that gene's knockout effect.")
+            print("   Please verify the GENE_KNOCKOUT_LIST parameter was correctly set.")
     
     # Perform knockout analysis
     results = []
@@ -483,6 +598,25 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
             print(f"\nProgress: {i}/{len(gene_list)} genes analyzed...")
         
         try:
+            # Validate gene exists before attempting knockout
+            if gene_id not in [g.id for g in model.genes]:
+                print(f"  ⚠️  Gene {gene_id} not found in model")
+                results.append({
+                    'gene_id': gene_id,
+                    'wt_growth_rate': wt_growth_rate,
+                    'ko_growth_rate': 0.0,
+                    'growth_ratio': 0.0,
+                    'growth_reduction_percent': 100.0,
+                    'essentiality': 'error',
+                    'effect_category': 'Error',
+                    'viable': False,
+                    'status': 'gene_not_found',
+                    'error_message': f'Gene {gene_id} not found in model',
+                    'essentiality_threshold_used': None,
+                    'threshold_type': None
+                })
+                continue
+            
             with model:
                 # Knock out the gene
                 gene = model.genes.get_by_id(gene_id)
@@ -495,8 +629,23 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
                     ko_growth = solution.objective_value
                     growth_ratio = ko_growth / wt_growth_rate if wt_growth_rate > 0 else 0
                     
-                    # Classify essentiality using ESSENTIALITY_THRESHOLD
-                    is_essential = ko_growth < ESSENTIALITY_THRESHOLD
+                    # Classify essentiality using adaptive threshold
+                    # Use absolute threshold for very low WT growth rates
+                    # Use relative threshold (1% of WT) for normal WT growth rates
+                    if wt_growth_rate < 0.1:
+                        # For low WT growth, use absolute threshold
+                        essentiality_threshold = ESSENTIALITY_THRESHOLD
+                        threshold_type = 'absolute'
+                        is_essential = ko_growth < essentiality_threshold
+                    else:
+                        # For normal WT growth, use relative threshold (1% of WT)
+                        # This is more biologically accurate as it accounts for WT growth rate
+                        relative_threshold = wt_growth_rate * 0.01  # 1% of WT growth
+                        # Use the more lenient of absolute or relative threshold
+                        essentiality_threshold = min(ESSENTIALITY_THRESHOLD, relative_threshold)
+                        threshold_type = 'relative' if relative_threshold < ESSENTIALITY_THRESHOLD else 'absolute'
+                        is_essential = ko_growth < essentiality_threshold
+                    
                     essentiality = "essential" if is_essential else "non-essential"
                     
                     # Classify knockout effect using effect thresholds
@@ -511,10 +660,21 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
                         'essentiality': essentiality,
                         'effect_category': effect,
                         'viable': ko_growth >= MIN_GROWTH_RATE_THRESHOLD,
-                        'status': 'optimal'
+                        'status': 'optimal',
+                        'essentiality_threshold_used': essentiality_threshold,
+                        'threshold_type': threshold_type
                     })
                 else:
                     # Infeasible or other status - classify as essential
+                    # Determine threshold for consistency (even though result is infeasible)
+                    if wt_growth_rate < 0.1:
+                        essentiality_threshold = ESSENTIALITY_THRESHOLD
+                        threshold_type = 'absolute'
+                    else:
+                        relative_threshold = wt_growth_rate * 0.01
+                        essentiality_threshold = min(ESSENTIALITY_THRESHOLD, relative_threshold)
+                        threshold_type = 'relative' if relative_threshold < ESSENTIALITY_THRESHOLD else 'absolute'
+                    
                     results.append({
                         'gene_id': gene_id,
                         'wt_growth_rate': wt_growth_rate,
@@ -524,10 +684,30 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
                         'essentiality': 'essential',
                         'effect_category': 'Lethal',
                         'viable': False,
-                        'status': solution.status
+                        'status': solution.status,
+                        'essentiality_threshold_used': essentiality_threshold,
+                        'threshold_type': threshold_type
                     })
         
+        except KeyError as e:
+            # Gene not found error
+            print(f"  ⚠️  Gene {gene_id} not found in model: {e}")
+            results.append({
+                'gene_id': gene_id,
+                'wt_growth_rate': wt_growth_rate,
+                'ko_growth_rate': 0.0,
+                'growth_ratio': 0.0,
+                'growth_reduction_percent': 100.0,
+                'essentiality': 'error',
+                'effect_category': 'Error',
+                'viable': False,
+                'status': 'gene_not_found',
+                'error_message': f'Gene {gene_id} not found: {str(e)}',
+                'essentiality_threshold_used': None,
+                'threshold_type': None
+            })
         except Exception as e:
+            # Other errors
             print(f"  ⚠️  Error analyzing gene {gene_id}: {e}")
             results.append({
                 'gene_id': gene_id,
@@ -539,7 +719,9 @@ def perform_gene_knockout_analysis_with_specified_genes(model, wt_growth_rate):
                 'effect_category': 'Error',
                 'viable': False,
                 'status': 'error',
-                'error_message': str(e)
+                'error_message': str(e),
+                'essentiality_threshold_used': None,
+                'threshold_type': None
             })
     
     print(f"\n✓ Completed analysis of {len(results)} genes")
@@ -560,10 +742,28 @@ def perform_basic_gene_analysis(model, wt_growth_rate):
         print("❌ Gene analysis failed - no results generated")
         return None
     
+    # Validate results before saving
+    if knockout_results is None or len(knockout_results) == 0:
+        print("❌ No results to save")
+        return None
+    
+    # Check for required columns
+    required_columns = ['gene_id', 'wt_growth_rate', 'ko_growth_rate', 'essentiality']
+    missing_columns = [col for col in required_columns if col not in knockout_results.columns]
+    if missing_columns:
+        print(f"⚠️  Warning: Missing required columns: {missing_columns}")
+        print("   Results may be incomplete")
+    
     # Save knockout results
     knockout_file = os.path.join(OUTPUT_DIR, "gene_knockout_results.csv")
-    knockout_results.to_csv(knockout_file, index=False)
-    print(f"✓ Gene knockout results saved to: {knockout_file}")
+    try:
+        knockout_results.to_csv(knockout_file, index=False)
+        print(f"✓ Gene knockout results saved to: {knockout_file}")
+        print(f"  Total genes analyzed: {len(knockout_results)}")
+        print(f"  Columns saved: {list(knockout_results.columns)}")
+    except Exception as e:
+        print(f"❌ Error saving knockout results: {e}")
+        return None
     
     # Generate summary statistics
     print("\n" + "=" * 60)
@@ -1146,93 +1346,165 @@ FIGURE SPECIFICATIONS:
     plt.close('all')
 
 def generate_additional_gene_deletion_visualizations():
-    """Generate additional PNG visualizations for gene deletion analysis"""
+    """Generate additional PNG visualizations for gene deletion analysis using real data"""
     additional_plots = []
     
     try:
-        # 1. Gene essentiality pie chart
-        fig, ax = plt.subplots(figsize=(10, 8))
-        essentiality_data = {
-            'Essential': 45,
-            'Non-essential': 120,
-            'Conditional': 25,
-            'Unknown': 10
-        }
+        # Load knockout results from CSV file
+        knockout_file = os.path.join(OUTPUT_DIR, "gene_knockout_results.csv")
         
-        colors = ['red', 'green', 'orange', 'gray']
-        wedges, texts, autotexts = ax.pie(essentiality_data.values(), labels=essentiality_data.keys(), 
-                                         autopct='%1.1f%%', colors=colors, startangle=90)
+        if not os.path.exists(knockout_file):
+            print(f"⚠️ Knockout results file not found: {knockout_file}")
+            print("   Skipping additional visualizations")
+            return additional_plots
         
-        ax.set_title('Gene Essentiality Distribution', fontsize=14, fontweight='bold')
-        plt.tight_layout()
+        knockout_df = pd.read_csv(knockout_file)
         
-        essentiality_file = os.path.join(OUTPUT_DIR, "gene_essentiality_distribution.png")
-        plt.savefig(essentiality_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(essentiality_file)
-        print(f"✓ Gene essentiality distribution plot saved: {essentiality_file}")
+        # 1. Gene essentiality pie chart - USE REAL DATA
+        if 'effect_category' in knockout_df.columns:
+            fig, ax = plt.subplots(figsize=(10, 8))
+            
+            # Count genes by effect category
+            essentiality_counts = knockout_df['effect_category'].value_counts()
+            
+            # Define colors for different categories
+            color_map = {
+                'Lethal': 'red',
+                'Severe': 'orange',
+                'Moderate': 'yellow',
+                'Mild': 'lightgreen',
+                'No Effect': 'green'
+            }
+            colors = [color_map.get(cat, 'gray') for cat in essentiality_counts.index]
+            
+            wedges, texts, autotexts = ax.pie(essentiality_counts.values, labels=essentiality_counts.index, 
+                                             autopct='%1.1f%%', colors=colors, startangle=90)
+            
+            # Enhance text readability
+            for autotext in autotexts:
+                autotext.set_color('white')
+                autotext.set_fontweight('bold')
+            
+            ax.set_title('Gene Essentiality Distribution', fontsize=14, fontweight='bold')
+            plt.tight_layout()
+            
+            essentiality_file = os.path.join(OUTPUT_DIR, "gene_essentiality_distribution.png")
+            plt.savefig(essentiality_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(essentiality_file)
+            print(f"✓ Gene essentiality distribution plot saved: {essentiality_file}")
         
-        # 2. Growth rate impact analysis
-        fig, ax = plt.subplots(figsize=(12, 6))
-        impact_categories = ['Lethal', 'Severe', 'Moderate', 'Mild', 'No Effect']
-        impact_counts = [15, 25, 35, 45, 80]
+        # 2. Growth rate impact analysis - USE REAL DATA
+        if 'effect_category' in knockout_df.columns:
+            fig, ax = plt.subplots(figsize=(12, 6))
+            
+            # Get counts from real data
+            impact_counts = knockout_df['effect_category'].value_counts()
+            
+            # Sort by severity (define order)
+            category_order = ['Lethal', 'Severe', 'Moderate', 'Mild', 'No Effect']
+            sorted_categories = []
+            sorted_counts = []
+            
+            for cat in category_order:
+                if cat in impact_counts.index:
+                    sorted_categories.append(cat)
+                    sorted_counts.append(impact_counts[cat])
+            
+            # Define colors
+            color_map = {
+                'Lethal': 'darkred',
+                'Severe': 'red',
+                'Moderate': 'orange',
+                'Mild': 'yellow',
+                'No Effect': 'lightgreen'
+            }
+            colors = [color_map.get(cat, 'gray') for cat in sorted_categories]
+            
+            bars = ax.bar(sorted_categories, sorted_counts, color=colors, alpha=0.7)
+            
+            ax.set_ylabel('Number of Genes', fontsize=12)
+            ax.set_title('Gene Deletion Impact Distribution', fontsize=14, fontweight='bold')
+            ax.grid(True, alpha=0.3)
+            
+            # Add value labels
+            for bar, count in zip(bars, sorted_counts):
+                height = bar.get_height()
+                ax.text(bar.get_x() + bar.get_width()/2., height + max(sorted_counts)*0.01,
+                       f'{count}', ha='center', va='bottom', fontweight='bold')
+            
+            plt.tight_layout()
+            impact_file = os.path.join(OUTPUT_DIR, "gene_deletion_impact_analysis.png")
+            plt.savefig(impact_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(impact_file)
+            print(f"✓ Gene deletion impact analysis plot saved: {impact_file}")
         
-        colors = ['darkred', 'red', 'orange', 'yellow', 'lightgreen']
-        bars = ax.bar(impact_categories, impact_counts, color=colors, alpha=0.7)
-        
-        ax.set_ylabel('Number of Genes', fontsize=12)
-        ax.set_title('Gene Deletion Impact Distribution', fontsize=14, fontweight='bold')
-        ax.grid(True, alpha=0.3)
-        
-        # Add value labels
-        for bar, count in zip(bars, impact_counts):
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2., height + 1,
-                   f'{count}', ha='center', va='bottom', fontweight='bold')
-        
-        plt.tight_layout()
-        impact_file = os.path.join(OUTPUT_DIR, "gene_deletion_impact_analysis.png")
-        plt.savefig(impact_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(impact_file)
-        print(f"✓ Gene deletion impact analysis plot saved: {impact_file}")
-        
-        # 3. Metabolic pathway vulnerability
-        fig, ax = plt.subplots(figsize=(14, 8))
-        pathway_data = {
-            'Glycolysis': 8,
-            'TCA Cycle': 12,
-            'Pentose Phosphate': 5,
-            'Amino Acid Synthesis': 15,
-            'Nucleotide Synthesis': 10,
-            'Lipid Metabolism': 6,
-            'Transport': 4,
-            'Other': 10
-        }
-        
-        colors = plt.cm.viridis(np.linspace(0, 1, len(pathway_data)))
-        bars = ax.bar(pathway_data.keys(), pathway_data.values(), color=colors, alpha=0.7)
-        
-        ax.set_ylabel('Number of Essential Genes', fontsize=12)
-        ax.set_title('Metabolic Pathway Vulnerability Analysis', fontsize=14, fontweight='bold')
-        ax.tick_params(axis='x', rotation=45)
-        ax.grid(True, alpha=0.3)
-        
-        # Add value labels
-        for bar, count in zip(bars, pathway_data.values()):
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2., height + 0.2,
-                   f'{count}', ha='center', va='bottom', fontweight='bold')
-        
-        plt.tight_layout()
-        vulnerability_file = os.path.join(OUTPUT_DIR, "metabolic_pathway_vulnerability.png")
-        plt.savefig(vulnerability_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(vulnerability_file)
-        print(f"✓ Metabolic pathway vulnerability plot saved: {vulnerability_file}")
+        # 3. Metabolic pathway vulnerability - USE REAL DATA
+        if 'gene_id' in knockout_df.columns and 'effect_category' in knockout_df.columns:
+            fig, ax = plt.subplots(figsize=(14, 8))
+            
+            # Try to infer pathway from gene names/IDs
+            # Define pathway keywords for gene classification
+            pathway_keywords = {
+                'Glycolysis': ['pgi', 'pfk', 'fba', 'tpi', 'gap', 'pgk', 'pgm', 'eno', 'pyk'],
+                'TCA Cycle': ['cs', 'acn', 'idh', 'akgd', 'succ', 'sdh', 'fum', 'mdh'],
+                'Pentose Phosphate': ['g6pd', 'pgl', 'gnd', 'rpe', 'rpi', 'tkt', 'tal'],
+                'Amino Acid Synthesis': ['ser', 'gly', 'thr', 'met', 'leu', 'ile', 'val', 'arg', 'pro'],
+                'Nucleotide Synthesis': ['pur', 'pyr', 'gua', 'ade', 'thym', 'cyt', 'ura'],
+                'Lipid Metabolism': ['acc', 'fas', 'fab', 'plc', 'acyl'],
+                'Transport': ['abc', 'permease', 'porter', 'exchanger'],
+            }
+            
+            # Count essential genes (Lethal category) per pathway
+            essential_genes = knockout_df[knockout_df['effect_category'] == 'Lethal']
+            pathway_counts = {pathway: 0 for pathway in pathway_keywords.keys()}
+            pathway_counts['Other'] = 0
+            
+            for _, gene_row in essential_genes.iterrows():
+                gene_id = str(gene_row['gene_id']).lower()
+                classified = False
+                
+                for pathway, keywords in pathway_keywords.items():
+                    if any(keyword in gene_id for keyword in keywords):
+                        pathway_counts[pathway] += 1
+                        classified = True
+                        break
+                
+                if not classified:
+                    pathway_counts['Other'] += 1
+            
+            # Filter out pathways with zero counts
+            pathway_counts = {k: v for k, v in pathway_counts.items() if v > 0}
+            
+            if pathway_counts:
+                colors = plt.cm.viridis(np.linspace(0, 1, len(pathway_counts)))
+                bars = ax.bar(pathway_counts.keys(), pathway_counts.values(), color=colors, alpha=0.7)
+                
+                ax.set_ylabel('Number of Essential Genes', fontsize=12)
+                ax.set_title('Metabolic Pathway Vulnerability Analysis', fontsize=14, fontweight='bold')
+                ax.tick_params(axis='x', rotation=45)
+                ax.grid(True, alpha=0.3)
+                
+                # Add value labels
+                for bar, count in zip(bars, pathway_counts.values()):
+                    height = bar.get_height()
+                    ax.text(bar.get_x() + bar.get_width()/2., height + max(pathway_counts.values())*0.01,
+                           f'{count}', ha='center', va='bottom', fontweight='bold')
+                
+                plt.tight_layout()
+                vulnerability_file = os.path.join(OUTPUT_DIR, "metabolic_pathway_vulnerability.png")
+                plt.savefig(vulnerability_file, dpi=DPI, bbox_inches='tight')
+                plt.close()
+                additional_plots.append(vulnerability_file)
+                print(f"✓ Metabolic pathway vulnerability plot saved: {vulnerability_file}")
+            else:
+                print("⚠️ No pathway data available for vulnerability analysis")
         
     except Exception as e:
         print(f"⚠️ Error generating additional gene deletion visualizations: {e}")
+        import traceback
+        traceback.print_exc()
     
     return additional_plots
 

@@ -83,12 +83,13 @@ class SimpleAIAgent:
             self.base_url = base_url or os.getenv('BASE_URL', 'https://dashscope.aliyuncs.com/compatible-mode/v1')
             self.model_name = model_name or os.getenv('MODEL_NAME', 'qwen-plus-2025-07-28')
         
-        # Initialize LLM
-        self.llm = init_chat_model(
-            self.model_name,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=self.api_key,
-            base_url=self.base_url
+            base_url=self.base_url,
+            model_name=self.model_name,
+            force_new=True  # Create separate instance for this agent
         )
         
         # Load system prompt if provided
@@ -138,7 +139,7 @@ class SimpleAIAgent:
                 signal.alarm(timeout)
                 
                 try:
-                    # Call LLM
+                    # Call LLM using unified client
                     response = self.llm.invoke(messages)
                     ai_output = response.content if hasattr(response, 'content') else str(response)
                     

@@ -117,6 +117,44 @@ PATHWAY_SPECIFIC_REACTIONS = {
     # Add more as needed
 }
 
+# Synonym mapping helps reconcile naming mismatches between prompts and model annotations
+PATHWAY_SYNONYMS = {
+    'cofactor biosynthesis': {
+        'cofactor biosynthesis',
+        'cofactor and prosthetic group biosynthesis',
+        'cofactors and prosthetic group biosynthesis',
+        'cofactor and prosthetic-group biosynthesis',
+        'metabolism of cofactors and vitamins',
+        'cofactor metabolism',
+        'cofactors and vitamins'
+    },
+    'pentose phosphate': {
+        'pentose phosphate',
+        'pentose phosphate pathway',
+        'oxidative pentose phosphate',
+        'non oxidative pentose phosphate'
+    },
+    'sterol biosynthesis': {
+        'sterol biosynthesis',
+        'ergosterol biosynthesis',
+        'sterol metabolism'
+    }
+}
+
+
+def _normalize_pathway_name(name: str) -> str:
+    return name.strip().lower().replace('-', ' ').replace('_', ' ')
+
+
+def _get_pathway_aliases(pathway_name: str) -> set:
+    normalized = _normalize_pathway_name(pathway_name)
+    aliases = {normalized}
+    for canonical, synonyms in PATHWAY_SYNONYMS.items():
+        if normalized == canonical or normalized in synonyms:
+            aliases.add(canonical)
+            aliases |= set(synonyms)
+    return {_normalize_pathway_name(alias) for alias in aliases}
+
 def find_pathway_reactions_by_subsystem(model, pathway_name):
     """
     Find reactions belonging to a pathway using model subsystem annotations
@@ -129,6 +167,7 @@ def find_pathway_reactions_by_subsystem(model, pathway_name):
         List of reaction IDs in the pathway
     """
     pathway_reactions = []
+    pathway_aliases = _get_pathway_aliases(pathway_name)
     
     # Method 0: Use predefined pathway-specific reactions (highest priority)
     if pathway_name in PATHWAY_SPECIFIC_REACTIONS:
@@ -151,10 +190,9 @@ def find_pathway_reactions_by_subsystem(model, pathway_name):
         print(f"   🔍 Searching in {len(model.groups)} model groups...")
         for group in model.groups:
             group_name = group.name.lower() if hasattr(group, 'name') and group.name else group.id.lower()
-            pathway_lower = pathway_name.lower().replace('_', ' ').replace('-', ' ')
-            
-            # Match pathway name variations
-            if pathway_lower in group_name or group.id.lower().replace('s_', '').replace('_', ' ') in pathway_lower:
+            group_name_norm = _normalize_pathway_name(group_name)
+
+            if any(alias in group_name_norm or group_name_norm in alias for alias in pathway_aliases):
                 if hasattr(group, 'members'):
                     for member in group.members:
                         pathway_reactions.append(member.id)
@@ -165,12 +203,9 @@ def find_pathway_reactions_by_subsystem(model, pathway_name):
     print(f"   🔍 Searching by subsystem annotations...")
     for rxn in model.reactions:
         if hasattr(rxn, 'subsystem') and rxn.subsystem:
-            subsystem_lower = rxn.subsystem.lower()
-            pathway_lower = pathway_name.lower().replace('_', ' ').replace('-', ' ')
-            
-            # Match variations
-            if (pathway_lower in subsystem_lower or 
-                subsystem_lower.replace('s_', '').replace('_', ' ') in pathway_lower):
+            subsystem_norm = _normalize_pathway_name(rxn.subsystem)
+
+            if any(alias in subsystem_norm or subsystem_norm in alias for alias in pathway_aliases):
                 pathway_reactions.append(rxn.id)
     
     if pathway_reactions:
@@ -179,13 +214,14 @@ def find_pathway_reactions_by_subsystem(model, pathway_name):
     
     # Method 3: Keyword-based search (fallback)
     print(f"   🔍 Fallback: Searching by reaction name keywords...")
-    keywords = pathway_name.lower().replace('_', ' ').split()
+    keywords = sorted({kw for alias in pathway_aliases for kw in alias.split() if len(kw) > 3})
     for rxn in model.reactions:
         rxn_name = rxn.name.lower() if rxn.name else ""
         rxn_id_lower = rxn.id.lower()
+        subsystem_norm = _normalize_pathway_name(rxn.subsystem) if getattr(rxn, 'subsystem', None) else ""
         
         # Check if any keyword appears in reaction name/ID
-        if any(kw in rxn_name or kw in rxn_id_lower for kw in keywords if len(kw) > 3):
+        if any(kw in rxn_name or kw in rxn_id_lower or kw in subsystem_norm for kw in keywords):
             pathway_reactions.append(rxn.id)
     
     if pathway_reactions:
@@ -241,6 +277,98 @@ def expand_key_reactions(model, pathway_subsystem, key_reactions):
 # PATHWAY ACTIVITY CALCULATION (NEW - OPTIMIZED)
 # =============================================================================
 
+def validate_and_expand_key_reactions(model, pathway_subsystem, key_reactions):
+    """
+    Validate key reactions and expand if needed.
+    Integrates with existing expand_key_reactions function.
+    
+    Returns:
+        dict: Validation results with expanded reaction list
+    """
+    validated_reactions = []
+    missing_reactions = []
+    alternative_reactions = []
+    
+    # First, use existing expand_key_reactions to get expanded list
+    expanded_reactions = expand_key_reactions(model, pathway_subsystem, key_reactions)
+    
+    # Validate expanded reactions
+    for rxn_id in expanded_reactions:
+        if rxn_id in model.reactions:
+            validated_reactions.append(rxn_id)
+        else:
+            missing_reactions.append(rxn_id)
+            # Try to find alternative by name similarity
+            for model_rxn in model.reactions:
+                rxn_id_lower = rxn_id.lower()
+                model_rxn_id_lower = model_rxn.id.lower()
+                if rxn_id_lower in model_rxn_id_lower or model_rxn_id_lower in rxn_id_lower:
+                    if model_rxn.id not in alternative_reactions and model_rxn.id not in validated_reactions:
+                        alternative_reactions.append(model_rxn.id)
+    
+    # If we have alternatives, add them to validated reactions
+    if alternative_reactions and len(validated_reactions) < len(key_reactions) * 0.5:
+        validated_reactions.extend(alternative_reactions[:5])  # Limit alternatives
+        validated_reactions = list(set(validated_reactions))  # Remove duplicates
+    
+    warnings = []
+    if missing_reactions:
+        warnings.append(f"Missing reactions: {missing_reactions[:5]}")  # Limit warning length
+    if len(validated_reactions) == 0:
+        warnings.append("No valid key reactions found")
+    
+    return {
+        'validated_reactions': validated_reactions,
+        'missing_reactions': missing_reactions,
+        'alternative_reactions': alternative_reactions,
+        'warnings': warnings
+    }
+
+def calculate_adaptive_activity_threshold(model, key_reactions, base_threshold):
+    """
+    Calculate adaptive activity threshold based on pathway characteristics.
+    
+    Args:
+        model: COBRApy model
+        key_reactions: List of key reaction IDs
+        base_threshold: Base threshold value
+    
+    Returns:
+        float: Adaptive threshold value
+    """
+    # Strategy 1: Scale by number of reactions
+    num_reactions = len(key_reactions)
+    if num_reactions == 0:
+        return base_threshold
+    
+    if num_reactions > 10:
+        # Large pathways: use higher threshold
+        threshold = base_threshold * 1.5
+    elif num_reactions < 3:
+        # Small pathways: use lower threshold
+        threshold = base_threshold * 0.5
+    else:
+        threshold = base_threshold
+    
+    # Strategy 2: Estimate based on carbon source uptake rate if available
+    # Try to get carbon source uptake rate from model exchanges
+    try:
+        carbon_uptake_rate = 10.0  # Default
+        for rxn in model.exchanges:
+            if rxn.lower_bound < -0.001 and 'glc' in rxn.id.lower():
+                carbon_uptake_rate = abs(rxn.lower_bound)
+                break
+        
+        # Estimate average flux per reaction (rough approximation)
+        estimated_flux_per_reaction = carbon_uptake_rate / num_reactions if num_reactions > 0 else carbon_uptake_rate
+        # Use 1% of estimated flux as minimum threshold
+        adaptive_threshold = max(base_threshold, estimated_flux_per_reaction * 0.01)
+        threshold = min(threshold, adaptive_threshold)
+    except:
+        pass
+    
+    return threshold
+
 def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity_threshold):
     """
     Calculate activity of a specific pathway
@@ -256,6 +384,37 @@ def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity
     """
     print(f"\n🔍 Analyzing pathway: {pathway_subsystem}")
     
+    # Validate and expand key reactions
+    reaction_validation = validate_and_expand_key_reactions(model, pathway_subsystem, key_reactions)
+    if reaction_validation['warnings']:
+        print(f"   ⚠️  Reaction validation warnings:")
+        for warning in reaction_validation['warnings']:
+            print(f"      - {warning}")
+    
+    # Use validated reactions
+    validated_reactions = reaction_validation['validated_reactions'] if reaction_validation['validated_reactions'] else key_reactions
+    
+    if len(validated_reactions) == 0:
+        print(f"   ❌ No valid key reactions found for pathway analysis")
+        return {
+            'pathway_name': pathway_subsystem,
+            'pathway_active': False,
+            'activity_status': 'inactive',
+            'optimization_status': 'no_valid_reactions',
+            'total_flux': 0.0,
+            'key_reactions_flux': {},
+            'num_active_reactions': 0,
+            'num_total_reactions': 0,
+            'activity_threshold': activity_threshold,
+            'validation_warnings': reaction_validation['warnings']
+        }
+    
+    # Calculate adaptive threshold
+    adaptive_threshold = calculate_adaptive_activity_threshold(model, validated_reactions, activity_threshold)
+    if adaptive_threshold != activity_threshold:
+        print(f"   📊 Using adaptive threshold: {adaptive_threshold:.6f} (base: {activity_threshold:.6f})")
+        activity_threshold = adaptive_threshold
+    
     # Optimize model
     solution = model.optimize()
     
@@ -269,7 +428,8 @@ def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity
             'total_flux': 0.0,
             'key_reactions_flux': {},
             'num_active_reactions': 0,
-            'num_total_reactions': len(key_reactions)
+            'num_total_reactions': len(validated_reactions),
+            'activity_threshold': activity_threshold
         }
     
     # Calculate flux through key reactions
@@ -277,7 +437,7 @@ def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity
     total_flux = 0.0
     num_active = 0
     
-    for rxn_id in key_reactions:
+    for rxn_id in validated_reactions:
         try:
             if rxn_id in model.reactions:
                 rxn = model.reactions.get_by_id(rxn_id)
@@ -312,13 +472,33 @@ def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity
                 'error': str(e)
             }
     
-    # Determine if pathway is active
-    pathway_active = total_flux >= activity_threshold
+    # Enhanced activity determination using multiple criteria
+    # Pathway is active if:
+    # 1. Total flux >= threshold, AND
+    # 2. At least 50% of reactions are active (flux > 1e-6)
+    per_reaction_threshold = activity_threshold / len(validated_reactions) if validated_reactions else activity_threshold
+    active_reaction_ratio = num_active / len(validated_reactions) if validated_reactions else 0
+    
+    # Primary criterion: total flux >= threshold
+    flux_criterion = total_flux >= activity_threshold
+    # Secondary criterion: at least 50% of reactions active
+    reaction_ratio_criterion = active_reaction_ratio >= 0.5
+    
+    # Pathway is active if both criteria are met
+    pathway_active = flux_criterion and reaction_ratio_criterion
     activity_status = 'active' if pathway_active else 'inactive'
     
     print(f"   📊 Total flux: {total_flux:.{SUMMARY_PRECISION}f} mmol/gDW/h")
-    print(f"   📊 Active reactions: {num_active}/{len(key_reactions)}")
-    print(f"   🎯 Classification: {activity_status.upper()} (threshold: {activity_threshold})")
+    print(f"   📊 Active reactions: {num_active}/{len(validated_reactions)} ({active_reaction_ratio*100:.1f}%)")
+    print(f"   🎯 Classification: {activity_status.upper()} (threshold: {activity_threshold:.6f})")
+    
+    # Validate result consistency
+    calculated_active = total_flux >= activity_threshold
+    if calculated_active != pathway_active:
+        print(f"   ⚠️  Warning: Activity determination inconsistency detected")
+        print(f"      - Flux criterion: {flux_criterion} (total_flux {total_flux:.6f} >= threshold {activity_threshold:.6f})")
+        print(f"      - Reaction ratio criterion: {reaction_ratio_criterion} (ratio {active_reaction_ratio:.2f} >= 0.5)")
+        print(f"      - Final determination: {pathway_active}")
     
     return {
         'pathway_name': pathway_subsystem,
@@ -329,8 +509,11 @@ def calculate_pathway_activity(model, pathway_subsystem, key_reactions, activity
         'total_flux': total_flux,
         'key_reactions_flux': key_reactions_flux,
         'num_active_reactions': num_active,
-        'num_total_reactions': len(key_reactions),
-        'activity_threshold': activity_threshold
+        'num_total_reactions': len(validated_reactions),
+        'activity_threshold': activity_threshold,
+        'adaptive_threshold_used': adaptive_threshold != activity_threshold if 'adaptive_threshold_used' not in locals() else False,
+        'active_reaction_ratio': active_reaction_ratio,
+        'validation_warnings': reaction_validation['warnings'] if validated_reactions != key_reactions else []
     }
 
 def save_pathway_activity_csv(pathway_activity_result):
@@ -1178,59 +1361,6 @@ def generate_additional_visualizations(pathway_results):
             plt.savefig(dashboard_file, dpi=DPI, bbox_inches='tight')
             plt.close()
             viz_files.append(dashboard_file)
-            category_fluxes = {}
-            
-            for pathway_name, reactions in pathway_results['pathways'].items():
-                for reaction_id, flux_data in reactions.items():
-                    category = flux_data.get('category', 'Unknown')
-                    flux = abs(flux_data.get('flux', 0))
-                    
-                    if category not in category_counts:
-                        category_counts[category] = 0
-                        category_fluxes[category] = []
-                    
-                    category_counts[category] += 1
-                    category_fluxes[category].append(flux)
-            
-            # Bar chart of reaction counts by category
-            categories = list(category_counts.keys())
-            counts = list(category_counts.values())
-            colors = plt.cm.Set3(np.linspace(0, 1, len(categories)))
-            
-            bars = ax1.bar(categories, counts, color=colors, alpha=0.8, edgecolor='black')
-            ax1.set_xlabel('Pathway Categories', fontsize=12)
-            ax1.set_ylabel('Number of Reactions', fontsize=12)
-            ax1.set_title('Reaction Count by Pathway Category', fontsize=14, fontweight='bold')
-            ax1.tick_params(axis='x', rotation=45)
-            ax1.grid(True, alpha=0.3, axis='y')
-            
-            # Add value labels
-            for bar, count in zip(bars, counts):
-                height = bar.get_height()
-                ax1.text(bar.get_x() + bar.get_width()/2., height + max(counts)*0.01,
-                       str(count), ha='center', va='bottom', fontsize=10)
-            
-            # Average flux by category
-            avg_fluxes = [np.mean(category_fluxes[cat]) if category_fluxes[cat] else 0 for cat in categories]
-            
-            bars2 = ax2.bar(categories, avg_fluxes, color=colors, alpha=0.8, edgecolor='black')
-            ax2.set_xlabel('Pathway Categories', fontsize=12)
-            ax2.set_ylabel('Average Flux Magnitude', fontsize=12)
-            ax2.set_title('Average Flux by Pathway Category', fontsize=14, fontweight='bold')
-            ax2.tick_params(axis='x', rotation=45)
-            ax2.grid(True, alpha=0.3, axis='y')
-            
-            # Add value labels
-            for bar, flux in zip(bars2, avg_fluxes):
-                height = bar.get_height()
-                ax2.text(bar.get_x() + bar.get_width()/2., height + max(avg_fluxes)*0.01,
-                       f'{flux:.3f}', ha='center', va='bottom', fontsize=10)
-            
-            plt.tight_layout()
-            category_file = os.path.join(OUTPUT_DIR, f"pathway_category_analysis.{FIGURE_FORMAT}")
-            plt.savefig(category_file, dpi=DPI, bbox_inches='tight')
-            plt.close()
-            viz_files.append(category_file)
         
         # 4. Statistical analysis visualization
         if 'statistics' in pathway_results:

@@ -1,110 +1,91 @@
 #!/usr/bin/env python3
 """
-Analysisclassdefandtaskhint
+Analysis type definitions and task prompt helpers.
 """
 
-# defAnalysisclassDictionary
 ANALYSIS_TYPES = {
-1: "Flux Balance Analysis (FBA)",
-2: "Gene Knockout Analysis",
-3: "Phenotype Prediction",
-4: "Pathway Analysis",
-5: "Evolutionary Analysis",
-6: "Constraint-Based Analysis"
+    1: "Flux Balance Analysis (FBA)",
+    2: "Gene Knockout Analysis",
+    3: "Phenotype Prediction",
+    4: "Pathway Analysis",
+    5: "Evolutionary Analysis",
+    6: "Constraint-Based Analysis",
 }
 
-# taskhintdescriptionword
 TASK_PROMPT = """
-pleaseBased onprovidenetworkModelData，execAnalysistask：
+Based on the provided network model data, execute an analysis task:
 
 1. **Flux Balance Analysis (FBA)**:
- - Analysisnetwork
- - calculatecondition
- - Keyand
+   - Analyze metabolic flux distribution
+   - Calculate growth under given conditions
+   - Identify key fluxes and bottlenecks
 
- 2. **Gene Knockout Analysis**:
- -
- - andnot
- - Analysis
+2. **Gene Knockout Analysis**:
+   - Evaluate gene essentiality
+   - Compare wild-type and knockout phenotypes
+   - Analyze compensatory pathways
 
- 3. **Phenotype Prediction**:
- - notenvironmentcondition
- - Analysisconstraint
- -
+3. **Phenotype Prediction**:
+   - Predict growth under different environmental conditions
+   - Analyze nutrient and oxygen constraints
+   - Rank feasible phenotypes
 
- 4. **Pathway Analysis**:
- - Key
- - Analysisandimportant
- - functionality
+4. **Pathway Analysis**:
+   - Identify key pathway activity
+   - Analyze flux through important pathways
+   - Assess pathway functionality
 
- 5. **Evolutionary Analysis**:
- - Analysisnetwork
- - comparenot
- - and
+5. **Evolutionary Analysis**:
+   - Analyze network robustness and adaptation
+   - Compare conditions or strains
+   - Interpret evolutionary implications
 
- 6. **Constraint-Based Analysis**:
- - conditionnetworkAnalysis
- - environmentconstraintand
- - optimizationnetworkperformance
+6. **Constraint-Based Analysis**:
+   - Sensitivity analysis under varied constraints
+   - Environmental constraint effects
+   - Optimize network performance
 
-    Based on Model and user requirements, select Analysis type and provide comprehensive Analysis Result with visualization.
-    """
+Based on the model and user requirements, select an analysis type and provide
+a comprehensive analysis result with visualization.
+"""
 
-# Get Analysis type description Function
+
 def get_analysis_type_description(analysis_id: int) -> str:
     """
-    Get Analysis type description based on Analysis ID
-    
+    Get analysis type description based on analysis ID.
+
     Args:
-        analysis_id (int): Analysis type ID (1-6)
-    
+        analysis_id: Analysis type ID (1-6)
+
     Returns:
-        str: Analysis type description, return None if ID not valid
+        Analysis type description, or None if ID is invalid
     """
     return ANALYSIS_TYPES.get(analysis_id)
 
-# Get all Analysis types Function
+
 def get_all_analysis_types() -> dict:
-    """
-    Get all Analysis types
-    
-    Returns:
-        dict: All Analysis types dictionary
-    """
+    """Get a copy of all analysis types."""
     return ANALYSIS_TYPES.copy()
 
-# Validate Analysis ID Function
+
 def is_valid_analysis_id(analysis_id: int) -> bool:
-    """
-    Validate if Analysis ID is valid
-    
-    Args:
-        analysis_id (int): Analysis ID to validate
-    
-    Returns:
-        bool: True if ID is valid, False otherwise
-    """
+    """Return True if analysis ID is valid."""
     return analysis_id in ANALYSIS_TYPES
 
-# Get task prompt Function
+
 def get_task_prompt() -> str:
-    """
-    Get task description prompt
-    
-    Returns:
-        str: Task description prompt
-    """
+    """Get the task description prompt."""
     return TASK_PROMPT
 
-# Example usage
+
 if __name__ == "__main__":
     print("=== Analysis Types Dictionary ===")
     for key, value in ANALYSIS_TYPES.items():
         print(f"{key}: {value}")
-    
+
     print("\n=== Task Prompt ===")
     print(TASK_PROMPT)
-    
+
     print("\n=== Function Test ===")
     print(f"Analysis type 1 description: {get_analysis_type_description(1)}")
     print(f"Analysis type 7 is valid: {is_valid_analysis_id(7)}")

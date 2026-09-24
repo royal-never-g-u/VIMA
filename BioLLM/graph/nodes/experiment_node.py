@@ -32,12 +32,13 @@ class ExperimentNode:
         """
         Initialize Experiment Node with LLM for experimental design
         """
-        # Initialize LLM for experimental design
-        self.llm = init_chat_model(
-            MODEL_NAME,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=API_KEY,
-            base_url=BASE_URL
+            base_url=BASE_URL,
+            model_name=MODEL_NAME,
+            force_new=True  # Create separate instance for this node
         )
         
         print("✅ Experiment Node initialized")

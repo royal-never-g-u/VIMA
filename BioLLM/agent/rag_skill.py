@@ -35,7 +35,6 @@ import os
 import warnings
 from typing import List, Dict, Any, Optional, Union
 from langchain_community.vectorstores import Chroma
-from langchain_openai import OpenAIEmbeddings
 from langchain.schema import Document
 
 # Suppress warnings
@@ -60,7 +59,8 @@ class RAGSkill:
                  max_results: int = 6,
                  max_per_source: int = 3,
                  enable_citations: bool = True,
-                 citation_format: str = "KB"):
+                 citation_format: str = "KB",
+                 enabled: Optional[bool] = None):
         """
         Initialize RAG Skill
         
@@ -73,46 +73,62 @@ class RAGSkill:
             max_per_source: Maximum number of results per source file
             enable_citations: Whether to enable citation generation
             citation_format: Format for citation identifiers (e.g., "KB", "REF", "DOC")
+            enabled: Whether RAG functionality is enabled (if None, will try to load from config.RAG_ENABLED)
         """
+        # Load enabled status from config if not explicitly provided
+        if enabled is None:
+            try:
+                from BioLLM.config import RAG_ENABLED
+                enabled = RAG_ENABLED
+            except (ImportError, AttributeError):
+                enabled = True  # Default to enabled if config not available
+        
         self.knowledge_base_path = knowledge_base_path
         self.embedding_model = embedding_model
         self.max_results = max_results
         self.max_per_source = max_per_source
         self.enable_citations = enable_citations
         self.citation_format = citation_format
+        self.enabled = enabled  # Master switch for RAG functionality
         
         # Initialize components
         self.vectorstore = None
         self.embeddings = None
         self.is_initialized = False
         
-        # Load configuration
-        self._load_configuration(api_key, base_url)
-        
-        # Initialize knowledge base
-        self._initialize_knowledge_base()
+        # Only initialize if enabled
+        if self.enabled:
+            # Load configuration
+            self._load_configuration(api_key, base_url)
+            
+            # Initialize knowledge base
+            self._initialize_knowledge_base()
+        else:
+            print("⚠️ RAG functionality is disabled - all RAG calls will be bypassed")
     
     def _load_configuration(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
         """Load configuration from config.py or environment variables"""
         try:
             # Try to load from config.py
-            from config import API_KEY, BASE_URL, EMBEDDING_MODEL_NAME
-            self.api_key = api_key or API_KEY
-            self.base_url = base_url or BASE_URL
+            from BioLLM.config import OPENAI_API_KEY, OPENAI_BASE_URL, EMBEDDING_MODEL_NAME
+            self.api_key = api_key or OPENAI_API_KEY
+            self.base_url = base_url or OPENAI_BASE_URL
             self.embedding_model = EMBEDDING_MODEL_NAME or self.embedding_model
         except ImportError:
             # Fallback to environment variables or provided values
             import os
-            self.api_key = api_key or os.getenv('API_KEY', '')
-            self.base_url = base_url or os.getenv('BASE_URL', 'https://dashscope.aliyuncs.com/compatible-mode/v1')
+            self.api_key = api_key or os.getenv('OPENAI_API_KEY', '')
+            self.base_url = base_url or os.getenv('OPENAI_BASE_URL', 'https://api.openai.com/v1')
     
     def _initialize_knowledge_base(self):
         """Initialize knowledge base components"""
         try:
-            # Initialize embeddings
-            self.embeddings = OpenAIEmbeddings(
-                model=self.embedding_model,
-                openai_api_key=self.api_key
+            # Initialize embeddings using unified BioLLM client
+            from BioLLM.llm_client import get_embedding_client
+            self.embeddings = get_embedding_client(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                model=self.embedding_model
             )
             
             # Determine knowledge base path
@@ -153,11 +169,14 @@ class RAGSkill:
     
     def is_available(self) -> bool:
         """Check if RAG skill is available and ready to use"""
+        if not self.enabled:
+            return False
         return self.is_initialized and self.vectorstore is not None
     
     def get_status(self) -> Dict[str, Any]:
         """Get RAG skill status information"""
         status = {
+            'enabled': self.enabled,
             'initialized': self.is_initialized,
             'available': self.is_available(),
             'knowledge_base_path': self.knowledge_base_path,
@@ -190,6 +209,10 @@ class RAGSkill:
         Returns:
             List of search results with diversity filtering applied
         """
+        # If RAG is disabled, return empty results without any API calls
+        if not self.enabled:
+            return []
+        
         if not self.is_available():
             return []
         
@@ -284,6 +307,19 @@ class RAGSkill:
         
         return diverse_results
     
+    def run(self, user_input: str, top_k: Optional[int] = None) -> str:
+        """
+        Run RAG enhancement on user input (alias for enhance_input)
+        
+        Args:
+            user_input: Original user input
+            top_k: Number of search results to use (uses default if not specified)
+            
+        Returns:
+            Enhanced input with knowledge base context and citation instructions
+        """
+        return self.enhance_input(user_input, top_k)
+    
     def enhance_input(self, user_input: str, top_k: Optional[int] = None) -> str:
         """
         Enhance user input with knowledge base search results
@@ -295,6 +331,10 @@ class RAGSkill:
         Returns:
             Enhanced input with knowledge base context and citation instructions
         """
+        # If RAG is disabled, return original input without any API calls
+        if not self.enabled:
+            return user_input
+        
         if not self.is_available():
             return user_input
         

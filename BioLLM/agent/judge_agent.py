@@ -17,12 +17,13 @@ class JudgeAgent(BaseAgent):
     """
     
     def __init__(self):
-        # Initialize LLM for complex judgment cases
-        self.llm = init_chat_model(
-            MODEL_NAME,
-            model_provider="openai",
+        # Initialize unified LLM client
+        from BioLLM.llm_client import get_llm_client
+        self.llm = get_llm_client(
             api_key=API_KEY,
-            base_url=BASE_URL
+            base_url=BASE_URL,
+            model_name=MODEL_NAME,
+            force_new=True  # Create separate instance for this agent
         )
         
         # Load system prompt from Willing Prompt.txt file
@@ -139,7 +140,7 @@ IMPORTANT: Respond with ONLY "true" or "false" - no other text."""
             
             # Call LLM for judgment
             response = self.llm.invoke(messages)
-            result = response.content.strip().lower()
+            result = response.content.strip().lower() if hasattr(response, 'content') else str(response).strip().lower()
             
             # Parse the result
             if result in ['true', '1', 'yes', 'ok']:

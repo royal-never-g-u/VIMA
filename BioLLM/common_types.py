@@ -16,9 +16,9 @@ CLASSIFY_RESULTS = {
 
 # Judge prompt types
 JUDGE_PROMPT_TYPES = {
-    1: "analyse",
-    2: "download",
-    3: "other"
+    1: "Analyse",
+    2: "Download",
+    3: "Experiment"
 }
 
 # Pathway keywords
@@ -32,16 +32,16 @@ def get_classify_result_name(classify_id: int) -> str:
     """Get classification result name"""
     return CLASSIFY_RESULTS.get(classify_id, "Unknown")
 
-def get_judge_prompt_file_path(judge_type: str) -> str:
+def get_judge_prompt_file_path(judge_id: int, base_path: str = "Agent Prompts/Judge Prompts") -> str:
     """Get judge prompt file path"""
-    base_path = "BioLLM/Agent Prompts/System Prompts"
-    if judge_type in JUDGE_PROMPT_TYPES:
+    judge_type = JUDGE_PROMPT_TYPES.get(judge_id)
+    if judge_type:
         return f"{base_path}/{judge_type}.txt"
     return ""
 
 def is_valid_judge_id(judge_id: int) -> bool:
     """Check if judge ID is valid"""
-    return 0 <= judge_id < len(JUDGE_PROMPT_TYPES)
+    return judge_id in JUDGE_PROMPT_TYPES
 
 def get_pathway_keywords(pathway_name: str = None) -> Any:
     """Get pathway keywords"""

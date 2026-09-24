@@ -36,7 +36,13 @@ Examples:
 - Implementing experimental protocols
 - Starting analysis processes
 
-**IMPORTANT**: Only classify as Experiment (3) if the user is explicitly requesting to START, RUN, EXECUTE, or PERFORM an analysis. Simple expressions of intent like "I want to do X" or "I need to do X" should return 0.
+**IMPORTANT**: Only classify as Experiment (3) if the user is explicitly requesting to START, RUN, EXECUTE, PERFORM, or DO an analysis. 
+
+**Key distinction**:
+- ✅ EXECUTE commands (return 3): "Do FBA", "Run the experiment", "Execute analysis", "Perform FBA on e coli"
+- ❌ INTENT expressions (return 0): "I want to do FBA", "I need to do X", "I would like to run"
+
+Note: A direct command like "do [task]" is an execution request (3), while "I want to do [task]" is an intent expression (0).
 
 Examples:
 [EXPERIMENT_EXAMPLES_PLACEHOLDER]
@@ -52,8 +58,12 @@ Examples:
 7. **Non-Biological Content**: Any input not related to biological research, computational biology, or metabolic modeling should return 0
 8. **Information vs Action**: Distinguish between information-seeking questions and action requests:
    - **Information-seeking** (return 0): "What is...", "Tell me about...", "Can you explain...", "Describe...", "How does... work?"
-   - **Action requests** (return 1/2/3): "Analyze...", "Perform...", "Run...", "Execute...", "Download...", "Conduct..."
+   - **Action requests** (return 1/2/3): "Analyze...", "Perform...", "Run...", "Execute...", "Download...", "Conduct...", "Do [task]..."
 9. **Strict Classification**: Only classify as 1, 2, or 3 if there is a clear, explicit request for action. When in doubt, return 0.
+10. **Priority when multiple keywords present**: If input contains keywords from multiple categories (e.g., "analyse" and "experiment"), prioritize based on action verbs:
+   - Direct execution verbs (do, run, execute, perform, start) → Experiment (3)
+   - Analysis-focused verbs without execution context → Analyse (1)
+   - Download-focused verbs → Download (2)
 
 ## Response Instructions:
 
@@ -65,6 +75,14 @@ Examples:
   - **3** if it matches "Experiment" type
   - **0** if no semantic match is found
 
+## Examples of Experiment requests (should return 3):
+- "Do FBA experiment" → 3 (direct execution command)
+- "Run FBA on e coli core" → 3 (direct execution command)
+- "Execute the experiment" → 3 (direct execution command)
+- "Perform gene deletion" → 3 (direct execution command)
+- "Do FBA analyse experiment on e coli core model" → 3 (direct execution command, ignore "analyse" as mixed keyword)
+- "Start the analysis" → 3 (direct execution command in experimental context)
+
 ## Examples of what should return 0 (No match):
 - "Hi" → 0
 - "Hello" → 0  
@@ -72,9 +90,9 @@ Examples:
 - "What's the weather?" → 0
 - "Tell me a joke" → 0
 - "Good morning" → 0
-- "I want to do FBA" → 0 (expression of intent, not execution command)
+- "I want to do FBA" → 0 (expression of intent with "I want", not direct execution command)
 - "I want to use e coli core" → 0 (expression of intent, not execution command)
-- "I need to do FBA" → 0 (expression of intent, not execution command)
+- "I need to do FBA" → 0 (expression of need with "I need", not direct execution command)
 - "Can I do FBA?" → 0 (question about possibility, not execution command)
 - "How to do FBA?" → 0 (question about method, not execution command)
 - "What is FBA?" → 0 (question for information, not execution command)
@@ -85,5 +103,7 @@ Examples:
 - "Explain e coli model" → 0 (question for information, not analysis request)
 - "What does e coli model contain?" → 0 (question for information, not analysis request)
 - Any simple greeting, non-biological conversation, expressions of intent/questions, or information-seeking questions
+
+**KEY DISTINCTION**: "Do FBA" (direct command) → 3, but "I want to do FBA" (intent expression) → 0
 
 **IMPORTANT**: Respond with ONLY a single integer (0, 1, 2, or 3) - no explanations, no other text.

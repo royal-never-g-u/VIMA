@@ -200,8 +200,9 @@ class ExperimentCore:
                 try:
                     current_task = get_current_task()
                     final_model_location = current_task.model_local
-                    if not final_model_location or not os.path.exists(final_model_location):
-                        # bio_task location invalid, search for file
+                    # Check if location is valid and is a file (not a directory)
+                    if not final_model_location or not os.path.isfile(final_model_location):
+                        # bio_task location invalid or is a directory, search for file
                         final_model_location = self._find_model_file(model_name)
                 except:
                     # bio_task not available, search for file
@@ -1173,24 +1174,42 @@ Please generate a comprehensive FBA analysis report based on the task list and r
             from BioLLM.config import API_KEY, BASE_URL, MODEL_NAME
             from BioLLM.agent.rag_skill import RAGSkill
             
-            # Initialize LLM using direct ChatOpenAI (more reliable)
-            llm = ChatOpenAI(
-                model=MODEL_NAME,
+            # Initialize unified LLM client
+            from BioLLM.llm_client import get_llm_client
+            llm = get_llm_client(
                 api_key=API_KEY,
-                base_url=BASE_URL
-                # Don't set temperature - use model default
+                base_url=BASE_URL,
+                model_name=MODEL_NAME,
+                force_new=True  # Create separate instance for this call
             )
             
             # Initialize RAG skill with knowledge base
             try:
+                from BioLLM.config import RAG_ENABLED
                 knowledge_base_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "knowledge_base")
                 rag_skill = RAGSkill(
                     knowledge_base_path=knowledge_base_path,
                     embedding_model="text-embedding-3-small",
                     api_key=API_KEY,
                     max_results=5,
-                    max_per_source=3
+                    max_per_source=3,
+                    enabled=RAG_ENABLED  # Use global RAG enabled setting
                 )
+            except ImportError:
+                # If RAG_ENABLED not in config, default to enabled
+                try:
+                    knowledge_base_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "knowledge_base")
+                    rag_skill = RAGSkill(
+                        knowledge_base_path=knowledge_base_path,
+                        embedding_model="text-embedding-3-small",
+                        api_key=API_KEY,
+                        max_results=5,
+                        max_per_source=3,
+                        enabled=True  # Default to enabled if config not available
+                    )
+                except Exception as e:
+                    print(f"⚠️  RAG skill initialization failed: {e}, proceeding without RAG")
+                    rag_skill = None
             except Exception as e:
                 print(f"⚠️  RAG skill initialization failed: {e}, proceeding without RAG")
                 rag_skill = None
@@ -1198,8 +1217,31 @@ Please generate a comprehensive FBA analysis report based on the task list and r
             # Search knowledge base for relevant information (optional enhancement)
             try:
                 if rag_skill and rag_skill.is_available():
-                    search_query = f"FBA flux balance analysis metabolic modeling"
-                    knowledge_results = rag_skill.search(search_query, top_k=3)
+                    # Enhanced search query based on input prompt content
+                    # Check if input mentions carbon source or negative control
+                    search_queries = [
+                        f"FBA flux balance analysis metabolic modeling",
+                        f"carbon source negative control metabolic modeling"
+                    ]
+                    if "carbon" in input_prompt.lower() or "negative" in input_prompt.lower():
+                        search_queries.insert(0, "carbon source biology negative control E. coli")
+                    
+                    # Try multiple search queries and combine results
+                    all_results = []
+                    for query in search_queries[:2]:  # Limit to 2 queries
+                        results = rag_skill.search(query, top_k=3)
+                        all_results.extend(results)
+                    
+                    # Remove duplicates based on content
+                    seen_content = set()
+                    knowledge_results = []
+                    for result in all_results:
+                        content = result.get('content', '') if isinstance(result, dict) else ''
+                        if content and content not in seen_content:
+                            seen_content.add(content)
+                            knowledge_results.append(result)
+                            if len(knowledge_results) >= 5:  # Limit total results
+                                break
                 else:
                     knowledge_results = []
                 
@@ -1250,29 +1292,11 @@ Please provide a response for the following request:
                 print(f"❌ Error formatting messages: {format_error}")
                 raise
             
-            try:
-                result = llm.invoke(messages)
-                print(f"✅ LLM response received")
-            except Exception as invoke_error:
-                print(f"❌ Error invoking LLM: {invoke_error}")
-                raise
+            # Call LLM using unified client
+            result = llm.invoke(messages)
+            response_text = result.content if hasattr(result, 'content') else str(result)
             
-            # Extract response content
-            if hasattr(result, 'content'):
-                response_content = result.content
-                print(f"   Response length: {len(response_content)} chars")
-                return response_content
-            elif hasattr(result, 'text'):
-                response_content = result.text
-                print(f"   Response length: {len(response_content)} chars")
-                return response_content
-            elif isinstance(result, str):
-                print(f"   Response length: {len(result)} chars")
-                return result
-            else:
-                response_str = str(result)
-                print(f"   Response (as string) length: {len(response_str)} chars")
-                return response_str
+            return response_text
             
         except Exception as e:
             print(f"❌ Error calling LLM with RAG: {e}")
@@ -2464,6 +2488,7 @@ IMPORTANT INSTRUCTIONS:
             # Define default values for any missing parameters
             default_values = {
                 'GENE_KNOCKOUT_LIST': '[]',  # CRITICAL: Primary parameter - empty list uses gene selection
+                'TARGET_GENE_ID': '""',  # FALLBACK: Used if GENE_KNOCKOUT_LIST is empty
                 'CARBON_SOURCE_EXCHANGE': '"EX_glc__D_e"',
                 'CARBON_UPTAKE_RATE': '10.0',
                 'OXYGEN_AVAILABILITY': '"aerobic"',

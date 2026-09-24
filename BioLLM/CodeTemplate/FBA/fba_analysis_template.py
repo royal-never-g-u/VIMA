@@ -229,6 +229,12 @@ def setup_carbon_source(model):
     carbon_rxn = None
     tried_ids = [CARBON_SOURCE_EXCHANGE]
     
+    # Check if carbon source is explicitly set to None or empty (negative control indicator)
+    if not CARBON_SOURCE_EXCHANGE or CARBON_SOURCE_EXCHANGE.strip() == "" or CARBON_SOURCE_EXCHANGE.lower() == "none":
+        print("✅ Carbon source not specified - treating as negative control")
+        print("   All carbon sources will remain blocked")
+        return model
+    
     # Try original ID first
     try:
         carbon_rxn = model.reactions.get_by_id(CARBON_SOURCE_EXCHANGE)
@@ -272,11 +278,27 @@ def setup_carbon_source(model):
                 continue
     
     if carbon_rxn is not None:
-        carbon_rxn.lower_bound = -CARBON_UPTAKE_RATE
-        print(f"✅ Carbon source configured:")
-        print(f"   Reaction ID: {carbon_rxn.id}")
-        print(f"   Metabolite: {CARBON_SOURCE_METABOLITE}")
-        print(f"   Uptake rate: {CARBON_UPTAKE_RATE} mmol/gDW/h")
+        # Handle negative control cases: if uptake rate is 0 or explicitly set to block
+        # This can be determined by agent setting CARBON_UPTAKE_RATE to 0
+        if CARBON_UPTAKE_RATE == 0 or CARBON_UPTAKE_RATE < 0.001:
+            # Negative control: block carbon source completely
+            carbon_rxn.lower_bound = 0
+            carbon_rxn.upper_bound = 0
+            print(f"✅ Carbon source BLOCKED (negative control):")
+            print(f"   Reaction ID: {carbon_rxn.id}")
+            print(f"   Metabolite: {CARBON_SOURCE_METABOLITE}")
+            print(f"   Uptake rate: 0 (blocked for negative control)")
+        else:
+            # Normal case: set uptake rate
+            carbon_rxn.lower_bound = -CARBON_UPTAKE_RATE
+            print(f"✅ Carbon source configured:")
+            print(f"   Reaction ID: {carbon_rxn.id}")
+            print(f"   Metabolite: {CARBON_SOURCE_METABOLITE}")
+            print(f"   Uptake rate: {CARBON_UPTAKE_RATE} mmol/gDW/h")
+        
+        # Additional validation: if uptake rate is very small (but not zero), warn
+        if 0.001 <= CARBON_UPTAKE_RATE < 0.1:
+            print(f"   ⚠️  WARNING: Very low carbon uptake rate ({CARBON_UPTAKE_RATE}) - model may have limited growth")
     else:
         if VALIDATE_CARBON_SOURCE:
             error_msg = f"❌ ERROR: Carbon source not found in model!\n"
@@ -363,6 +385,23 @@ def apply_forced_constraints(model):
     return model
 
 
+def normalize_maintenance_parameters():
+    """Coerce legacy maintenance fields into the current slot schema."""
+    global GAM_VALUE, NGAM_VALUE, NGAM_REACTION_ID
+
+    legacy_gam = globals().get('GAM')
+    if GAM_VALUE is None and isinstance(legacy_gam, (int, float)):
+        GAM_VALUE = legacy_gam
+
+    legacy_ngam = globals().get('NGAM')
+    if NGAM_VALUE is None and isinstance(legacy_ngam, (int, float)):
+        NGAM_VALUE = legacy_ngam
+
+    legacy_ngam_rxn = globals().get('NGAM_REACTION')
+    if (not isinstance(NGAM_REACTION_ID, str) or not NGAM_REACTION_ID) and isinstance(legacy_ngam_rxn, str):
+        NGAM_REACTION_ID = legacy_ngam_rxn
+
+
 def configure_maintenance_energy(model):
     """
     Configure maintenance energy parameters (GAM/NGAM).
@@ -373,6 +412,8 @@ def configure_maintenance_energy(model):
     Returns:
         model: Modified cobra.Model object
     """
+    normalize_maintenance_parameters()
+
     if NGAM_VALUE is None and GAM_VALUE is None:
         return model
     
@@ -595,20 +636,236 @@ def load_local_model():
         print(f"Error loading model: {e}")
         return None
 
+def validate_fba_configuration(model):
+    """
+    Validate FBA configuration before optimization.
+    
+    Returns:
+        dict: Validation results with warnings and errors
+    """
+    issues = []
+    warnings = []
+    
+    # 1. Validate carbon source configuration
+    # Check if carbon source is missing (negative control indicator)
+    if not CARBON_SOURCE_EXCHANGE or CARBON_SOURCE_EXCHANGE.strip() == "" or CARBON_SOURCE_EXCHANGE.lower() == "none":
+        warnings.append("Carbon source not specified - this may indicate a negative control experiment")
+        warnings.append("If this is intentional, CARBON_UPTAKE_RATE should be set to 0.0")
+        return {
+            'valid': True,  # Not an error, just a warning
+            'issues': issues,
+            'warnings': warnings
+        }
+    
+    carbon_rxn = None
+    try:
+        carbon_rxn = model.reactions.get_by_id(CARBON_SOURCE_EXCHANGE)
+    except KeyError:
+        # Try alternate formats
+        alternate_ids = []
+        if '_D_e' in CARBON_SOURCE_EXCHANGE or '_L_e' in CARBON_SOURCE_EXCHANGE:
+            alt = CARBON_SOURCE_EXCHANGE.replace('_D_e', '__D_e').replace('_L_e', '__L_e')
+            alternate_ids.append(alt)
+        if '__' in CARBON_SOURCE_EXCHANGE:
+            alt = CARBON_SOURCE_EXCHANGE.replace('__D_e', '_D_e').replace('__L_e', '_L_e')
+            alternate_ids.append(alt)
+        
+        for alt_id in alternate_ids:
+            try:
+                carbon_rxn = model.reactions.get_by_id(alt_id)
+                break
+            except KeyError:
+                continue
+    
+    if carbon_rxn:
+        # Check carbon source bounds
+        if CARBON_UPTAKE_RATE == 0 or CARBON_UPTAKE_RATE < 0.001:
+            # Negative control case: carbon source should be blocked
+            if carbon_rxn.lower_bound < -0.001 or carbon_rxn.upper_bound > 0.001:
+                issues.append(f"Carbon source {carbon_rxn.id} should be blocked for negative control (uptake rate is 0)")
+                issues.append(f"Current bounds: [{carbon_rxn.lower_bound}, {carbon_rxn.upper_bound}]")
+        elif carbon_rxn.lower_bound > -0.001:
+            warnings.append(f"Carbon source {carbon_rxn.id} lower_bound ({carbon_rxn.lower_bound}) is not negative")
+            warnings.append("This may prevent proper carbon uptake")
+        
+        # Check if uptake rate is reasonable
+        if 0.001 <= CARBON_UPTAKE_RATE < 0.1:
+            warnings.append(f"Very low carbon uptake rate ({CARBON_UPTAKE_RATE}) may limit growth")
+        elif CARBON_UPTAKE_RATE > 50:
+            warnings.append(f"Unusually high carbon uptake rate ({CARBON_UPTAKE_RATE}) may be unrealistic")
+    else:
+        issues.append(f"Carbon source {CARBON_SOURCE_EXCHANGE} not found in model")
+    
+    # 2. Validate oxygen configuration
+    if OXYGEN_AVAILABILITY == 'aerobic':
+        try:
+            o2_rxn = model.reactions.get_by_id(OXYGEN_EXCHANGE_ID)
+            if o2_rxn.lower_bound > -0.001:
+                warnings.append(f"Oxygen exchange {OXYGEN_EXCHANGE_ID} not configured for uptake")
+        except KeyError:
+            warnings.append(f"Oxygen exchange {OXYGEN_EXCHANGE_ID} not found")
+    
+    # 3. Validate model objective
+    if model.objective is None:
+        issues.append("Model has no objective function")
+    else:
+        try:
+            obj_value = model.objective.expression
+            if hasattr(obj_value, 'eval'):
+                # Check if objective evaluates to zero (simplified check)
+                pass
+        except:
+            warnings.append("Could not evaluate objective function")
+    
+    # 4. Check for blocked reactions that might affect growth
+    if BLOCK_OTHER_CARBON_SOURCES:
+        blocked_exchanges = [rxn.id for rxn in model.exchanges 
+                            if abs(rxn.lower_bound) < 1e-6 and abs(rxn.upper_bound) < 1e-6]
+        total_exchanges = len(model.exchanges)
+        if total_exchanges > 0 and len(blocked_exchanges) > total_exchanges * 0.9:
+            warnings.append(f"Too many exchanges blocked ({len(blocked_exchanges)}/{total_exchanges}) - model may be infeasible")
+    
+    return {
+        'valid': len(issues) == 0,
+        'issues': issues,
+        'warnings': warnings
+    }
+
+def validate_fba_result(model, solution):
+    """
+    Validate FBA result and provide diagnostics.
+    
+    Args:
+        model: COBRApy model
+        solution: Optimization solution
+    
+    Returns:
+        dict: Validation results with diagnostics
+    """
+    validation = {
+        'status': solution.status,
+        'growth_rate': solution.objective_value if solution.status == 'optimal' else 0.0,
+        'warnings': [],
+        'diagnostics': {}
+    }
+    
+    if solution.status == 'optimal':
+        growth_rate = solution.objective_value
+        
+        # Check carbon source flux
+        try:
+            carbon_rxn = model.reactions.get_by_id(CARBON_SOURCE_EXCHANGE)
+            carbon_flux = solution.fluxes[carbon_rxn.id]
+            validation['diagnostics']['carbon_flux'] = carbon_flux
+            
+            # Check for negative control violations
+            if CARBON_UPTAKE_RATE == 0 or CARBON_UPTAKE_RATE < 0.001:
+                # Negative control: carbon source should not be consumed
+                if carbon_flux < -0.001:
+                    validation['warnings'].append(f"⚠️  NEGATIVE CONTROL VIOLATION: Carbon source {carbon_rxn.id} is being consumed (flux: {carbon_flux:.6f})")
+                    validation['warnings'].append("Expected zero growth but carbon source is active - configuration issue")
+                    validation['diagnostics']['negative_control_violation'] = True
+            elif carbon_flux > -0.001:
+                validation['warnings'].append(f"Carbon source {carbon_rxn.id} not being consumed (flux: {carbon_flux:.6f})")
+            elif abs(carbon_flux) < abs(CARBON_UPTAKE_RATE) * 0.1:
+                validation['warnings'].append(f"Carbon source flux ({carbon_flux:.6f}) is much lower than uptake rate ({CARBON_UPTAKE_RATE})")
+                validation['diagnostics']['carbon_limitation'] = True
+        except KeyError:
+            pass
+        
+        # Check oxygen flux if aerobic
+        if OXYGEN_AVAILABILITY == 'aerobic':
+            try:
+                o2_rxn = model.reactions.get_by_id(OXYGEN_EXCHANGE_ID)
+                o2_flux = solution.fluxes[o2_rxn.id]
+                validation['diagnostics']['oxygen_flux'] = o2_flux
+                
+                if o2_flux > -0.001:
+                    validation['warnings'].append(f"Oxygen not being consumed (flux: {o2_flux:.6f})")
+            except KeyError:
+                pass
+        
+        # Growth rate validation
+        if growth_rate < 0:
+            validation['warnings'].append("Negative growth rate detected")
+        elif growth_rate < 0.01:
+            validation['warnings'].append("Very low growth rate - check medium configuration")
+        elif growth_rate > 3.0:
+            validation['warnings'].append("Unusually high growth rate - verify model configuration")
+    
+    elif solution.status == 'infeasible':
+        validation['warnings'].append("Model is infeasible - check constraints and medium configuration")
+    
+    return validation
+
 def perform_basic_fba(model):
     """Perform basic FBA analysis"""
     print("Step 2: Performing basic FBA analysis...")
+    
+    # Pre-optimization configuration validation
+    config_validation = validate_fba_configuration(model)
+    if config_validation['issues']:
+        print("\n⚠️  Configuration Issues:")
+        for issue in config_validation['issues']:
+            print(f"   - {issue}")
+    if config_validation['warnings']:
+        print("\n⚠️  Configuration Warnings:")
+        for warning in config_validation['warnings']:
+            print(f"   - {warning}")
     
     # Perform FBA with default settings
     solution = model.optimize()
     print(f"FBA Solution Status: {solution.status}")
     print(f"Objective Value (Growth Rate): {solution.objective_value:.6f} h⁻¹")
     
+    # Check if result suggests negative control (growth = 0 and carbon source not configured)
+    if solution.status == 'optimal' and solution.objective_value < 0.01:
+        # Check if carbon source is configured
+        carbon_configured = False
+        try:
+            carbon_rxn = model.reactions.get_by_id(CARBON_SOURCE_EXCHANGE)
+            carbon_flux = solution.fluxes.get(carbon_rxn.id, 0)
+            if abs(carbon_flux) < 0.001:
+                carbon_configured = False
+            else:
+                carbon_configured = True
+        except (KeyError, AttributeError):
+            pass
+        
+        if not carbon_configured:
+            print("\n📊 DIAGNOSIS: Zero growth detected and carbon source not being consumed")
+            print("   This suggests a negative control experiment (no carbon source configured)")
+    
+    # Post-optimization result validation
+    result_validation = validate_fba_result(model, solution)
+    if result_validation['warnings']:
+        print("\n⚠️  Result Validation Warnings:")
+        for warning in result_validation['warnings']:
+            print(f"   - {warning}")
+    if result_validation['diagnostics']:
+        print("\n📊 Result Diagnostics:")
+        for key, value in result_validation['diagnostics'].items():
+            print(f"   - {key}: {value:.6f}" if isinstance(value, (int, float)) else f"   - {key}: {value}")
+    
     # Handle infeasible solutions gracefully
     if solution.status == 'infeasible':
         print("\n⚠️  Model is INFEASIBLE with current constraints")
         print("   This likely means the specified carbon source cannot support growth")
-        print("   Generating report with zero growth (expected for negative controls)")
+        print("   OR no carbon source is configured (negative control)")
+        print("   Generating report with zero growth (expected for negative controls or missing carbon source)")
+        
+        # Check if carbon source is actually configured
+        carbon_configured = False
+        try:
+            carbon_rxn = model.reactions.get_by_id(CARBON_SOURCE_EXCHANGE)
+            if carbon_rxn.lower_bound < -0.001:
+                carbon_configured = True
+        except KeyError:
+            pass
+        
+        if not carbon_configured:
+            print("   📊 DIAGNOSIS: Carbon source not configured - this is a negative control experiment")
+            print("   📊 The infeasibility is expected (no carbon source = no growth)")
         
         # Create a zero-flux dataframe for documentation
         flux_df = pd.DataFrame({
@@ -1209,93 +1466,147 @@ FIGURE SPECIFICATIONS:
     plt.close('all')
 
 def generate_additional_visualizations():
-    """Generate additional PNG visualizations for FBA analysis"""
+    """Generate additional PNG visualizations for FBA analysis using real data"""
     additional_plots = []
     
     try:
-        # 1. Growth rate sensitivity analysis
-        fig, ax = plt.subplots(figsize=(10, 6))
-        glucose_rates = [5, 10, 15, 20, 25]
-        growth_rates = [0.5, 0.7, 0.8, 0.85, 0.88]  # Example data
+        # 1. Growth rate sensitivity analysis - USE REAL DATA
+        sensitivity_csv = os.path.join(OUTPUT_DIR, "sensitivity_analysis.csv")
+        if os.path.exists(sensitivity_csv):
+            fig, ax = plt.subplots(figsize=(10, 6))
+            
+            # Read real sensitivity data
+            sensitivity_df = pd.read_csv(sensitivity_csv)
+            glucose_rates = sensitivity_df['Glucose_Rate'].values
+            growth_rates = sensitivity_df['Growth_Rate'].values
+            
+            ax.plot(glucose_rates, growth_rates, 'o-', linewidth=3, markersize=10, color='darkgreen')
+            ax.set_xlabel('Glucose Uptake Rate (mmol/gDW/h)', fontsize=12)
+            ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12)
+            ax.set_title('Growth Rate Sensitivity Analysis', fontsize=14, fontweight='bold')
+            ax.grid(True, alpha=0.3)
+            
+            # Add trend line if we have enough data points
+            if len(glucose_rates) >= 3:
+                z = np.polyfit(glucose_rates, growth_rates, 2)
+                p = np.poly1d(z)
+                ax.plot(glucose_rates, p(glucose_rates), '--', color='red', alpha=0.7, label='Trend')
+                ax.legend()
+            
+            plt.tight_layout()
+            sensitivity_file = os.path.join(OUTPUT_DIR, "growth_rate_sensitivity.png")
+            plt.savefig(sensitivity_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(sensitivity_file)
+            print(f"✓ Growth rate sensitivity plot saved: {sensitivity_file}")
+        else:
+            print(f"⚠️ Sensitivity data not found, skipping growth rate sensitivity plot")
         
-        ax.plot(glucose_rates, growth_rates, 'o-', linewidth=3, markersize=10, color='darkgreen')
-        ax.set_xlabel('Glucose Uptake Rate (mmol/gDW/h)', fontsize=12)
-        ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12)
-        ax.set_title('Growth Rate Sensitivity Analysis', fontsize=14, fontweight='bold')
-        ax.grid(True, alpha=0.3)
+        # 2. Metabolic flux distribution pie chart - USE REAL DATA
+        pathway_csv = os.path.join(OUTPUT_DIR, "pathway_analysis.csv")
+        if os.path.exists(pathway_csv):
+            fig, ax = plt.subplots(figsize=(10, 8))
+            
+            # Read real pathway data
+            pathway_df = pd.read_csv(pathway_csv)
+            
+            # Calculate total absolute flux by category
+            category_flux = pathway_df.groupby('Category')['Abs_Flux'].sum().sort_values(ascending=False)
+            
+            colors = plt.cm.Set3(np.linspace(0, 1, len(category_flux)))
+            wedges, texts, autotexts = ax.pie(category_flux.values, labels=category_flux.index, 
+                                             autopct='%1.1f%%', colors=colors, startangle=90)
+            
+            # Enhance text readability
+            for autotext in autotexts:
+                autotext.set_color('white')
+                autotext.set_fontweight('bold')
+            
+            ax.set_title('Metabolic Flux Distribution by Pathway', fontsize=14, fontweight='bold')
+            plt.tight_layout()
+            
+            distribution_file = os.path.join(OUTPUT_DIR, "metabolic_flux_distribution.png")
+            plt.savefig(distribution_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(distribution_file)
+            print(f"✓ Metabolic flux distribution plot saved: {distribution_file}")
+        else:
+            print(f"⚠️ Pathway data not found, skipping metabolic flux distribution plot")
         
-        # Add trend line
-        z = np.polyfit(glucose_rates, growth_rates, 2)
-        p = np.poly1d(z)
-        ax.plot(glucose_rates, p(glucose_rates), '--', color='red', alpha=0.7, label='Trend')
-        ax.legend()
-        
-        plt.tight_layout()
-        sensitivity_file = os.path.join(OUTPUT_DIR, "growth_rate_sensitivity.png")
-        plt.savefig(sensitivity_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(sensitivity_file)
-        print(f"✓ Growth rate sensitivity plot saved: {sensitivity_file}")
-        
-        # 2. Metabolic flux distribution pie chart
-        fig, ax = plt.subplots(figsize=(10, 8))
-        pathway_data = {
-            'Glycolysis': 25,
-            'TCA Cycle': 20,
-            'Pentose Phosphate': 15,
-            'Amino Acid Metabolism': 12,
-            'Nucleotide Metabolism': 8,
-            'Lipid Metabolism': 10,
-            'Other': 10
-        }
-        
-        colors = plt.cm.Set3(np.linspace(0, 1, len(pathway_data)))
-        wedges, texts, autotexts = ax.pie(pathway_data.values(), labels=pathway_data.keys(), 
-                                         autopct='%1.1f%%', colors=colors, startangle=90)
-        
-        ax.set_title('Metabolic Flux Distribution by Pathway', fontsize=14, fontweight='bold')
-        plt.tight_layout()
-        
-        distribution_file = os.path.join(OUTPUT_DIR, "metabolic_flux_distribution.png")
-        plt.savefig(distribution_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(distribution_file)
-        print(f"✓ Metabolic flux distribution plot saved: {distribution_file}")
-        
-        # 3. Exchange flux comparison
-        fig, ax = plt.subplots(figsize=(12, 6))
-        exchange_data = {
-            'Glucose': -10.0,
-            'Oxygen': -20.0,
-            'CO2': 15.0,
-            'Acetate': 2.5,
-            'Ethanol': 1.2,
-            'Lactate': 0.8
-        }
-        
-        colors = ['red' if v < 0 else 'blue' for v in exchange_data.values()]
-        bars = ax.bar(exchange_data.keys(), exchange_data.values(), color=colors, alpha=0.7)
-        
-        ax.set_ylabel('Flux (mmol/gDW/h)', fontsize=12)
-        ax.set_title('Exchange Flux Comparison', fontsize=14, fontweight='bold')
-        ax.axhline(y=0, color='black', linestyle='-', alpha=0.3)
-        ax.grid(True, alpha=0.3)
-        
-        # Add value labels
-        for bar, value in zip(bars, exchange_data.values()):
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2., height + (0.5 if height > 0 else -0.5),
-                   f'{value:.1f}', ha='center', va='bottom' if height > 0 else 'top', fontweight='bold')
-        
-        plt.tight_layout()
-        exchange_file = os.path.join(OUTPUT_DIR, "exchange_flux_comparison.png")
-        plt.savefig(exchange_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(exchange_file)
-        print(f"✓ Exchange flux comparison plot saved: {exchange_file}")
+        # 3. Exchange flux comparison - USE REAL DATA
+        if os.path.exists(pathway_csv):
+            fig, ax = plt.subplots(figsize=(12, 6))
+            
+            # Read real exchange reaction data
+            pathway_df = pd.read_csv(pathway_csv)
+            exchange_df = pathway_df[pathway_df['Category'] == 'Exchange'].copy()
+            
+            if exchange_df.empty:
+                plt.close(fig)
+                print("⚠️ No exchange reactions found, skipping exchange flux comparison plot")
+            else:
+                # Ensure flux values are numeric and drop invalid rows
+                exchange_df['Flux_Value'] = pd.to_numeric(exchange_df['Flux_Value'], errors='coerce')
+                exchange_df = exchange_df.dropna(subset=['Flux_Value'])
+                
+                if exchange_df.empty:
+                    plt.close(fig)
+                    print("⚠️ Exchange flux data empty after cleaning, skipping exchange flux comparison plot")
+                else:
+                    # Get top exchange reactions by absolute flux
+                    exchange_df['Abs_Flux_for_sort'] = exchange_df['Flux_Value'].abs()
+                    
+                    if exchange_df['Abs_Flux_for_sort'].isna().all():
+                        plt.close(fig)
+                        print("⚠️ Exchange flux magnitudes unavailable, skipping exchange flux comparison plot")
+                    else:
+                        top_exchanges = exchange_df.nlargest(10, 'Abs_Flux_for_sort')
+                        
+                        # Sort by flux value for better visualization
+                        top_exchanges = top_exchanges.sort_values('Flux_Value')
+                        
+                        # Prepare data for plotting
+                        reaction_ids = top_exchanges['Reaction_ID'].values
+                        flux_values = top_exchanges['Flux_Value'].values
+                        
+                        # Color code: red for uptake (negative), blue for secretion (positive)
+                        colors = ['red' if v < 0 else 'blue' for v in flux_values]
+                        bars = ax.barh(range(len(reaction_ids)), flux_values, color=colors, alpha=0.7)
+                        
+                        ax.set_yticks(range(len(reaction_ids)))
+                        ax.set_yticklabels(reaction_ids, fontsize=9)
+                        ax.set_xlabel('Flux (mmol/gDW/h)', fontsize=12)
+                        ax.set_title('Top 10 Exchange Flux Comparison', fontsize=14, fontweight='bold')
+                        ax.axvline(x=0, color='black', linestyle='-', alpha=0.3)
+                        ax.grid(True, alpha=0.3, axis='x')
+                        
+                        # Add legend
+                        from matplotlib.patches import Patch
+                        legend_elements = [
+                            Patch(facecolor='red', alpha=0.7, label='Uptake (import)'),
+                            Patch(facecolor='blue', alpha=0.7, label='Secretion (export)')
+                        ]
+                        ax.legend(handles=legend_elements, loc='best')
+                        
+                        # Add value labels
+                        for bar, value in zip(bars, flux_values):
+                            width = bar.get_width()
+                            ax.text(width + (0.5 if width > 0 else -0.5), bar.get_y() + bar.get_height()/2.,
+                                   f'{value:.2f}', ha='left' if width > 0 else 'right', va='center', fontsize=8)
+                        
+                        plt.tight_layout()
+                        exchange_file = os.path.join(OUTPUT_DIR, "exchange_flux_comparison.png")
+                        plt.savefig(exchange_file, dpi=DPI, bbox_inches='tight')
+                        plt.close()
+                        additional_plots.append(exchange_file)
+                        print(f"✓ Exchange flux comparison plot saved: {exchange_file}")
+        else:
+            print(f"⚠️ Pathway data not found, skipping exchange flux comparison plot")
         
     except Exception as e:
         print(f"⚠️ Error generating additional visualizations: {e}")
+        import traceback
+        traceback.print_exc()
     
     return additional_plots
 

@@ -86,9 +86,9 @@ supportLLMservice:
 - vLLM DeepSeek: localvLLMservice (DeepSeekModel)
 
 performance:
-- OpenAI: ，functionalityfull，has
-- Qwen: ，support
-- vLLM: ，safe，
-- vLLM DeepSeek: ，safe，，
+- OpenAI: , functionalityfull, has
+- Qwen: , support
+- vLLM: , safe, 
+- vLLM DeepSeek: , safe, , 
 """
 

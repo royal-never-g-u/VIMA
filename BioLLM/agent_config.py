@@ -2,7 +2,7 @@
 # controlagentfunctionalityswitchConfiguration
 
 class AgentConfig:
- """AgentsystemConfigurationclass，controlfunctionalityModuleswitch"""
+ """AgentsystemConfigurationclass, controlfunctionalityModuleswitch"""
 
  def __init__(self):
  # Load configuration from config.py (reload each time to get fresh config)
@@ -91,7 +91,7 @@ class AgentConfig:
  self.ENABLE_AGENT_DEBUG = True
 
  def _load_config_from_file(self):
- """fromconfig.pyFileLoadConfiguration，reReadFile"""
+ """fromconfig.pyFileLoadConfiguration, reReadFile"""
  try:
  import os
  import importlib.util
@@ -122,9 +122,9 @@ class AgentConfig:
  return True
 
  def disable_all_commands(self):
- """disabledhascommandProcessfunctionality，base、、knowledgeLibrary"""
+ """disabledhascommandProcessfunctionality, base, , knowledgeLibrary"""
  print("⚠️ commandsystemin config.py Filecontrol")
- print("📝 disabledcommandsystem，pleasemodify BioLLM/config.py File：")
+ print("📝 disabledcommandsystem, pleasemodify BioLLM/config.py File: ")
  print(" ENABLE_COMMAND_SYSTEM = False")
  print("🔄 thenrestartapplyprogram")
  return self
@@ -132,7 +132,7 @@ class AgentConfig:
  def enable_all_commands(self):
  """enabledhascommandProcessfunctionality"""
  print("⚠️ commandsystemin config.py Filecontrol")
- print("📝 enabledcommandsystem，pleasemodify BioLLM/config.py File：")
+ print("📝 enabledcommandsystem, pleasemodify BioLLM/config.py File: ")
  print(" ENABLE_COMMAND_SYSTEM = True")
  print("🔄 thenrestartapplyprogram")
  return self
@@ -187,7 +187,7 @@ class AgentConfig:
  print(f"⚙️ command: {'✅ enabled' if self.ENABLE_REGULAR_COMMANDS else '❌ disabled'}")
 
  print(f"\n📝 whilecanfunctionality: {', '.join(self.get_enabled_commands())}")
- print("\n💡 modifyConfiguration，pleaseedit BioLLM/config.py File ENABLE_COMMAND_SYSTEM")
+ print("\n💡 modifyConfiguration, pleaseedit BioLLM/config.py File ENABLE_COMMAND_SYSTEM")
  print("="*50)
 
  # globalConfiguration

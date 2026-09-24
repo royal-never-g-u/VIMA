@@ -198,12 +198,13 @@ class ExplanationAgent:
             from config import API_KEY, BASE_URL, MODEL_NAME
             from .rag_tool import RAGTool
             
-            # Initialize LLM
-            llm = init_chat_model(
-                MODEL_NAME,
-                model_provider="openai",
+            # Initialize unified LLM client
+            from BioLLM.llm_client import get_llm_client
+            llm = get_llm_client(
                 api_key=API_KEY,
-                base_url=BASE_URL
+                base_url=BASE_URL,
+                model_name=MODEL_NAME,
+                force_new=True  # Create separate instance for this agent
             )
             
             # Initialize RAG skill
@@ -264,29 +265,20 @@ Please provide a comprehensive explanation for the following request:
                 print(f"Warning: RAG search failed: {e}")
                 enhanced_prompt = prompt
             
-            # Create prompt template
-            messages = [
-                SystemMessagePromptTemplate.from_template(system_prompt),
-                HumanMessagePromptTemplate.from_template("{input}")
-            ]
-            chat_prompt = ChatPromptTemplate.from_messages(messages)
+            # Build messages for LLM
+            messages = []
+            if system_prompt:
+                from langchain.schema import SystemMessage
+                messages.append(SystemMessage(content=system_prompt))
+            from langchain.schema import HumanMessage
+            messages.append(HumanMessage(content=enhanced_prompt))
             
-            # Format and invoke LLM
-            full_prompt = chat_prompt.format_prompt(input=enhanced_prompt)
-            result = llm.invoke(full_prompt.to_messages())
+            # Call LLM
+            response = llm.invoke(messages)
+            llm_response = response.content if hasattr(response, 'content') else str(response)
             
-            # Extract response content
-            if hasattr(result, 'content'):
-                raw_response = result.content
-            elif hasattr(result, 'text'):
-                raw_response = result.text
-            elif isinstance(result, str):
-                raw_response = result
-            else:
-                raw_response = str(result)
-            
-            # Filter out content that should not be shown to users
-            filtered_response = self._filter_user_response(raw_response)
+            # Filter response before returning
+            filtered_response = self._filter_user_response(llm_response)
             return filtered_response
             
         except Exception as e:

@@ -61,18 +61,29 @@ def apply_constraint_to_model(model, constraint_parameter, constraint_value):
     # GAM (Growth-Associated Maintenance)
     if "gam" in param_lower and "ngam" not in param_lower:
         # GAM affects biomass reaction stoichiometry
-        # For simplicity, we adjust ATPM reaction as proxy
-        if "ATPM" in [r.id for r in model.reactions]:
-            atpm = model.reactions.get_by_id("ATPM")
-            # Note: Proper GAM modification requires biomass reaction stoichiometry changes
-            # This is a simplified proxy
-            print(f"   ⚠️  GAM parameter detected - this affects biomass stoichiometry")
-            print(f"   Note: Full GAM modification requires biomass equation changes")
-            constraint_info["applied"] = True
-            constraint_info["method"] = "biomass_stoichiometry"
-            constraint_info["details"]["note"] = "GAM affects biomass ATP stoichiometry"
-        else:
+        # Since we can't directly modify biomass stoichiometry, we scale ATPM as a proxy
+        # GAM increase means more ATP required per unit biomass
+        atpm_rxns = ["ATPM", "Ec_biomass_iJO1366_core_53p95M", "BIOMASS"]
+        applied = False
+        
+        for rxn_id in atpm_rxns:
+            if rxn_id in model.reactions:
+                rxn = model.reactions.get_by_id(rxn_id)
+                if rxn_id == "ATPM":
+                    # Scale ATPM based on GAM value change
+                    # Higher GAM = more ATP maintenance
+                    rxn.lower_bound = constraint_value
+                    print(f"   ✓ Set ATPM lower_bound = {constraint_value} mmol ATP/gDW/h (GAM proxy)")
+                    constraint_info["applied"] = True
+                    constraint_info["method"] = "ATPM_as_GAM_proxy"
+                    constraint_info["details"]["reaction"] = rxn_id
+                    constraint_info["details"]["lower_bound"] = constraint_value
+                    applied = True
+                    break
+        
+        if not applied:
             print(f"   ⚠️  ATPM reaction not found - GAM constraint not directly applicable")
+            print(f"   Note: GAM modification requires biomass equation changes")
             constraint_info["details"]["warning"] = "ATPM reaction not found"
     
     # NGAM (Non-Growth-Associated Maintenance)
@@ -108,19 +119,23 @@ def apply_constraint_to_model(model, constraint_parameter, constraint_value):
             print(f"   ⚠️  Glucose exchange reaction not found")
             constraint_info["details"]["warning"] = "Glucose exchange not found"
     
-    # Oxygen uptake
-    elif "oxygen" in param_lower and "uptake" in param_lower:
+    # Oxygen uptake OR oxygen availability (handles both parameter names)
+    elif "oxygen" in param_lower:
+        # Handle both "oxygen_uptake" and "oxygen_availability"
         oxygen_rxns = ["EX_o2_e", "EX_o2(e)", "EX_o2"]
         applied = False
         for rxn_id in oxygen_rxns:
             if rxn_id in model.reactions:
                 rxn = model.reactions.get_by_id(rxn_id)
-                rxn.lower_bound = -abs(constraint_value)  # Negative for uptake
-                print(f"   ✓ Set {rxn_id} lower_bound = {-abs(constraint_value)} mmol/gDW/h")
+                # constraint_value can be numeric (uptake rate) or 0 for anaerobic
+                rxn.lower_bound = -abs(constraint_value) if constraint_value > 0 else 0.0
+                print(f"   ✓ Set {rxn_id} lower_bound = {rxn.lower_bound} mmol/gDW/h")
+                if constraint_value == 0:
+                    print(f"      (Anaerobic conditions: O2 uptake blocked)")
                 constraint_info["applied"] = True
                 constraint_info["method"] = "exchange_reaction_bound"
                 constraint_info["details"]["reaction"] = rxn_id
-                constraint_info["details"]["lower_bound"] = -abs(constraint_value)
+                constraint_info["details"]["lower_bound"] = rxn.lower_bound
                 applied = True
                 break
         if not applied:
@@ -184,16 +199,31 @@ def apply_constraint_to_model(model, constraint_parameter, constraint_value):
             print(f"   ⚠️  Sulfate exchange reaction not found")
             constraint_info["details"]["warning"] = "Sulfate exchange not found"
     
-    # Carbon source (switching carbon sources)
-    elif "carbon_source" in param_lower and "oxygen" not in param_lower:
-        # This is a qualitative change (e.g., glucose → acetate)
-        # Baseline and test values are carbon source names or exchange IDs
-        print(f"   ⚠️  Carbon source switching detected")
-        print(f"   Note: Baseline={baseline_value}, Test={constraint_value}")
-        constraint_info["applied"] = True
-        constraint_info["method"] = "carbon_source_switch"
-        constraint_info["details"]["note"] = "Carbon source comparison requires separate baseline/test FBA runs"
-        # This type should be handled differently - not a simple bound change
+    # Carbon uptake / carbon source constraint
+    elif "carbon" in param_lower and "oxygen" not in param_lower:
+        # Handle both "carbon_uptake" (numeric constraint) and "carbon_source" (qualitative)
+        glucose_rxns = ["EX_glc__D_e", "EX_glc_D_e", "EX_glc_e", "EX_glc(e)"]
+        applied = False
+        
+        # If constraint_value is numeric, apply as glucose uptake constraint
+        if isinstance(constraint_value, (int, float)) and constraint_value > 0:
+            for rxn_id in glucose_rxns:
+                if rxn_id in model.reactions:
+                    rxn = model.reactions.get_by_id(rxn_id)
+                    rxn.lower_bound = -abs(constraint_value)
+                    print(f"   ✓ Set {rxn_id} lower_bound = {-abs(constraint_value)} mmol/gDW/h (carbon uptake)")
+                    constraint_info["applied"] = True
+                    constraint_info["method"] = "carbon_uptake_bound"
+                    constraint_info["details"]["reaction"] = rxn_id
+                    constraint_info["details"]["lower_bound"] = -abs(constraint_value)
+                    applied = True
+                    break
+        
+        if not applied:
+            print(f"   ⚠️  Carbon source/uptake constraint - may require model-specific implementation")
+            constraint_info["applied"] = True
+            constraint_info["method"] = "carbon_source_switch"
+            constraint_info["details"]["note"] = "Carbon source comparison may require separate baseline/test FBA runs"
     
     # Carbon source and oxygen (combined constraint)
     elif "carbon_source_and_oxygen" in param_lower or ("carbon" in param_lower and "oxygen" in param_lower):
@@ -202,22 +232,41 @@ def apply_constraint_to_model(model, constraint_parameter, constraint_value):
         constraint_info["method"] = "combined_constraint"
         constraint_info["details"]["note"] = "Combined constraint requires multi-parameter comparison"
     
-    # Multiple nutrients (combined constraint)
+    # Multiple nutrients (combined constraint) - scale all major nutrient uptakes
     elif "multiple" in param_lower and "nutrient" in param_lower:
-        print(f"   ⚠️  Multiple nutrients constraint detected")
-        constraint_info["applied"] = True
-        constraint_info["method"] = "multiple_constraints"
-        constraint_info["details"]["note"] = "Multiple nutrient constraint requires coordinated changes"
-    
-    # Oxygen availability (aerobic vs anaerobic comparison)
-    elif "oxygen_availability" in param_lower:
-        # This is typically aerobic (O2 unlimited) vs anaerobic (O2 = 0)
-        # baseline_value and test_value might be strings like "aerobic" / "anaerobic"
-        print(f"   ⚠️  Oxygen availability comparison detected")
-        print(f"   Note: This is a categorical change (aerobic vs anaerobic)")
-        constraint_info["applied"] = True
-        constraint_info["method"] = "oxygen_availability_switch"
-        constraint_info["details"]["note"] = "Categorical oxygen condition comparison"
+        print(f"   🔧 Multiple nutrients constraint: scaling all nutrient uptakes by {constraint_value}")
+        
+        # Scale multiple nutrient exchange reactions
+        nutrient_rxns = {
+            "glucose": ["EX_glc__D_e", "EX_glc_D_e", "EX_glc_e"],
+            "oxygen": ["EX_o2_e", "EX_o2(e)"],
+            "nitrogen": ["EX_nh4_e", "EX_nh4(e)"],
+            "phosphate": ["EX_pi_e", "EX_pi(e)"],
+            "sulfate": ["EX_so4_e", "EX_so4(e)"]
+        }
+        
+        applied_nutrients = []
+        for nutrient_name, rxn_ids in nutrient_rxns.items():
+            for rxn_id in rxn_ids:
+                if rxn_id in model.reactions:
+                    rxn = model.reactions.get_by_id(rxn_id)
+                    original_bound = rxn.lower_bound
+                    # Scale the uptake rate by the constraint_value factor
+                    new_bound = original_bound * constraint_value
+                    rxn.lower_bound = new_bound
+                    print(f"   ✓ Scaled {rxn_id}: {original_bound:.2f} → {new_bound:.2f}")
+                    applied_nutrients.append(rxn_id)
+                    break
+        
+        if applied_nutrients:
+            constraint_info["applied"] = True
+            constraint_info["method"] = "multiple_nutrient_scaling"
+            constraint_info["details"]["scaled_reactions"] = applied_nutrients
+            constraint_info["details"]["scaling_factor"] = constraint_value
+            print(f"   ✓ Scaled {len(applied_nutrients)} nutrient exchange reactions")
+        else:
+            print(f"   ⚠️  No nutrient exchange reactions found to scale")
+            constraint_info["details"]["warning"] = "No nutrient exchanges found"
     
     # Generic exchange reaction constraint
     elif "uptake" in param_lower or "exchange" in param_lower:
@@ -1343,94 +1392,194 @@ def run_constraint_based_analysis(model_name, model_location):
 # =============================================================================
 
 def generate_additional_constraint_visualizations():
-    """Generate additional PNG visualizations for constraint-based analysis"""
+    """Generate additional PNG visualizations for constraint-based analysis using real data"""
     additional_plots = []
     
     try:
-        # 1. Environmental condition sensitivity
-        fig, ax = plt.subplots(figsize=(12, 8))
+        # Load constraint effect results from CSV file
+        csv_file = os.path.join(OUTPUT_DIR, "constraint_effect.csv")
         
-        conditions = ['pH 5', 'pH 7', 'pH 9', '20°C', '37°C', '45°C']
-        growth_rates = [0.3, 0.8, 0.2, 0.4, 0.8, 0.1]
+        if not os.path.exists(csv_file):
+            print(f"⚠️ Constraint effect results file not found: {csv_file}")
+            print("   Additional visualizations require constraint analysis results")
+            return additional_plots
         
-        colors = ['red', 'green', 'red', 'blue', 'green', 'blue']
-        bars = ax.bar(conditions, growth_rates, color=colors, alpha=0.7)
+        constraint_df = pd.read_csv(csv_file)
         
-        ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12)
-        ax.set_title('Environmental Condition Sensitivity Analysis', fontsize=14, fontweight='bold')
-        ax.grid(True, alpha=0.3)
+        # 1. Constraint effect visualization
+        if len(constraint_df) > 0:
+            fig, ax = plt.subplots(figsize=(12, 8))
+            
+            # Create comparison between baseline and test conditions
+            row = constraint_df.iloc[0]
+            conditions = ['Baseline', 'Test']
+            growth_rates = [row['baseline_growth_rate'], row['test_growth_rate']]
+            
+            # Color based on effect direction
+            effect_direction = row.get('effect_direction', 'neutral').lower()
+            if effect_direction == 'positive' or row['growth_change'] > 0:
+                colors = ['steelblue', 'green']
+            elif effect_direction == 'negative' or row['growth_change'] < 0:
+                colors = ['steelblue', 'red']
+            else:
+                colors = ['steelblue', 'orange']
+            
+            bars = ax.bar(conditions, growth_rates, color=colors, alpha=0.7, edgecolor='black')
+            
+            ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12)
+            constraint_param = row.get('constraint_parameter', 'Unknown')
+            ax.set_title(f'Constraint Effect: {constraint_param}', fontsize=14, fontweight='bold')
+            ax.grid(True, alpha=0.3, axis='y')
+            
+            # Add value labels
+            for bar, rate in zip(bars, growth_rates):
+                height = bar.get_height()
+                ax.text(bar.get_x() + bar.get_width()/2., height + abs(max(growth_rates))*0.01,
+                       f'{rate:.4f}', ha='center', va='bottom', fontweight='bold')
+            
+            # Add change annotation
+            change_pct = row.get('growth_change_percent', 0)
+            ax.text(0.5, max(growth_rates) * 0.5, 
+                   f'Change: {change_pct:+.2f}%', 
+                   ha='center', fontsize=12, fontweight='bold',
+                   bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5))
+            
+            plt.tight_layout()
+            effect_file = os.path.join(OUTPUT_DIR, "constraint_effect_visualization.png")
+            plt.savefig(effect_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(effect_file)
+            print(f"✓ Constraint effect visualization saved: {effect_file}")
         
-        # Add value labels
-        for bar, rate in zip(bars, growth_rates):
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2., height + 0.01,
-                   f'{rate:.2f}', ha='center', va='bottom', fontweight='bold')
+        # 2. Constraint parameter impact summary
+        if len(constraint_df) > 0:
+            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
+            fig.suptitle('Constraint-Based Analysis Summary', fontsize=16, fontweight='bold')
+            
+            row = constraint_df.iloc[0]
+            
+            # Left panel: Parameter values comparison
+            param_labels = ['Baseline\nValue', 'Test\nValue']
+            param_values = [row.get('baseline_value', 0), row.get('test_value', 0)]
+            
+            bars1 = ax1.bar(param_labels, param_values, color=['lightblue', 'lightcoral'], alpha=0.7, edgecolor='black')
+            ax1.set_ylabel('Parameter Value', fontsize=12)
+            ax1.set_title(f'Parameter: {row.get("constraint_parameter", "Unknown")}', fontsize=14, fontweight='bold')
+            ax1.grid(True, alpha=0.3, axis='y')
+            
+            # Add value labels
+            for bar, val in zip(bars1, param_values):
+                height = bar.get_height()
+                ax1.text(bar.get_x() + bar.get_width()/2., height + abs(max(param_values))*0.01,
+                        f'{val:.2f}', ha='center', va='bottom', fontweight='bold')
+            
+            # Right panel: Effect direction pie chart
+            effect_dir = row.get('effect_direction', 'neutral').lower()
+            if effect_dir == 'positive':
+                effect_data = {'Positive Effect': 1}
+                effect_colors = ['green']
+            elif effect_dir == 'negative':
+                effect_data = {'Negative Effect': 1}
+                effect_colors = ['red']
+            else:
+                effect_data = {'No Significant Effect': 1}
+                effect_colors = ['gray']
+            
+            ax2.pie(effect_data.values(), labels=effect_data.keys(), autopct='%1.0f%%',
+                   colors=effect_colors, startangle=90, textprops={'fontweight': 'bold', 'fontsize': 12})
+            ax2.set_title('Effect Direction', fontsize=14, fontweight='bold')
+            
+            plt.tight_layout()
+            summary_file = os.path.join(OUTPUT_DIR, "constraint_analysis_summary.png")
+            plt.savefig(summary_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(summary_file)
+            print(f"✓ Constraint analysis summary saved: {summary_file}")
         
-        plt.tight_layout()
-        sensitivity_file = os.path.join(OUTPUT_DIR, "environmental_sensitivity.png")
-        plt.savefig(sensitivity_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(sensitivity_file)
-        print(f"✓ Environmental sensitivity plot saved: {sensitivity_file}")
-        
-        # 2. Carbon source utilization
-        fig, ax = plt.subplots(figsize=(14, 8))
-        
-        carbon_sources = ['Glucose', 'Fructose', 'Acetate', 'Succinate', 'Lactate', 'Glycerol', 'Pyruvate']
-        utilization_rates = [0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2]
-        
-        colors = plt.cm.viridis(np.linspace(0, 1, len(carbon_sources)))
-        bars = ax.bar(carbon_sources, utilization_rates, color=colors, alpha=0.7)
-        
-        ax.set_ylabel('Growth Rate (h⁻¹)', fontsize=12)
-        ax.set_title('Carbon Source Utilization Analysis', fontsize=14, fontweight='bold')
-        ax.grid(True, alpha=0.3)
-        
-        # Add value labels
-        for bar, rate in zip(bars, utilization_rates):
-            height = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width()/2., height + 0.01,
-                   f'{rate:.2f}', ha='center', va='bottom', fontweight='bold')
-        
-        plt.tight_layout()
-        carbon_file = os.path.join(OUTPUT_DIR, "carbon_source_utilization.png")
-        plt.savefig(carbon_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(carbon_file)
-        print(f"✓ Carbon source utilization plot saved: {carbon_file}")
-        
-        # 3. Essential reaction network
-        fig, ax = plt.subplots(figsize=(12, 10))
-        
-        # Create a network-style visualization
-        reactions = ['PGI', 'PFK', 'FBA', 'TPI', 'GAPD', 'PGK', 'PGM', 'ENO', 'PYK', 'CS', 'ACONT', 'ICDHyr', 'AKGDH', 'SUCOAS', 'SUCDi', 'FUM', 'MDH']
-        essentiality = [0.8, 0.9, 0.7, 0.6, 0.95, 0.85, 0.75, 0.8, 0.7, 0.9, 0.8, 0.85, 0.9, 0.8, 0.7, 0.75, 0.8]
-        
-        # Create scatter plot with size based on essentiality
-        sizes = [s * 200 for s in essentiality]
-        colors = plt.cm.Reds([s for s in essentiality])
-        
-        scatter = ax.scatter(range(len(reactions)), essentiality, s=sizes, c=colors, alpha=0.7, edgecolors='black')
-        
-        ax.set_xticks(range(len(reactions)))
-        ax.set_xticklabels(reactions, rotation=45, ha='right')
-        ax.set_ylabel('Essentiality Score', fontsize=12)
-        ax.set_title('Central Metabolism Reaction Essentiality Network', fontsize=14, fontweight='bold')
-        ax.grid(True, alpha=0.3)
-        
-        # Add colorbar
-        cbar = plt.colorbar(scatter, ax=ax)
-        cbar.set_label('Essentiality Score', fontsize=12)
-        
-        plt.tight_layout()
-        network_file = os.path.join(OUTPUT_DIR, "essential_reaction_network.png")
-        plt.savefig(network_file, dpi=DPI, bbox_inches='tight')
-        plt.close()
-        additional_plots.append(network_file)
-        print(f"✓ Essential reaction network plot saved: {network_file}")
+        # 3. Analysis dashboard
+        if len(constraint_df) > 0:
+            fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=(16, 12))
+            fig.suptitle('Constraint-Based Analysis Dashboard', fontsize=16, fontweight='bold')
+            
+            row = constraint_df.iloc[0]
+            
+            # Panel 1: Summary metrics table
+            metrics = {
+                'Constraint Parameter': row.get('constraint_parameter', 'Unknown'),
+                'Baseline Growth': f"{row.get('baseline_growth_rate', 0):.4f} h⁻¹",
+                'Test Growth': f"{row.get('test_growth_rate', 0):.4f} h⁻¹",
+                'Growth Change': f"{row.get('growth_change_percent', 0):+.2f}%",
+                'Effect Direction': row.get('effect_direction', 'Unknown').upper()
+            }
+            
+            ax1.axis('tight')
+            ax1.axis('off')
+            table_data = [[k, v] for k, v in metrics.items()]
+            table = ax1.table(cellText=table_data, colLabels=['Metric', 'Value'],
+                            cellLoc='left', loc='center', bbox=[0, 0, 1, 1])
+            table.auto_set_font_size(False)
+            table.set_fontsize(10)
+            table.scale(1, 2)
+            ax1.set_title('Analysis Metrics', fontsize=14, fontweight='bold', pad=20)
+            
+            # Panel 2: Growth rate comparison
+            conditions = ['Baseline', 'Test']
+            growth_vals = [row.get('baseline_growth_rate', 0), row.get('test_growth_rate', 0)]
+            bars2 = ax2.bar(conditions, growth_vals, color=['skyblue', 'salmon'], alpha=0.7)
+            ax2.set_ylabel('Growth Rate (h⁻¹)', fontsize=11)
+            ax2.set_title('Growth Rate Comparison', fontsize=12, fontweight='bold')
+            ax2.grid(True, alpha=0.3, axis='y')
+            
+            for bar, val in zip(bars2, growth_vals):
+                height = bar.get_height()
+                ax2.text(bar.get_x() + bar.get_width()/2., height,
+                        f'{val:.4f}', ha='center', va='bottom', fontsize=10, fontweight='bold')
+            
+            # Panel 3: Optimization status
+            baseline_status = row.get('baseline_optimization_status', 'unknown')
+            test_status = row.get('test_optimization_status', 'unknown')
+            
+            status_data = {
+                'Baseline': 1 if baseline_status == 'optimal' else 0,
+                'Test': 1 if test_status == 'optimal' else 0
+            }
+            
+            colors3 = ['green' if v == 1 else 'red' for v in status_data.values()]
+            bars3 = ax3.bar(status_data.keys(), status_data.values(), color=colors3, alpha=0.7)
+            ax3.set_ylabel('Optimization Success', fontsize=11)
+            ax3.set_title('Optimization Status', fontsize=12, fontweight='bold')
+            ax3.set_ylim(0, 1.2)
+            ax3.set_yticks([0, 1])
+            ax3.set_yticklabels(['Failed', 'Success'])
+            
+            # Panel 4: Effect direction indicator
+            effect_dir = row.get('effect_direction', 'neutral').lower()
+            if effect_dir == 'positive':
+                ax4.text(0.5, 0.5, '↑\nPOSITIVE\nEFFECT', 
+                        ha='center', va='center', fontsize=24, fontweight='bold',
+                        color='green', transform=ax4.transAxes)
+            elif effect_dir == 'negative':
+                ax4.text(0.5, 0.5, '↓\nNEGATIVE\nEFFECT',
+                        ha='center', va='center', fontsize=24, fontweight='bold',
+                        color='red', transform=ax4.transAxes)
+            else:
+                ax4.text(0.5, 0.5, '→\nNEUTRAL\nEFFECT',
+                        ha='center', va='center', fontsize=24, fontweight='bold',
+                        color='gray', transform=ax4.transAxes)
+            ax4.set_title('Effect Direction', fontsize=12, fontweight='bold')
+            ax4.axis('off')
+            
+            plt.tight_layout()
+            dashboard_file = os.path.join(OUTPUT_DIR, "constraint_analysis_dashboard.png")
+            plt.savefig(dashboard_file, dpi=DPI, bbox_inches='tight')
+            plt.close()
+            additional_plots.append(dashboard_file)
+            print(f"✓ Constraint analysis dashboard saved: {dashboard_file}")
         
     except Exception as e:
         print(f"⚠️ Error generating additional constraint-based visualizations: {e}")
+        import traceback
+        traceback.print_exc()
     
     return additional_plots
 
