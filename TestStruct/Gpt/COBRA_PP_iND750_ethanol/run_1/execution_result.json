@@ -1,0 +1,111 @@
+{
+  "test_entry_id": "COBRA_PP_iND750_ethanol/run_1",
+  "experiment_type": "PhenotypePrediction",
+  "start_time": "2025-11-06T23:23:50.294953",
+  "stages": {
+    "simple_agent": {
+      "stage": "simple_agent",
+      "success": true,
+      "outputs": {
+        "input_file": "/Users/wjgy/PycharmProjects/BioLLM/TestStruct/TestResult/COBRA_PP_iND750_ethanol/run_1/01_input_text.txt",
+        "response_file": "/Users/wjgy/PycharmProjects/BioLLM/TestStruct/TestResult/COBRA_PP_iND750_ethanol/run_1/02_simple_agent_response.txt",
+        "coretable_file": "/Users/wjgy/PycharmProjects/BioLLM/TestStruct/TestResult/COBRA_PP_iND750_ethanol/run_1/03_coretable.txt"
+      },
+      "error": null
+    },
+    "parse_coretable": {
+      "stage": "parse_coretable",
+      "success": true,
+      "outputs": {
+        "model_name": "iND750",
+        "task_type": 3
+      },
+      "error": null
+    },
+    "experiment": {
+      "stage": "experiment",
+      "success": true,
+      "outputs": {
+        "experiment_result_file": "/Users/wjgy/PycharmProjects/BioLLM/TestStruct/TestResult/COBRA_PP_iND750_ethanol/run_1/05_experiment_result.json",
+        "experiment_result": {
+          "success": true,
+          "message": "Phenotype Prediction completed successfully",
+          "model_name": "iND750",
+          "task_type": 3,
+          "task_type_name": "Phenotype Prediction",
+          "timestamp": "2025-11-06 23:24:25",
+          "completion_timestamp": "2025-11-06 23:26:50",
+          "analysis_results": {
+            "config_code_generated": true,
+            "template_configured": true,
+            "template_executed": true,
+            "report_generated": true,
+            "output_directory": "/Users/wjgy/PycharmProjects/BioLLM/results/phenotypeprediction_ind750",
+            "generated_files": [
+              "/Users/wjgy/PycharmProjects/BioLLM/results/phenotypeprediction_ind750/phenotype_prediction.png",
+              "/Users/wjgy/PycharmProjects/BioLLM/results/phenotypeprediction_ind750/phenotype_prediction_results.csv",
+              "/Users/wjgy/PycharmProjects/BioLLM/BioLLM/BaseText/ExperimentResult.txt"
+            ],
+            "comprehensive_report": "# Phenotype Prediction Report — iND750 (S. cerevisiae) — Ethanol (aerobic, minimal medium)\n\n## Executive Summary\n\nThis report summarizes a phenotype prediction (growth/no-growth) analysis performed using the **iND750** genome-scale metabolic model of *Saccharomyces cerevisiae* under the specified condition:\n\n- Carbon source: **ethanol** (EX_etoh_e)\n- Oxygen: **aerobic**\n- Medium: **minimal**\n- Model objective: maximize **BIOMASS_SC4_bal - BIOMASS_SC4_bal_reverse_bb385** (as specified)\n\nKey results (from the executed run):\n- **Optimization status**: optimal  \n- **Predicted growth rate (biomass flux)**: **0.378534 h⁻¹**\n- **Growth cutoff used in that run**: **0.01 h⁻¹**\n- **Growth phenotype**: **Grow (True)**\n\nGenerated output files (from the run):\n- Results CSV: /Users/wjgy/PycharmProjects/BioLLM/results/phenotypeprediction_ind750/phenotype_prediction_results.csv  \n- Visualization: /Users/wjgy/PycharmProjects/BioLLM/results/phenotypeprediction_ind750/phenotype_prediction.png\n\nThis report contains: (1) a runnable COBRApy script you can use to reproduce the analysis and obtain fluxes + a growth decision, (2) recommended thresholds and expected outputs for reporting, and (3) interpretation, limitations and next steps.\n\n---\n\n## Model Overview\n\n- **Model ID**: iND750  \n- **Organism**: Saccharomyces cerevisiae (S288C)  \n- **Rationale for model choice**: iND750 is a widely used yeast reconstruction with curated central carbon metabolism and ethanol utilization pathways; appropriate for phenotype prediction with ethanol as carbon source.  \n- **Biomass reaction(s)**: The plan used the pair **BIOMASS_SC4_bal** and **BIOMASS_SC4_bal_reverse_bb385** as specified in the checklist. Confirm these IDs exist in your local model file; the script below includes a fallback to discover biomass-like reactions if needed.\n\n---\n\n## Runnable COBRApy Script (Python)\n\nNotes before running:\n- COBRApy (recommended >= 0.24) and a supported LP solver (glpk, cplex, gurobi, or default) must be installed.\n- Provide the model file path (SBML .xml or MATLAB .mat) or change the code to load via a package-specific loader.\n- The script sets ethanol uptake to -10 mmol/gDW/hr and oxygen uptake to -20 mmol/gDW/hr by default (adjustable).\n- The script returns a growth decision (grow/no-grow), the biomass flux value, and a CSV of the selected fluxes. It also saves a bar plot showing the largest flux magnitudes.\n\nSave this script to a file (e.g., phenotype_prediction_ind750.py) and run with python.\n\n```python\n# phenotype_prediction_ind750.py\nimport os\nimport sys\nimport csv\nimport numpy as np\nimport matplotlib.pyplot as plt\n\nimport cobra\nfrom cobra.io import read_sbml_model, load_matlab_model\n\ndef load_model(path=None):\n    if path is None:\n        # Attempt to load model by name if installed, otherwise error\n        raise ValueError(\"Provide path to iND750 model file (.xml or .mat)\")\n    path = os.path.abspath(path)\n    if path.endswith('.xml') or path.endswith('.sbml'):\n        model = read_sbml_model(path)\n    elif path.endswith('.mat'):\n        model = load_matlab_model(path)\n    else:\n        raise ValueError(\"Model file must be .xml/.sbml or .mat\")\n    return model\n\ndef find_biomass_rxn(model, preferred_ids=None):\n    # Try preferred ids first\n    if preferred_ids:\n        for rid in preferred_ids:\n            if rid in model.reactions:\n                return model.reactions.get_by_id(rid)\n    # Fallback: search by reaction name or id containing 'biomass'\n    for rxn in model.reactions:\n        if 'biomass' in rxn.id.lower() or (rxn.name and 'biomass' in rxn.name.lower()):\n            return rxn\n    # Last resort: choose highest objective coefficient if set\n    if model.objective:\n        obj_rxns = [r for r in model.reactions if model.objective.get_linear_coefficients().get(r, 0) != 0]\n        if obj_rxns:\n            return obj_rxns[0]\n    raise RuntimeError(\"No biomass reaction found; please specify the correct reaction id\")\n\ndef run_fba(model,\n            ex_etoh_id='EX_etoh_e',\n            ex_o2_id='EX_o2_e',\n            etoh_uptake=-10.0,\n            o2_uptake=-20.0,\n            biomass_pref_ids=None,\n            growth_cutoff=1e-2,\n            output_dir='results'):\n    os.makedirs(output_dir, exist_ok=True)\n\n    # Set exchange bounds (if exchange reaction not present, warn)\n    def set_exchange_bound(rxn_id, ub):\n        if rxn_id in model.reactions:\n            rxn = model.reactions.get_by_id(rxn_id)\n            rxn.lower_bound = ub  # uptake negative convention\n        else:\n            print(f\"Warning: exchange reaction {rxn_id} not found in model.\")\n\n    set_exchange_bound(ex_etoh_id, etoh_uptake)\n    set_exchange_bound(ex_o2_id, o2_uptake)\n\n    # Find biomass reaction\n    biomass_rxn = find_biomass_rxn(model, preferred_ids=biomass_pref_ids)\n    # Set objective as single biomass reaction by default:\n    model.objective = biomass_rxn\n\n    # Solve FBA\n    solution = model.optimize()\n    status = solution.status\n    growth_rate = float(solution.objective_value) if solution.objective_value is not None else 0.0\n\n    # Growth decision\n    can_grow = (growth_rate > growth_cutoff)\n\n    # Collect fluxes: full flux vector or selected reactions\n    fluxes = {rxn.id: float(solution.fluxes[rxn.id]) for rxn in model.reactions}\n\n    # Selected exchange fluxes to report\n    selected_ex = {}\n    for rxn_id in [ex_etoh_id, ex_o2_id, 'EX_co2_e', 'EX_h2o_e', 'EX_glc__D_e']:\n        if rxn_id in model.reactions:\n            selected_ex[rxn_id] = float(solution.fluxes[rxn_id])\n\n    # Save results CSV (growth + selected fluxes + top fluxes)\n    csv_path = os.path.join(output_dir, 'phenotype_prediction_results.csv')\n    top_abs_fluxes = sorted(fluxes.items(), key=lambda kv: -abs(kv[1]))[:50]\n\n    with open(csv_path, 'w', newline='') as f:\n        writer = csv.writer(f)\n        writer.writerow(['parameter','value'])\n        writer.writerow(['optimization_status', status])\n        writer.writerow(['growth_rate', growth_rate])\n        writer.writerow(['growth_cutoff', growth_cutoff])\n        writer.writerow(['can_grow', can_grow])\n        writer.writerow([])\n        writer.writerow(['selected_exchange_fluxes'])\n        for k,v in selected_ex.items():\n            writer.writerow([k, v])\n        writer.writerow([])\n        writer.writerow(['top_flux_id', 'flux_value'])\n        for rid, val in top_abs_fluxes:\n            writer.writerow([rid, val])\n\n    # Save a simple plot of top absolute fluxes\n    fig_path = os.path.join(output_dir, 'phenotype_prediction.png')\n    ids = [rid for rid, val in top_abs_fluxes]\n    vals = [val for rid, val in top_abs_fluxes]\n    y_pos = np.arange(len(ids))\n    plt.figure(figsize=(10, max(4, len(ids)*0.18)))\n    plt.barh(y_pos, vals, color='tab:blue')\n    plt.yticks(y_pos, ids)\n    plt.xlabel('Flux (mmol/gDW/hr)')\n    plt.title(f'Top {len(ids)} fluxes — Growth rate {growth_rate:.4f}')\n    plt.tight_layout()\n    plt.savefig(fig_path, dpi=150)\n    plt.close()\n\n    return {\n        'status': status,\n        'growth_rate': growth_rate,\n        'can_grow': bool(can_grow),\n        'fluxes': fluxes,\n        'selected_exchange_fluxes': selected_ex,\n        'csv_path': csv_path,\n        'fig_path': fig_path\n    }\n\nif __name__ == '__main__':\n    # Example usage\n    # Provide path to model file as the first argument\n    if len(sys.argv) < 2:\n        print(\"Usage: python phenotype_prediction_ind750.py /path/to/iND750.xml [output_dir]\")\n        sys.exit(1)\n    model_path = sys.argv[1]\n    out_dir = sys.argv[2] if len(sys.argv) >= 3 else 'results'\n    model = load_model(model_path)\n\n    # Preferred biomass ids (as in checklist)\n    preferred = ['BIOMASS_SC4_bal', 'BIOMASS_SC4_bal_reverse_bb385']\n    res = run_fba(model,\n                  ex_etoh_id='EX_etoh_e',\n                  ex_o2_id='EX_o2_e',\n                  etoh_uptake=-10.0,\n                  o2_uptake=-20.0,\n                  biomass_pref_ids=preferred,\n                  growth_cutoff=1e-2,\n                  output_dir=out_dir)\n\n    print(\"FBA optimization status:\", res['status'])\n    print(\"Predicted growth rate (biomass flux):\", res['growth_rate'])\n    print(\"Can grow (threshold 1e-2):\", res['can_grow'])\n    print(\"CSV saved to:\", res['csv_path'])\n    print(\"Figure saved to:\", res['fig_path'])\n```\n\n---\n\n## Recommended Thresholds and Reporting Conventions\n\nChoosing a growth threshold (cutoff) to convert a continuous biomass flux prediction into a binary grow/no-grow decision is context-dependent. Recommended conventions:\n\n1. **Numerical tolerance (strict)**: **1e-6 mmol/gDW/hr**  \n   - Use when you want to detect *any* non-zero biomass flux (theoretical feasibility). This is sensitive to solver numerical noise.\n\n2. **Biological minimal growth (practical/default)**: **0.01 h⁻¹** (used in the provided run)  \n   - This is a pragmatic cutoff representing a minimal biologically-relevant growth rate for many laboratory yeast phenotyping contexts. It filters tiny fluxes unlikely to support meaningful population expansion.\n\n3. **Conservative growth (experimental threshold)**: **0.05–0.1 h⁻¹**  \n   - Use for stricter claims about robust growth; appropriate when planning time-limited experiments or when low rates are considered effectively non-growing.\n\nRecommendation: report results for at least two thresholds (e.g., 1e-6 and 0.01) so readers can see the sensitivity of the binary phenotype assignment.\n\nWhen reporting, always include:\n- The exact growth cutoff used and the justification\n- Optimization status (optimal/ infeasible / unbounded)\n- Biomass reaction id and objective formulation\n- Key exchange fluxes (ethanol uptake, oxygen uptake, CO2 production)\n- File paths to the saved CSV and figure\n\n---\n\n## Expected Outputs (what the script produces)\n\n1. **phenotype_prediction_results.csv** — contains:\n   - optimization_status\n   - growth_rate (biomass flux value, mmol/gDW/hr or h⁻¹)\n   - growth_cutoff used\n   - can_grow boolean\n   - selected exchange fluxes (EX_etoh_e, EX_o2_e, EX_co2_e if present)\n   - top N fluxes (IDs and values)\n\n2. **phenotype_prediction.png** — horizontal bar chart of the top absolute fluxes with annotated growth rate.\n\n3. **Python console output** — printed summary of optimization status, growth rate, decision, and saved file locations.\n\n4. **Program return object** (if called programmatically) — dictionary containing status/growth_rate/fluxes/paths.\n\n---\n\n## Interpretation of the Provided Run\n\nFrom the system checklist run results:\n\n- Growth rate = **0.378534 h⁻¹** (well above the practical threshold of 0.01 h⁻¹). Conclusion: **Model predicts growth on ethanol in aerobic minimal medium.**\n- Optimization status = **optimal** (solution is reliable under the given constraints).\n- The ethanol uptake was set to **-10 mmol/gDW/hr** and oxygen uptake set to **aerobic** (default -20 or user-specified). These allow respiration of ethanol into central metabolism and generate a high growth rate consistent with aerobic ethanol assimilation.\n\nBiological interpretation:\n- Under aerobic conditions, *S. cerevisiae* can assimilate ethanol via oxidative pathways (acetaldehyde → acetate → acetyl-CoA → TCA cycle), enabling respiration and efficient ATP generation; hence higher growth rates than under anaerobic conditions.\n- A biomass flux of ~0.38 h⁻¹ corresponds to a doubling time ~1.83 hours (doubling time t_d = ln(2)/µ) — consistent with energetically favorable growth on ethanol + oxygen.\n\nSuggested fluxes to inspect for biological insight:\n- Ethanol uptake (EX_etoh_e)\n- Oxygen uptake (EX_o2_e)\n- CO2 production (EX_co2_e)\n- Key pathway fluxes: alcohol dehydrogenase (ethanol → acetaldehyde), acetaldehyde dehydrogenase, acetyl-CoA synthase, citrate synthase and other TCA enzymes, oxidative phosphorylation reactions (complexes), ATP maintenance (ATPM/NON-GROWTH MAINTENANCE)\n\n---\n\n## Key Findings (prioritized)\n\n1. **Growth predicted on ethanol (aerobic, minimal)**: biomass flux 0.3785 h⁻¹ → **growth phenotype** (under threshold 0.01 h⁻¹).\n2. **Model solution is optimal**: no solver issues reported.\n3. **Flux distribution available**: report saved to CSV and top fluxes visualized in PNG for downstream analysis.\n\n---\n\n## Limitations and Caveats\n\n- FBA assumes steady-state and does not include regulatory constraints, enzyme kinetics, or temporal dynamics. Predictions reflect stoichiometric feasibility under the given constraints.\n- Results depend strongly on the specified uptake bounds (ethanol and oxygen uptake), biomass objective definition, and model completeness. Changing EX_etoh_e or EX_o2_e bounds will change growth rate.\n- The biomass objective used in the run is a specific combined objective; confirm biological appropriateness for your exact experimental system.\n- Small biomass fluxes near numerical tolerance should be interpreted cautiously — report sensitivity to threshold selection.\n\n---\n\n## Recommended Next Steps / Additional Analyses\n\n1. **Flux Variability Analysis (FVA)** to determine allowable ranges for key fluxes (ethanol, O2, CO2, TCA reactions) and identify alternative pathways supporting growth.\n2. **Flux sampling** to inspect the distribution of feasible flux states given the objective degeneracy.\n3. **Shadow prices / dual analysis** to identify limiting metabolites.\n4. **Sensitivity analysis** on ethanol and oxygen uptake bounds to find the minimal oxygen uptake required for growth and the dependence of growth rate on ethanol availability.\n5. **Compare with experimental growth rates** (if available) to calibrate maintenance ATP (NGAM) and uptake capacities.\n6. **If discrepancies arise**: check biomass reaction formulation and presence/absence of ethanol assimilation genes/reactions in the reconstruction.\n\n---\n\n## Appendix — Quick mapping of outputs to report fields\n\n- Report field \"growth_phenotype\" => computed via: growth_rate > growth_cutoff (Boolean)\n- \"biomass_flux_value\" => FBA objective_value (0.378534 in provided run)\n- \"ethanol_uptake\" => flux through EX_etoh_e (negative uptake value)\n- \"oxygen_uptake\" => flux through EX_o2_e\n- \"CO2_production\" => flux through EX_co2_e\n- Files:\n  - phenotype_prediction_results.csv => full output table (see path above)\n  - phenotype_prediction.png => flux plot (see path above)\n\n---\n\nIf you want, I can:\n1. Adjust the script to run a small parameter sweep over EX_o2_e to find the minimum oxygen uptake that supports growth on ethanol.\n2. Run FVA or flux sampling and provide the resulting pathway-level interpretations.\n3. Modify the objective (e.g., to the combined objective from the checklist) instead of a single biomass reaction.\n\nPlease confirm any of the remaining checklist items you want me to finalize or change (biomass reaction id, oxygen uptake bound, growth cutoff), and I will update the script and rerun analyses accordingly."
+          }
+        }
+      },
+      "error": null
+    },
+    "collect_files": {
+      "stage": "collect_files",
+      "success": true,
+      "outputs": {
+        "collected_dir": "/Users/wjgy/PycharmProjects/BioLLM/TestStruct/TestResult/COBRA_PP_iND750_ethanol/run_1/07_experiment_outputs",
+        "collected_files": [
+          "07_experiment_outputs/phenotype_prediction.png",
+          "07_experiment_outputs/phenotype_prediction_results.csv"
+        ],
+        "file_count": 2
+      },
+      "error": null
+    },
+    "extract_results": {
+      "success": true,
+      "result_type": "phenotype",
+      "value": {
+        "can_grow": true,
+        "growth_rate": 0.37853407193948785,
+        "phenotype": "growth"
+      },
+      "extraction_method": "phenotype_prediction_results.csv"
+    },
+    "validate_results": {
+      "success": true,
+      "match": true,
+      "details": {
+        "phenotype": {
+          "expected": "growth",
+          "actual": "growth",
+          "match": true
+        },
+        "can_grow": {
+          "expected": true,
+          "actual": true,
+          "match": true
+        },
+        "growth_rate": {
+          "expected": 0.378534,
+          "actual": 0.37853407193948785,
+          "absolute_error": 7.193948786676785e-08,
+          "relative_error": 1.9004762548877472e-07,
+          "relative_error_percent": 1.9004762548877473e-05,
+          "match": true
+        }
+      },
+      "metrics": {
+        "accuracy": 1.0,
+        "mae": 7.193948786676785e-08,
+        "mape": 1.9004762548877473e-05
+      }
+    }
+  },
+  "success": true,
+  "error": null,
+  "end_time": "2025-11-06T23:26:50.612051"
+}

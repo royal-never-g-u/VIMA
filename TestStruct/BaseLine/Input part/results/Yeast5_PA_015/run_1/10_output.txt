@@ -1,0 +1,82 @@
+Summary answer
+- Yeast5 is not available in the supported list; to perform a concrete FBA-based pathway activity analysis I recommend substituting a curated Saccharomyces cerevisiae reconstruction that contains peroxisomal beta‑oxidation (e.g., iMM904). If you confirm that substitution (or provide a Yeast5 model file/URL), I can run the computations. Absent running the model now, I give a complete, reproducible analysis plan and the expected biological/flux conclusions for the requested scenario (minimal medium, glucose as sole carbon source, aerobic, maximize biomass, pathway = Peroxisomal_Beta_Oxidation).
+
+High-level conclusion (expected)
+- Under aerobic growth on glucose in minimal medium with no external fatty-acid supply, peroxisomal beta‑oxidation is expected to show little or no flux when biomass is maximized. The model will route carbon through glycolysis → pyruvate → TCA cycle → oxidative phosphorylation for ATP and biosynthesis, plus a contribution from the pentose phosphate pathway for NADPH. Peroxisomal beta‑oxidation will become active only when fatty acids are available as substrates or when glucose utilization is limited/absent and the model can import fatty acids.
+
+Why (biological + FBA reasoning)
+- In S. cerevisiae, fatty‑acid beta‑oxidation occurs in peroxisomes. Activity requires import/activation of fatty acids; if the exchange reactions for fatty acids are closed in a minimal glucose medium, there is no substrate to drive peroxisomal β‑oxidation.
+- Glucose catabolite repression (biological regulation) downregulates peroxisomal functions in the presence of glucose; while FBA does not capture regulation explicitly, this is consistent with the stoichiometric expectation that oxidizing glucose is a more efficient route to biomass/energy than routing flux to peroxisomal fatty‑acid oxidation.
+- With objective = maximize biomass, flux will concentrate on pathways that directly support biomass precursor and ATP/NAD(P)H production from the provided substrate (glucose): glycolysis, TCA, oxidative phosphorylation, pentose phosphate for NADPH, amino-acid and nucleotide biosynthetic routes. Peroxisomal β‑oxidation typically does not contribute under these constraints.
+
+Recommended computational workflow (reproducible steps)
+1. Model selection/loader
+   - If Yeast5 is unavailable, load iMM904 (or another vetted yeast model with peroxisome) via COBRApy or from BiGG.
+   - If you insist on Yeast5, provide the SBML/JSON file or a download URL.
+
+2. Configure the environment
+   - Set medium to minimal: close alternative carbon-source exchange reactions; keep essential salts open.
+   - Set glucose uptake to a physiologically reasonable negative lower bound (i.e., allow uptake).
+   - Ensure oxygen uptake is allowed (aerobic).
+   - Set objective to the model’s biomass reaction (use model default if BIOMASS_SC5_notrace is not present or map it if you require that exact reaction).
+
+3. Run FBA
+   - Optimize with objective maximize biomass; record objective value (predicted growth rate) and full flux distribution.
+
+4. Identify peroxisomal beta‑oxidation reactions
+   - Extract reactions annotated to the peroxisome and assigned to a beta‑oxidation subsystem (names vary by model). Build a list of reaction IDs (activation, acyl-CoA oxidase, hydratase, dehydrogenase, thiolase, transporters for acyl-carnitine/CoA forms, etc.).
+
+5. Compute pathway activity metric(s)
+   - Pathway activity score = sum(|flux|) across the pathway reactions (optionally normalized by pathway size or total network flux).
+   - Also report number of nonzero reactions and their individual fluxes.
+
+6. Validate with FVA
+   - Compute flux variability for the pathway reactions at optimal biomass (or at a specified fraction of optimal). If all min/max are zero, the pathway is inactive across alternate optima.
+
+7. Optional perturbations
+   - Enable uptake of a representative fatty acid (open an exchange for a long-chain fatty acid) and re-optimize: this should activate peroxisomal β‑oxidation and shift some flux away from glycolysis/TCA depending on yields.
+   - Single-reaction/gene knockouts of peroxisomal enzymes under glucose medium: expect no effect on growth. Under fatty-acid medium: expect growth reduction depending on essentiality.
+
+COBRApy-style commands (outline you can run)
+- load model
+- set medium: close alternative carbon exchanges; set EX_glc lower bound to allow uptake; set EX_o2 to allow uptake
+- model.objective = "BIOMASS_..." (use model’s biomass id)
+- solution = model.optimize()
+- fluxes = solution.fluxes
+- pathway_reactions = [list of reaction ids for peroxisomal beta-oxidation]
+- pathway_activity = fluxes[pathway_reactions].abs().sum()
+- fva_result = cobra.flux_analysis.flux_variability_analysis(model, reaction_list=pathway_reactions, fraction_of_optimum=1.0)
+
+What to expect in the outputs
+- Predicted growth rate: a positive value corresponding to optimum on glucose (model-dependent).
+- Flux table for peroxisomal β‑oxidation: likely zero for most or all reactions in the pathway under the stated conditions.
+- Pathway activity score: near zero (below activity threshold), indicating inactivity.
+- FVA ranges for those reactions: [0,0] or very near zero.
+- Knockouts of peroxisomal enzymes in glucose medium: no significant change in growth rate.
+- If you open fatty-acid uptake: pathway_activity increases substantially and becomes necessary for growth if fatty acids are the sole carbon source.
+
+Pathway ranking (qualitative under the requested conditions)
+1. Glycolysis — highest activity (main carbon-to-pyruvate route)
+2. TCA cycle + oxidative phosphorylation — high activity (energy generation under aerobic conditions)
+3. Pentose Phosphate Pathway — moderate (NADPH, precursors)
+4. Biosynthetic pathways (AA, nucleotide synthesis) — active to support biomass
+5. Transport / exchange reactions — moderate/necessary
+6. Peroxisomal_Beta_Oxidation — inactive/very low unless fatty-acid uptake permitted
+
+Caveats and model-specific notes
+- Exact reaction IDs and compartment annotations differ across reconstructions; you must map pathway reaction IDs in your chosen model (iMM904 or Yeast5).
+- FBA does not capture regulatory repression directly (e.g., glucose repression), but the stoichiometric constraints and substrate availability usually produce the same qualitative outcome.
+- If you require the BIOMASS_SC5_notrace objective specifically, we must check if that reaction exists in the chosen model and either map or add it; otherwise I recommend using the model’s curated biomass reaction for consistency.
+
+Next steps I can perform when you confirm
+1. Confirm substitution Yeast5 → iMM904 (or provide Yeast5 model file/URL).
+2. Confirm uptake bounds for glucose and oxygen, or let me use standard minimal-medium bounds.
+3. Confirm whether you want only FBA or also FVA and knockouts (I recommend including FVA for robustness).
+4. I will then run the model, return:
+   - numeric growth rate,
+   - flux table for peroxisomal beta‑oxidation reactions,
+   - pathway activity score and ranking among major subsystems,
+   - FVA ranges for pathway reactions,
+   - optional knockout effects and a short interpretation.
+
+If you confirm the substitution and analysis options, I will execute the computations and return the exact numeric results and ranked pathway activity table tied back to the plan’s interpretation.

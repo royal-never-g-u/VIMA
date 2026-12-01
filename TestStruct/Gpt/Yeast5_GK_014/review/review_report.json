@@ -1,0 +1,59 @@
+{
+  "needs_improvement": true,
+  "model_mismatch_detected": true,
+  "issues_found": [
+    "CRITICAL: Model selection error - expected Yeast5 but got iJO1366 (E. coli model used for a Saccharomyces cerevisiae experiment).",
+    "Issue: Gene namespace mismatch / target gene missing in results - user requested YBR256C (yeast naming) but analysis results and many reported genes are E. coli locus tags (b####). The provided results therefore do not correspond to the requested yeast knockout.",
+    "Issue: GENE_KNOCKOUT_LIST not set to the requested gene (the pipeline appears to have run a genome-wide E. coli scan instead of a single-gene knockout for YBR256C). TARGET_GENE_ID was not used correctly for the model that was run.",
+    "Issue: Uptake constraints were not explicitly set for yeast. Default bounds used in the CoreTable (EX_glc__D_e = -10, EX_o2_e = -20) are appropriate for bacteria but oxygen uptake -20 mmol/gDW/h is outside typical S. cerevisiae aerobic range; oxygen uptake for yeast is usually between -2 and -10 mmol/gDW/h. Also ensure oxygen exchange is opened for aerobic runs.",
+    "Issue: Objective reaction mismatch risk — user specified BIOMASS_SC5_notrace (Yeast5 biomass) but the executed model (iJO1366) uses an E. coli biomass. The correct Yeast5 biomass reaction must be set when running Yeast5."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "GeneKnockout",
+    "MODEL_NAME": "Yeast5",
+    "model_name": "Yeast5",
+    "ORGANISM": "Saccharomyces cerevisiae",
+    "STRAIN": "BY4741",
+    "MEDIUM": "minimal",
+    "CARBON_SOURCE": "glucose",
+    "CARBON_SOURCE_EXCHANGE": "EX_glc__D_e",
+    "GLUCOSE_UPTAKE": -10.0,
+    "OXYGEN_EXCHANGE": "EX_o2_e",
+    "OXYGEN_UPTAKE": -10.0,
+    "AEROBIC": true,
+    "TEMPERATURE_C": 30,
+    "OBJECTIVE": "maximize",
+    "OBJECTIVE_REACTION": "BIOMASS_SC5_notrace",
+    "OPTIMIZATION_METHOD": "FBA",
+    "GENE_KNOCKOUT_LIST": [
+      "YBR256C"
+    ],
+    "TARGET_GENE_ID": "YBR256C",
+    "ESSENTIALITY_THRESHOLD_FRACTION": 0.05,
+    "INORGANIC_EXCHANGES": [
+      "EX_pi_e",
+      "EX_so4_e",
+      "EX_h2o_e",
+      "EX_co2_e",
+      "EX_h_e",
+      "EX_k_e",
+      "EX_na1_e"
+    ],
+    "NUTRIENT_AVAILABILITY": {
+      "EX_glc__D_e": -10.0,
+      "EX_o2_e": -10.0,
+      "EX_nh4_e": -1.0
+    },
+    "NOTES": "Use the Yeast5 SBML/MAT file matching Saccharomyces cerevisiae BY4741. Use the Yeast5 biomass reaction BIOMASS_SC5_notrace. Uptake bounds are negative for uptake (e.g. -10 mmol/gDW/h)."
+  },
+  "corrected_instructions": "Stop the run that used iJO1366. Load the Yeast5 model (matching Saccharomyces cerevisiae). Set the objective reaction to BIOMASS_SC5_notrace. Set exchange bounds: EX_glc__D_e = -10 mmol/gDW/h, EX_o2_e = -10 mmol/gDW/h (aerobic), allow essential inorganic ions. Set GENE_KNOCKOUT_LIST = [\"YBR256C\"] (single-gene deletion). Run COBRApy single_gene_deletion or knockout via model.genes.get_by_id('YBR256C').knock_out(), then optimize with FBA. Compare WT and KO biomass fluxes. Declare essential if KO_growth <= 0.05 * WT_growth. Use a solver that supports the model (e.g., glpk/cplex/gurobi), and ensure gene IDs in the Yeast5 model follow yeast naming (YBR256C).",
+  "corrections_made": [
+    "1. CRITICAL: Changed MODEL_NAME/model_name from iJO1366 (E. coli) to Yeast5 (Saccharomyces cerevisiae) to match dataset and requested organism.",
+    "2. Added explicit GENE_KNOCKOUT_LIST and TARGET_GENE_ID set to [\"YBR256C\"] so the run targets the requested gene (previous run performed E. coli-wide deletion analysis).",
+    "3. Set OBJECTIVE_REACTION to the user-specified Yeast5 biomass 'BIOMASS_SC5_notrace' (previous run likely used an E. coli biomass).",
+    "4. Added biologically reasonable uptake bounds for yeast: GLUCOSE_UPTAKE = -10.0 mmol/gDW/h and OXYGEN_UPTAKE = -10.0 mmol/gDW/h (aerobic). Replaced the E. coli-style oxygen bound (-20) with -10 for yeast.",
+    "5. Added INORGANIC_EXCHANGES and NUTRIENT_AVAILABILITY defaults appropriate for a minimal glucose medium for yeast.",
+    "6. Noted and removed/flagged gene namespace mismatch (b#### vs YBR####) that caused the reported results to be from the wrong organism."
+  ],
+  "explanation": "The run as executed is invalid for the user's request because it used the iJO1366 (E. coli) model while the dataset and user requested Yeast5 (S. cerevisiae). As a result, gene IDs, reported essential/non-essential lists, and biomass objective do not correspond to YBR256C or to yeast biology. To fix this: the model must be switched to Yeast5, the Yeast5 biomass reaction (BIOMASS_SC5_notrace) must be set, the knockout list must explicitly contain YBR256C, and uptake bounds should be set to biologically reasonable yeast values (e.g. glucose -10, oxygen -10). After making these corrections, re-run single-gene knockout (COBRApy single_gene_deletion or explicit gene knockout + FBA) and compare KO vs WT biomass. A gene is essential if KO_growth <= 0.05 * WT_growth per the user's threshold."
+}

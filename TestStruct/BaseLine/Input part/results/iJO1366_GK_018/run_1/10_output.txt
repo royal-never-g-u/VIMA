@@ -1,0 +1,78 @@
+I cannot run COBRApy or load the local iJO1366.mat file from here, so I cannot produce a measured WT and KO growth rate. Below I give a precise, immediately runnable protocol (COBRApy) you can run locally on ./downloads/iJO1366.mat and the decision rules to call essentiality. I also list checks to help interpret any unexpected results and how to map them to the provided interpretation.
+
+1) Summary of the analysis to perform
+- Model: iJO1366 (./downloads/iJO1366.mat)
+- Conditions: minimal glucose aerobic (set EX_glc__D_e and EX_o2_e)
+- Objective: maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Gene knockout: b2029 (single-gene deletion)
+- Essentiality rule: knockout is “Essential” if growth after deletion is < 1% of WT (growth_ratio < 0.01) or absolute KO growth < 0.01 h^-1. Otherwise “Non‑essential”.
+
+2) Exact COBRApy snippet to run locally
+(Use Python with cobra installed; adjust solver if needed)
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+import cobra
+
+# Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Set medium: minimal glucose aerobic (example bounds)
+# If reaction IDs differ, query model.reactions to find correct IDs
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # glucose uptake
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # oxygen uptake
+
+# Wild-type FBA
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print('WT growth rate =', wt_growth)
+
+# Verify gene exists in model
+try:
+    g = model.genes.get_by_id('b2029')
+    print('Gene found:', g.id)
+except KeyError:
+    print('Gene b2029 not found in model.genes; try model.genes.list_names() or search GPRs.')
+
+# Single-gene deletion using COBRApy utility
+deletion_result = single_gene_deletion(model, ['b2029'], method='fba')
+ko_growth = deletion_result.loc['b2029', 'growth']
+print('KO b2029 growth rate =', ko_growth)
+
+# Essentiality classification
+growth_ratio = (ko_growth / wt_growth) if wt_growth and wt_growth > 0 else 0.0
+threshold = 0.01
+essential = (growth_ratio < threshold) or (ko_growth < threshold)
+print('growth_ratio =', growth_ratio)
+print('Essential (ratio < 0.01 or KO < 0.01 h^-1)? =>', essential)
+
+3) What to expect and how to interpret results
+- If WT growth is zero (model infeasible under chosen medium): first fix medium/exchanges or confirm objective/reaction IDs.
+- Essential call:
+  - Essential: KO growth ≈ 0 (or <1% of WT). This indicates b2029 is required for growth on glucose minimal aerobic conditions in the model.
+  - Non‑essential: KO growth >= 1% of WT. This indicates the model finds alternative reactions/pathways that bypass the gene’s function.
+- Also report growth_ratio and absolute KO growth (both are informative).
+
+4) Extra checks to run after knockout (recommended)
+- List reactions impacted by deletion: identify reactions whose GPRs included b2029 and inspect their fluxes before/after.
+  - reactions_with_b2029 = [r for r in model.reactions if 'b2029' in str(r.gene_reaction_rule)]
+- Check whether deletion removed/turned-off essential reactions (zero flux) causing lethality.
+- If KO is lethal but literature says otherwise, check for:
+  - mis-annotated GPRs in model
+  - exchange bounds that prevent alternative nutrient uptake
+  - missing isozymes in model
+- If gene id not found, search by alternative identifiers (name, synonyms) or scan GPRs.
+
+5) Mapping back to the provided interpretation
+- Use the WT_solution.objective_value as “Wild-type growth rate” and KO_solution for “Knockout growth rate”.
+- Provide growth_ratio = KO / WT and apply the planned essentiality threshold (0.01) as in the experimental plan.
+- Save outputs: wt_fluxes.csv, ko_b2029_fluxes.csv and a small summary table with columns: gene, WT_growth, KO_growth, growth_ratio, essential_call.
+
+6) If you want, I can:
+- (A) Run this for you if you paste the WT and KO growth numbers from your run, and I will classify and interpret results and list affected reactions.
+- (B) Help debug if the script raises errors (e.g., gene not found, wrong exchange ids).
+
+If you run the snippet above and paste the WT and KO growth rates (or the deletion_result), I will classify b2029 as essential or non‑essential and provide a concise interpretation and list of likely impacted reactions.

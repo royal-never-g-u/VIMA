@@ -1,0 +1,46 @@
+Summary conclusion
+- With EX_o2 lower bound = -20 mmol/gDW/hr, the model is oxygen-limited for the specified glucose uptake values. Because complete respiration of one glucose requires 6 O2 (C6H12O6 + 6 O2 → 6 CO2), the maximum glucose that can be fully oxidized given the oxygen cap is 20/6 = 3.333 mmol/gDW/hr.
+- Both the baseline_glucose_uptake = 10 and the test_glucose_uptake = 5 exceed this threshold, so oxygen—not glucose—is the primary limiting constraint in both cases. As a result, reducing glucose uptake from 10 → 5 (with O2 fixed at -20) does not increase the achievable respiration or the oxygen-limited biomass maximum; instead it mainly reduces overflow (fermentative) byproduct formation.
+- Expected system-level effects (constraint_effect): oxygen uptake stays fully utilized at its bound in both scenarios; CO2 production and acetate (overflow) secretion drop when glucose is lowered from 10 → 5; the maximal biomass objective (Ec_biomass_iAF1260_core_59p81M) is controlled by the oxygen bound and will be essentially unchanged between the two glucose uptakes, provided glucose remains above ~3.33.
+
+Detailed reasoning and quantitative bookkeeping (stoichiometric estimates)
+1) Threshold for full oxidation
+- O2 required per glucose (complete oxidation) = 6 mol O2 per mol glucose.
+- With EX_o2 lower_bound = -20, maximum glucose that could be fully oxidized = 20 / 6 = 3.333 mmol/gDW/hr.
+
+2) Scenarios and partitioning of carbon flux
+- Baseline (EX_glc = -10, EX_o2 = -20)
+  - Glucose available = 10 mmol/gDW/hr.
+  - Glucose that can be fully oxidized using all allowed O2 = 3.333 mmol/gDW/hr (consuming full -20 O2).
+  - Excess glucose = 10 − 3.333 = 6.667 mmol/gDW/hr must be processed fermentatively (overflow) because O2 is exhausted.
+  - Typical acetate-producing fermentative route from pyruvate yields 2 CO2 per glucose plus 2 acetate per glucose (pyruvate → acetyl-CoA + CO2; acetyl-CoA → acetate). Using that stoichiometry:
+    - CO2 from oxidative branch = 6 × 3.333 = 20 mmol/gDW/hr
+    - CO2 from fermentative branch = 2 × 6.667 = 13.333 mmol/gDW/hr
+    - Total EX_co2 ≈ 20 + 13.333 = 33.333 mmol/gDW/hr (export positive)
+    - Acetate secretion EX_ac ≈ 2 × 6.667 = 13.333 mmol/gDW/hr (export positive)
+  - EX_o2 is fully utilized at -20.
+  - Biomass: limited by oxygen availability; adding more glucose beyond what oxygen can fully oxidize generates more overflow but does not increase the oxygen-limited biomass maximum.
+
+- Test (EX_glc = -5, EX_o2 = -20)
+  - Glucose available = 5 mmol/gDW/hr.
+  - Glucose that can be fully oxidized using all allowed O2 = 3.333 mmol/gDW/hr (same oxygen cap).
+  - Excess glucose = 5 − 3.333 = 1.667 mmol/gDW/hr → fermentative processing.
+  - CO2:
+    - Oxidative branch CO2 = 6 × 3.333 = 20 mmol/gDW/hr
+    - Fermentative branch CO2 = 2 × 1.667 = 3.333 mmol/gDW/hr
+    - Total EX_co2 ≈ 23.333 mmol/gDW/hr
+  - Acetate secretion EX_ac ≈ 2 × 1.667 = 3.333 mmol/gDW/hr
+  - EX_o2 still fully utilized at -20.
+  - Biomass: still oxygen-limited and therefore essentially the same as in the baseline (i.e., reducing glucose from 10 → 5 does not raise the biomass since oxygen remains the bottleneck).
+
+Interpretation relative to the objective (Ec_biomass_iAF1260_core_59p81M)
+- Because the objective is biomass maximization, the optimizer will use the available oxygen fully (EX_o2 at its lower bound) and route up to the respiratory capacity of the network to produce ATP and biomass precursors. Any additional glucose beyond the respiratory capacity will be converted to fermentative byproducts (acetate here) rather than being fully respired to CO2, so extra glucose gives diminishing returns with respect to biomass when oxygen is capped.
+- Therefore, the direct effect of tightening EX_glc from -10 to -5 (with EX_o2 = -20 fixed) is:
+  - A substantial decrease in overflow byproduct secretion (acetate) and a drop in total CO2 production.
+  - Little to no change in the maximal achievable biomass (objective) because oxygen remains the limiting constraint.
+
+Practical recommendations / follow-ups
+- To observe the effect of glucose limitation on the biomass objective (i.e., to make glucose the limiting factor instead of O2), increase the allowed oxygen uptake (e.g., set EX_o2 lower_bound to ≤ −60 or to a value that permits full oxidation of the given glucose uptake). Then re-run FBA: biomass will scale with glucose supply when oxygen is non-limiting.
+- To obtain precise numeric flux values for all internal reactions and the exact optimized biomass flux under these bounds, run FBA on the iAF1260 model (Ec_biomass_iAF1260_core_59p81M objective) with the specified bounds. The stoichiometric bookkeeping above gives exact exchange-level estimates for CO2 and acetate under the simplifying assumption that excess glucose is routed to acetate with the stoichiometries used (2 CO2 + 2 acetate per glucose fermented), which matches the canonical pyruvate→acetate route in many core-model analyses.
+
+If you want, I can (a) run the model with the exact file and report the exact optimized biomass flux and full flux distribution under both conditions, or (b) run alternative scenarios (e.g., increase EX_o2 to test glucose-limited regime) and report the resulting quantitative flux maps.

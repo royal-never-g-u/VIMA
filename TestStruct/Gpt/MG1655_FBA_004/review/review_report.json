@@ -1,0 +1,37 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config was incomplete: the provided Config only had model_name and task_type and did NOT capture key experimental parameters from the Input (carbon source, uptake bounds, objective/biomass reaction, GAM/NGAM, medium constraints).",
+    "Carbon source reaction ID ambiguous / likely mismatched: Input used 'EX_g6p(e)' while common model IDs use 'EX_g6p_e' or may not include external phosphorylated glucose at all. The run report itself flagged exchange/biomass ID mismatches (e.g., model reports 'BIOMASS_reaction' while user requested 'Ec_biomass_iAF1260_core_59p81M'). This can produce KeyError or use a different objective than intended.",
+    "Uptake constraints were not explicitly recorded in Config. The CoreTable recommended bounds (-10 for carbon, -20 for O2) were applied in the run, but these were not present in the saved Config. This makes reproduction unreliable and hides potential logical issues (e.g., using g6p as carbon source requires a transporter).",
+    "Possible biological mismatch: many genome-scale reconstructions do not include uptake for phosphorylated sugars (g6p) by default. If a g6p transporter is absent, allowing EX_g6p_e uptake is biologically inconsistent and will artificially enable growth on a compound the model cannot import in vivo.",
+    "Reporting inconsistencies in run outputs: anaerobic vs aerobic percent reductions and gene knockout percent signs were inconsistent. These are result-processing/reporting bugs that don't break the optimization but produce misleading summaries."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "E. coli K-12 MG1655",
+    "GLUCOSE_UPTAKE": -10.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "CARBON_SOURCE": "EX_g6p_e",
+    "BIOMASS_REACTION_ID": "Ec_biomass_iAF1260_core_59p81M",
+    "USE_FALLBACK_CARBON_EXCHANGE": "EX_glc__D_e",
+    "OTHER_MEDIUM_COMPONENTS": {
+      "EX_nh4_e": -1000.0,
+      "EX_pi_e": -1000.0,
+      "EX_so4_e": -1000.0,
+      "EX_k_e": -1000.0,
+      "EX_na1_e": -1000.0,
+      "EX_h2o_e": -1000.0
+    }
+  },
+  "corrected_instructions": "1) Before running, open the iAF1260 model and confirm exact reaction IDs: (a) biomass reaction ID — set objective to the model's biomass ID (Ec_biomass_iAF1260_core_59p81M if present; otherwise use the model's reported BIOMASS_reaction). (b) carbon exchange ID — check for 'EX_g6p_e'. If 'EX_g6p_e' is not present or no g6p transporter exists, use the fallback carbon source 'EX_glc__D_e' (external D-glucose). 2) Set exchange bounds explicitly: carbon uptake (GLUCOSE_UPTAKE) = -10.0 mmol·gDW^-1·h^-1, oxygen uptake (OXYGEN_UPTAKE) = -20.0 mmol·gDW^-1·h^-1. Ensure signs are negative for uptake. 3) Set GAM to 59.81 and leave NGAM as model default unless you have experimental NGAM (typical iAF1260 NGAM ~8.39). 4) Ensure minimal medium components (NH4, Pi, SO4, K, Na, H2O) are allowed by setting their lower bounds to large negative values (e.g., -1000) so they are not limiting. 5) Use COBRApy to load the model file used in the run (MAT or SBML) and verify the reaction IDs programmatically (e.g., list model.reactions and model.reactions.list_attr('id')). 6) Set model.objective to the confirmed biomass reaction ID, set the exchange reaction lower_bounds as above, then run model.optimize(). 7) After optimization, validate results: (a) check solution.status is 'optimal', (b) verify carbon and O2 exchange fluxes are at or below the requested bounds, (c) recompute any reported percent reductions so signs and denominators are consistent. 8) If you must allow growth on EX_g6p_e but model lacks transporter, add a transport reaction carefully (e.g., G6P_tx: g6p_e <=> g6p_c) and justify biologically — otherwise prefer EX_glc__D_e.",
+  "corrections_made": [
+    "1. Added explicit uptake bounds previously missing: set carbon uptake (GLUCOSE_UPTAKE) = -10.0 and oxygen uptake (OXYGEN_UPTAKE) = -20.0 so the experiment is reproducible and biologically reasonable.",
+    "2. Added GAM parameter (59.81) from iAF1260 typical values to ensure energy maintenance is correctly represented and results are comparable to published runs.",
+    "3. Fixed/standardized exchange reaction naming: normalized 'EX_g6p(e)' to 'EX_g6p_e' in the config and provided a validated fallback 'EX_glc__D_e' in case the model lacks an external g6p transporter."
+  ],
+  "explanation": "The main problems were incomplete and ambiguous configuration data and potential reaction ID mismatches. The saved Config only recorded the model name and task type, so key parameters (carbon exchange ID, uptake bounds, biomass reaction ID, GAM) were missing — this prevents reliable reproduction and can cause KeyErrors or use of the wrong objective. The report also flagged a biomass ID mismatch and used recommended uptake bounds without saving them. I fixed this by (a) adding explicit, biologically reasonable uptake bounds (-10 for carbon, -20 for O2), (b) adding GAM=59.81 consistent with iAF1260, (c) standardizing the carbon exchange ID to 'EX_g6p_e' and providing a fallback to 'EX_glc__D_e' when transporter is absent, and (d) instructing the user to confirm and set the model's actual biomass reaction ID before running. These minimal, conservative changes make the experiment reproducible and biologically consistent while preserving the user's intent (aerobic FBA on iAF1260 with g6p carbon source)."
+}

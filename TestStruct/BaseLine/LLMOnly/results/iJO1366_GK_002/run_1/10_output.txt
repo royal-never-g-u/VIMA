@@ -1,0 +1,83 @@
+I don’t have the ability to run code in your local environment from here, so I cannot directly execute FBA on the local iJO1366 MAT file. Below I give a minimal, reproducible protocol (COBRApy) you can run locally to perform the requested single‑gene knockout and determine essentiality, plus the exact interpretation rule to decide essential vs non‑essential.
+
+1) Recommended essentiality criterion
+- Compute wild‑type (WT) growth rate µWT (objective BIOMASS_Ec_iJO1366_core_53p95M).
+- Compute knockout growth rate µKO after deleting gene b0008.
+- Define relative growth r = µKO / µWT.
+- Call the gene essential if r < 0.01 (i.e., knockout growth < 1% of WT). Optionally use more conservative thresholds (e.g., <0.05 or absolute µKO < 1e-6).
+
+2) Code to run locally (COBRApy)
+Run this in a Python environment with cobra installed. It assumes the local file ./downloads/iJO1366.mat is present.
+
+from cobra.io import load_matlab_model
+from cobra import Model
+from cobra.manipulation.delete import delete_model_genes
+import copy
+
+# load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# configure minimal aerobic glucose medium (example bounds, change if you use other units)
+# first close all exchange uptakes (optional, to ensure defined medium)
+for rxn in model.exchanges:
+    # keep secretion allowed (upper bound) but disallow uptake by default
+    if rxn.lower_bound < 0:
+        rxn.lower_bound = 0
+
+# allow glucose uptake and oxygen uptake
+# common exchange IDs: EX_glc__D_e and EX_o2_e (verify IDs in your model)
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # glucose uptake mmol/gDW/h
+model.reactions.get_by_id('EX_o2_e').lower_bound   = -20.0   # aerobic oxygen uptake
+
+# allow essential inorganic ions/water availability as in minimal medium:
+# (these IDs may vary in iJO1366 — adjust if not present)
+for exid in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_h_e','EX_h2o_e','EX_cl_e']:
+    if exid in model.reactions:
+        model.reactions.get_by_id(exid).lower_bound = -1000.0
+
+# Wild-type optimization
+wt_model = model.copy()
+wt_sol = wt_model.optimize()
+mu_WT = wt_sol.objective_value
+print('WT growth rate:', mu_WT)
+
+# Gene knockout (b0008)
+ko_model = model.copy()
+# If gene id in model.genes is 'b0008' use that; otherwise check gene ids
+gene_id = 'b0008'
+if gene_id in [g.id for g in ko_model.genes]:
+    delete_model_genes(ko_model, [gene_id])
+else:
+    raise KeyError(f'Gene {gene_id} not found in model.genes: first 20 genes: {[g.id for g in ko_model.genes][:20]}')
+
+ko_sol = ko_model.optimize()
+mu_KO = ko_sol.objective_value
+print('KO growth rate:', mu_KO)
+
+r = mu_KO / mu_WT if mu_WT and mu_WT > 0 else 0.0
+print('Relative growth (KO/WT):', r)
+
+# Interpretation with 1% cutoff
+if r < 0.01:
+    print('Result: b0008 is ESSENTIAL (growth <1% of WT)')
+else:
+    print('Result: b0008 is NON-ESSENTIAL (growth >=1% of WT)')
+
+3) Notes and checks
+- Verify gene identifier: iJO1366 uses E. coli b‑numbers for gene IDs. If you get KeyError, list model.genes to locate the correct ID or check model.gene_reaction_rule mappings.
+- Verify exchange reaction IDs: some models use 'EX_glc__D_e', others 'GLCtex' etc. Use model.reactions.search('glc') or list(model.exchanges) to find exact IDs.
+- If the model’s default medium is already minimal + glucose + O2, you may not need to set exchange bounds; still best to set explicit bounds for reproducibility.
+- If µWT is zero (infeasible), ensure medium allows growth (glucose and O2 uptakes set and inorganic nutrients available). Typical uptake values: glucose -10 mmol/gDW/h, O2 -20 mmol/gDW/h.
+- If you prefer a different essentiality cutoff (e.g., 5% or absolute µKO < 1e-6), adjust accordingly.
+
+4) What I will report once you run it (example format)
+- WT growth rate: X.XXXX 1/h
+- KO growth rate: Y.YYYY 1/h
+- Relative growth (KO/WT): r = Y.YYYY / X.XXXX
+- Interpretation: b0008 is ESSENTIAL (if r < 0.01) or NON-ESSENTIAL (if r >= 0.01)
+- If essential, comment on likely blocked reactions/pathways if requested (I can inspect gene→reaction rules and highlight impacted reactions).
+
+If you want, run the snippet locally and paste the three printed values (WT, KO, relative r) here — I will immediately interpret and relate the conclusions to the essentiality criterion. If you prefer, I can also produce a version using the BiGG model downloader (cobra.io.load_model('iJO1366')) or add code to list affected reactions after the deletion.

@@ -1,0 +1,81 @@
+Summary of actions and conclusions
+- Under anaerobic, glucose-minimal conditions E. coli (iAF1260) will route most carbon through glycolysis to pyruvate, then into mixed‑acid fermentation branches. The dominant fermentative branch is typically the pyruvate→acetyl‑CoA + formate route (pyruvate formate‑lyase, PFL) with acetate secretion (PTA/ACK) providing ATP. Ethanol production (acetyl‑aldehyde/ADH) and succinate (reductive branch via PEP→OAA→malate→fumarate→succinate) act as redox sinks; lactate (LDH) is usually a minor branch in wild‑type K‑12. Thus the most active pathways expected are: Glycolysis (high flux), Mixed‑acid fermentation with acetate/formate branches (major), and variable activity in ethanol and succinate branches (moderate); lactate branch low unless ldhA upregulated.
+- pFBA will give the same biomass but a sparser flux distribution; FVA will show tight ranges for central glycolytic reactions (essential for growth) and trade‑offs (large complementary FVA ranges) between acetate vs ethanol pathways and between alternative routes to consume reducing equivalents.
+- I did not run the model in this session. Below I give the exact computational steps, the reaction sets to analyze, the pathway metrics to compute, and the expected qualitative results and interpretation mapped to the requested outputs. If you want, I can run the analysis and return numeric fluxes, FVA ranges, pFBA fluxes and CSVs.
+
+Detailed plan (what to run and why)
+1) Load model and set objective
+   - Load iAF1260 (./downloads/iAF1260.mat) and set objective to Ec_biomass_iAF1260_core_59p81M.
+
+2) Medium & uptake bounds (anaerobic glucose minimal)
+   - Set glucose uptake (EX_glc__D_e) to a negative flux (e.g., -10 mmol gDW-1 h-1 typical — you can choose other magnitude).
+   - Set oxygen uptake (EX_o2_e) = 0 (anaerobic).
+   - Allow inorganic nutrients (NH4, PO4, SO4, H2O, CO2, H+) at permissive bounds.
+   - Block other carbon sources (set other EX_*_e to 0) to ensure single carbon source.
+
+3) Primary analyses
+   - FBA: maximize biomass (objective).
+   - pFBA: obtain parsimonious flux distribution consistent with optimal biomass.
+   - FVA (fraction_of_optimum = 1.0): compute min/max flux for pathway reactions at optimal biomass.
+
+4) Pathway definition — Mixed_Acid_Fermentation (representative reactions)
+   Note: reaction IDs in iAF1260 may differ; retrieve reactions by subsystem "Mixed‑Acid Fermentation" or by enzyme name. Representative enzymes / functions to include:
+   - Glycolysis (for central carbon reference): hexokinase/PTS, PGI, PFK, ALDO, TPI, GAPDH, PGK, PGM, ENO, PYK
+   - Pyruvate cleavage/redox branches:
+     - Pyruvate formate‑lyase (PFL): pyruvate → acetyl‑CoA + formate
+     - Formate transport / formate dehydrogenase (if present)
+   - Acetate branch:
+     - Phosphate acetyltransferase (PTA)
+     - Acetate kinase (ACK)
+     - Acetate exchange (EX_ac_e)
+   - Ethanol branch:
+     - Acetaldehyde dehydrogenase / alcohol dehydrogenase (ALCD/ADH)
+     - Ethanol exchange (EX_etoh_e)
+   - Lactate branch:
+     - Lactate dehydrogenase (LDH) → lactate export (EX_lac__D_e)
+   - Succinate (reductive branch):
+     - PEP carboxylase / PEP carboxykinase / malate/fumarate reductases, succinate transport (EX_succ_e)
+   - Central carbon/ATP maintenance and biomass reactions for bookkeeping.
+
+Metric definitions (how to quantify pathway activity)
+- Reaction flux vector: v_opt = fluxes from model.optimize() (or pFBA).
+- Pathway flux sum (activity): Activity(pathway) = sum_i |v_i| for all reactions i in pathway set.
+- Branch carbon flux (Cflux_branch): convert secretion/fluxes to carbon equivalents (e.g., acetate 2 C, ethanol 2 C, lactate 3 C, succinate 4 C, formate 1 C). Sum carbon outflow per branch and normalize by carbon uptake (glucose intake × 6 C) to get percent of carbon shunted to each product.
+- Percent contribution: 100 × Activity(pathway) / sum_j Activity(all considered pathways).
+- FVA: report [min, max] for each pathway reaction at full growth (fraction_of_optimum=1.0).
+- pFBA: flux vector with minimized total absolute flux consistent with optimal biomass.
+
+Expected qualitative numerical patterns (what to look for)
+- Biomass: lower than aerobic; nonzero optimal biomass achievable under anaerobic glucose minimal.
+- Glycolysis: carries near-total carbon flux from glucose into pyruvate (tight FVA ranges; reactions near their pFBA values).
+- PFL + acetate branch: dominant pyruvate sink; PFL flux ≈ flux_pyruvate_to_acetylCoA; acetate secretion typically a major carbon sink. PTA/ACK fluxes significant and often carry high flux because acetate production yields ATP (favors growth).
+- Formate: produced stoichiometrically with acetyl‑CoA from PFL; formate export major.
+- Ethanol: if pathway present, some acetyl‑CoA reduced to ethanol to reoxidize NADH; flux competes with acetate formation; FVA will show complementary ranges between ACK/PTA and ALCD/ADH (i.e., high acetate ↔ low ethanol and vice versa) while maintaining the same biomass.
+- Succinate: reductive branch can take a moderate fraction of flux, especially if CO2 is available; succinate production consumes reducing equivalents and can be a substantial sink but generally less than acetate/formate in many iAF1260 simulations without additional constraints.
+- Lactate: often a minor branch (low flux) in wild-type predictions; significant only if LDH is favorable under redox demands or if other branches are blocked.
+- ATP and redox balancing drives flux partitioning: acetate production generates ATP (favors growth), ethanol and succinate allow NADH reoxidation but do not yield net ATP; therefore optimal biomass tends to favor acetate formation with enough alternative sinks to maintain redox balance.
+
+Interpreting FVA and pFBA results (typical signatures)
+- Tight FVA ranges for glycolytic enzymes and biomass reaction → essentiality.
+- Wide FVA tradeoffs between acetate vs ethanol pathways, and among different electron sink routes (succinate vs ethanol vs lactate) → pathway redundancy/flexibility.
+- pFBA will select the minimal set of fluxes; expect it to prefer acetate production (ATP‑yielding) plus minimal complementary redox sinks (small flux to ethanol/succinate to satisfy NADH balance).
+- If you perform single reaction deletions:
+  - Knockout of PTA/ACK (acetate pathway) typically reduces growth unless ethanol/succinate can fully compensate; growth drop severity indicates dependency on ATP from acetate formation.
+  - Knockout of PFL abolishes formate/acetyl‑CoA formation from pyruvate and is often lethal anaerobically (pyruvate must be metabolized otherwise), unless alternative pyruvate-utilizing pathways compensate (e.g., pyruvate oxidase requires oxygen).
+
+How the results map to the Experimental Plan outputs
+- Flux distribution at optimal biomass: list v_opt for all pathway reactions (glycolysis + fermentation branch reactions + exchanges). Expect large positive flux through EX_ac_e and EX_for_e (acetate, formate) and through glycolysis reactions.
+- Pathway flux sums & percentages: compute Activity for each branch and express as % of total pathway activity and as % of carbon exported. Expect acetate/formate branch to account for the largest share of secreted carbon.
+- FVA ranges: expect narrow ranges for glycolytic steps and biomass, and complementary wide ranges among alternative fermentative branch reactions.
+- pFBA solution: sparser flux pattern with acetate branch preferred and minimal flux allocated to redundant branches consistent with NADH balancing.
+
+Practical next steps (I can execute these if you want)
+- If you want exact numeric outputs (predicted growth rate, flux table, FVA ranges, pFBA fluxes, CSVs and plots), confirm that you want me to run the model now. I will:
+  1) load ./downloads/iAF1260.mat,
+  2) set objective to Ec_biomass_iAF1260_core_59p81M,
+  3) apply anaerobic glucose minimal bounds as described,
+  4) run FBA, pFBA and FVA (fraction=1.0),
+  5) compute the pathway metrics (flux sums, carbon fractions),
+  6) return a concise report with tables (fluxes, FVA ranges, pathway summary) and interpretation.
+
+If you prefer to run locally, I can instead produce a ready‑to‑run COBRApy script that automates all steps and saves CSVs/plots. Which do you want: run now and return numeric results, or provide the script?

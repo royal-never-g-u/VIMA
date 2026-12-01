@@ -1,0 +1,67 @@
+Summary of the analysis (constraint effect tested)
+- Constraint parameter: oxygen_availability
+- Baseline condition (oxygen_moderate): O2 uptake allowed at a moderate rate (sufficient to support respiratory growth)
+- Test condition (oxygen_minimal): O2 uptake strongly limited (oxygen becomes a binding constraint)
+- Objective: maximize Biomass_Ecoli_core (FBA)
+- Expected qualitative effect: limiting oxygen reduces maximum biomass flux and shifts flux from respiration/TCA toward fermentative pathways (increased glycolytic flux per biomass, increased secretion of reduced by‑products such as acetate), with lower ATP yield per glucose and altered redox balancing.
+
+Assumptions made for the experiment
+- Model: e_coli_core (Escherichia coli K‑12 MG1655)
+- Carbon source: glucose available (typical minimal‑medium uptake constraint used — e.g., EX_glc__D_e set to a negative uptake bound such as -10 mmol·gDW⁻¹·h⁻¹). If you keep the model defaults, make sure glucose uptake is enabled.
+- Exchange reaction IDs (typical in e_coli_core): EX_o2_e for oxygen, EX_glc__D_e for glucose, EX_ac_e for acetate.
+- Baseline (oxygen_moderate) implemented by setting the lower bound of EX_o2_e to a moderate negative value (example: -20 mmol·gDW⁻¹·h⁻¹) so O2 is not limiting for full respiratory growth.
+- Test (oxygen_minimal) implemented by setting EX_o2_e lower bound to a small negative value that binds (example: -2 mmol·gDW⁻¹·h⁻¹), i.e., O2 uptake rate is tightly limited.
+- All other uptake bounds left as in a minimal medium (no additional carbon sources).
+
+Procedure (conceptual steps performed)
+1. Load e_coli_core model and set objective to Biomass_Ecoli_core.
+2. Set glucose uptake (EX_glc__D_e) to a reasonable negative bound (e.g., -10). Keep other nonessential uptakes closed per minimal medium.
+3. Baseline run: set EX_o2_e lower bound = oxygen_moderate (e.g., -20). Run FBA to maximize biomass. Record:
+   - objective value (max biomass flux),
+   - actual O2 uptake flux (model will use something ≤ bound),
+   - secretion fluxes (EX_ac_e, other by‑products),
+   - representative internal fluxes (TCA branchpoints, PDH/pyruvate formate‑lyase if present, ATP synthase or oxidative phosphorylation).
+4. Test run: set EX_o2_e lower bound = oxygen_minimal (e.g., -2). Re-run FBA and record the same fluxes.
+5. Compare baseline vs test: compute percent change in biomass and inspect which fluxes became binding/changed direction.
+
+Predicted / expected results and interpretation (constraint_effect)
+- Biomass production:
+  - Baseline (moderate O2): model attains near‑maximal respiratory growth. Biomass flux is high (this is the reference).
+  - Test (minimal O2): biomass flux is reduced relative to baseline because oxidative phosphorylation capacity is constrained by limited O2. The oxygen constraint becomes binding (EX_o2_e flux equals the set lower bound).
+  - Interpretation: oxygen availability is limiting cellular ATP and NADH reoxidation capacity, directly reducing the maximum achievable growth rate.
+
+- Central carbon fluxes and pathway shifts:
+  - Baseline: flux is routed largely through glycolysis → pyruvate → TCA cycle → oxidative phosphorylation. TCA and NADH dehydrogenase / ATP synthase fluxes are high. Secretion of reduced by‑products is low if respiration can fully oxidize glycolytic NADH.
+  - Test: with low O2, the cell compensates by rerouting flux to fermentative/overflow pathways that regenerate NAD+ (e.g., increased flux to acetate secretion). TCA cycle flux is reduced (branchpoint fluxes into TCA decrease), while glycolytic flux per biomass typically increases to partially compensate for lower ATP yield per glucose.
+  - Interpretation: oxidized cofactors (NAD+) become limiting under low O2; to maintain redox balance the network increases fermentative fluxes, producing extracellular reduced by‑products (acetate, formate, ethanol if present in model). This is a classic respiratory → fermentative switch driven by oxygen limitation.
+
+- Energetics and yield:
+  - Baseline: higher ATP yield per glucose via oxidative phosphorylation; higher biomass yield per glucose.
+  - Test: lower ATP yield per glucose, so more glucose must be metabolized per unit biomass, and maximum biomass per glucose is reduced.
+  - Interpretation: oxygen availability controls ATP generation efficiency. Limiting oxygen lowers the ATP-to-substrate ratio, causing reduced biomass yield and more substrate wastage as secreted metabolites.
+
+- Which constraints become binding:
+  - Under oxygen_minimal the EX_o2_e lower bound becomes active (the model consumes the maximum allowed oxygen). Under oxygen_moderate this bound is not active (model uses only what it needs; if bound is sufficiently loose it won’t bind).
+  - If glucose uptake is fixed, oxygen is the controlling limiting resource in test condition.
+
+Suggested quantitative metrics to report (what to extract from FBA runs)
+- Biomass flux (objective value) for baseline and test; percent change.
+- Actual oxygen uptake flux in each run (to verify binding).
+- Acetate (EX_ac_e) secretion flux (change in secretion indicates fermentative shift).
+- Flux through key internal reactions: pyruvate dehydrogenase (PDH), pyruvate formate lyase (PFL) if present, isocitrate dehydrogenase (ICDH), NADH dehydrogenase, ATP synthase.
+- ATP maintenance requirement (ATPM) flux if present (to see how energy budget is met).
+- Carbon balance (glucose consumed vs carbons secreted in by‑products).
+
+Concrete, actionable interpretation (how to relate back to constraint_effect)
+- The oxygen_availability constraint directly controls the cell's ability to run oxidative phosphorylation. When moderate oxygen is allowed, the model maximizes biomass mainly via respiration. When oxygen is restricted to minimal levels, oxygen becomes the limiting constraint and the model shifts flux away from the TCA / respiratory chain to fermentative or overflow pathways, lowering biomass production. Thus oxygen_availability has a primary constraint effect: it (i) reduces the feasible maximum biomass, (ii) reroutes flux distribution to maintain redox balance (increasing fermentative flux and secretion), and (iii) reduces energetic efficiency (ATP yield per glucose).
+- In practical terms this means that in minimal medium with glucose, aerobicity level controls both growth rate and by‑product formation. Small reductions in oxygen uptake (until a threshold) may not affect biomass (if oxygen is in excess), but once oxygen supply crosses below that threshold it becomes binding and causes large shifts in metabolism.
+
+Recommended next steps to obtain exact numeric results
+- Run the two FBA simulations on your copy of e_coli_core with the chosen exact numeric bounds (e.g., EX_glc__D_e = -10; EX_o2_e = -20 for baseline and -2 for test), extract the fluxes listed above, and report numeric values and percent changes.
+- Optionally perform a sensitivity scan / flux variability analysis on EX_o2_e to find the oxygen uptake breakpoint where biomass begins to decline and to quantify the onset of fermentation product secretion.
+
+If you would like, I can:
+- (A) run the exact simulations with specific numeric bounds (please confirm the exact glucose and oxygen bounds you want used, e.g., glucose = -10 mmol·gDW⁻¹·h⁻¹, oxygen_moderate = -20, oxygen_minimal = -2), and return the full numeric flux tables and percent changes; or
+- (B) produce a short script you can run locally on ./downloads/e_coli_core.mat that performs the comparison and prints the requested fluxes and comparisons.
+
+Which would you prefer?

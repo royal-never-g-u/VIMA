@@ -1,0 +1,35 @@
+Short answer / prediction
+- Likely phenotype: no-growth (i.e., the wild‑type iJO1366 model is unlikely to produce biomass when 2‑dehydro‑D‑gluconate [2ddglcn(e)] is the sole carbon source under aerobic minimal conditions), unless the loaded model already contains a dedicated transporter and catabolic pathway for 2‑dehydro‑D‑gluconate.  
+
+Why (concise reasoning)
+- Growth on any carbon source requires (1) an open exchange reaction for uptake, (2) a transporter/permease to move the compound into the cytosol/periplasm if needed, and (3) metabolic reactions that convert the compound into central metabolites (e.g., 6‑phosphogluconate, pyruvate, or glycolytic intermediates) that feed biomass precursors.
+- 2‑dehydro‑D‑gluconate (2‑keto‑D‑gluconate) is not a standard substrate used by E. coli K‑12 in many annotations; many bacteria that grow on it encode specialized transporters and degradation enzymes. If iJO1366 does not include an exchange plus transport plus catabolic conversion for 2ddglcn, FBA will give zero biomass flux.
+- Therefore the outcome depends on whether iJO1366 (the particular file you have) contains EX_2ddglcn_e and the downstream reactions. If it does, growth is possible; if not, no growth.
+
+Recommended test you can run (COBRApy commands)
+1. Load the local model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2. Check presence of the exchange and relevant reactions:
+   - 'EX_2ddglcn_e' in model.reactions (or search for reactions containing "2ddglcn" or "2kegln" in their IDs/names)
+   - list reactions that include 2ddglcn_e or 2ddglcn_c to see transport/catabolism
+3. Set up minimal aerobic medium for the test:
+   - Close uptake for all carbon sources except EX_2ddglcn_e
+   - Open essential inorganic exchange reactions (NH4, Pi, SO4, H2O, H+, etc.) and oxygen (aerobic)
+   - Allow uptake on EX_2ddglcn_e (set its lower bound to allow import)
+4. Set objective and run FBA:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+   - solution = model.optimize()
+   - Check solution.objective_value; classify growth if > 1e‑6 h^-1.
+
+Diagnostic steps if you get no growth
+- Is EX_2ddglcn_e present and allowed negative flux (uptake)? If not present, add a simple exchange reaction for the extracellular metabolite and allow uptake.
+- Is there a transport reaction (periplasmic/cytosolic) moving 2ddglcn into the cell? If absent, add a transport/permease reaction (or allow direct import into cytosol via the exchange).
+- Are there intracellular reactions that convert 2ddglcn to central metabolites? Search for enzymatic steps that convert 2‑keto‑gluconate → gluconate/6‑P‑gluconate/KDPG etc. If those are missing, add the appropriate reactions (or gap‑fill).
+- After each change re-run FBA; if biomass becomes nonzero, inspect the active pathway(s) to confirm plausibility.
+
+If you want, I will run the simulation on your local iJO1366.mat (./downloads/iJO1366.mat) with a minimal aerobic setup and report:
+- biomass growth rate (numerical),
+- flux through EX_2ddglcn_e and EX_o2_e,
+- short interpretation (grow/no‑grow) and diagnostics if no growth.
+
+Please confirm you want me to run the model file as described (or tell me any specific uptake bounds to use).

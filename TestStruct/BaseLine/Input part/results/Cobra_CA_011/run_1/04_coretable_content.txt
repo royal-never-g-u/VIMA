@@ -1,0 +1,70 @@
+# Constraint-Based Analysis Experimental Plan (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Constraint-Based Analysis
+- Core Purpose: Analyze the E. coli metabolic network under different glucose uptake constraints to determine how uptake limitation affects achievable flux distributions and biomass production.
+- Key Applications (relevant): 
+  * Consider environmental and physiological constraints (glucose limitation)
+  * Optimize/assess metabolic network performance under limitations
+  * Analyze trade-offs between biomass production and metabolite fluxes
+- Typical Outputs: Constrained flux solutions (flux vectors), growth rates (biomass flux), trade-off analyses (growth vs glucose uptake), flux variability ranges
+- Common Use Cases: Metabolic modeling, systems biology, bioprocess optimization
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: E_coli_Core (user requested "e_coli_core"; validated against available models list)
+- Model source / file: ./downloads/e_coli_core.mat (confirm you want to use this local file)
+- Rationale / Advantages:
+  * E_coli_Core is a compact, well-curated core model of E. coli K-12 metabolism — fast to compute, ideal for constraint testing and methodological exploration.
+  * Good for pedagogical and sensitivity studies where genome-scale size is unnecessary.
+  * Default exchange reactions and biomass reaction (Biomass_Ecoli_core) are standard and enable direct FBA comparisons.
+- If user wanted a full-genome model for production predictions, alternatives (from valid list) include iJO1366 or iML1515. User currently requested the core model; proceed with that if confirmed.
+
+Section 3: Parameter Configuration (Optional — draft values; user confirmation required)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; not directly used by COBRApy unless kinetics included)
+- Carbon source: glucose (exchange reaction typically EX_glc__D_e in model)
+- Medium type: minimal (assume canonical minimal salts in model)
+- Oxygen availability: aerobic (draft choice — see below)
+- Uptake constraints (proposed defaults; user may override):
+  * Baseline (glucose_moderate): EX_glc__D_e = -10 mmol/gDW/h
+  * Test (glucose_limited): EX_glc__D_e = -2 mmol/gDW/h
+  * Oxygen (aerobic): EX_o2_e = -20 mmol/gDW/h (or leave unconstrained at -1000 if you prefer)
+  * Other exchange bounds: default model bounds for ions, NH4, PO4, SO4 (no further changes unless requested)
+- Growth objective:
+  * Objective function: Biomass_Ecoli_core (as specified)
+  * Optimization: FBA (COBRApy: model.optimize())
+- constraint_parameter: glucose_uptake_rate (we will vary EX_glc__D_e)
+- Baseline condition label: glucose_moderate
+- Test condition label: glucose_limited
+
+Notes: Exchange reaction identifiers in E_coli_Core may be 'EX_glc__D_e' for glucose and 'EX_o2_e' for oxygen; I will use those in the script but will check the actual names when loading the model.
+
+Section 4: The Experimental Algorithms (Optional — draft)
+- Primary algorithm: Flux Balance Analysis (FBA) to maximize Biomass_Ecoli_core under each condition.
+- Complementary analyses (recommended):
+  * Flux Variability Analysis (FVA) at 100% and 99% of optimal biomass to identify alternate flux distributions.
+  * Flux difference ranking: compute difference in absolute flux per reaction between baseline and limited conditions and rank.
+  * Sensitivity sweep: evaluate biomass flux as a function of glucose uptake (e.g., sweep EX_glc__D_e from -0.5 to -20 mmol/gDW/h).
+  * Optional: single-gene/reaction knockout essentiality lists for each condition.
+- Optimization method: linear programming solver via COBRApy (e.g., glpk or optlang/CBC or gurobi if available).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — draft)
+- Report sections <-> code outputs:
+  * Section: Overview & goals -> metadata, model name, objective
+  * Section: Conditions -> list of uptake bounds used (printed/JSON)
+  * Section: Growth results -> FBA solution.objective_value for each condition (single scalar)
+  * Section: Flux tables -> solution.fluxes (DataFrame) for each condition (CSV)
+  * Section: Flux differences -> DataFrame sorted by absolute difference between baseline/test
+  * Section: FVA results -> FVA ranges per reaction (min, max)
+  * Section: Sensitivity sweep -> table/plot of glucose uptake vs biomass flux
+  * Section: Key interpretations -> narrative connecting growth reductions and pathway rerouting, top reactions/pathways affected
+  * Section: Methods -> full script and solver settings used
+
+Pending / User inputs required (to finalize plan and script):
+- Confirm model file path and use of local .mat file.
+- Confirm numeric bounds for glucose_moderate and glucose_limited (defaults: -10 and -2 mmol/gDW/h).
+- Confirm oxygen bound choice (default: -20 or unconstrained).
+- Indicate which additional analyses to include (FVA, sweep, essentiality).
+- Confirm you want a runnable Python script + instructions.
+
+End of checklist.

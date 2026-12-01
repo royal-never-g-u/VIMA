@@ -1,0 +1,144 @@
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Category:**  
+- Gene Knockout Analysis
+
+**Justification:**  
+The primary goal is to assess the impact of deleting gene **b2287** on cellular growth. This involves simulating single gene knockout(s) and determining whether the deletion results in growth impairment (essential gene) or no significant effect (non-essential gene) under defined environmental conditions. The analysis supports applications such as identifying drug targets and understanding metabolic robustness.
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+- iJO1366
+
+**Organism:**  
+- *Escherichia coli* K-12 MG1655
+
+**Model Advantages:**  
+- iJO1366 is a highly curated, genome-scale metabolic model containing 1,805 metabolic genes, 2,583 reactions, and 1,805 metabolites.
+- It has improved coverage of metabolic pathways compared to earlier *E. coli* models (e.g., iAF1260).
+- Well-validated under diverse environmental conditions, including aerobic and anaerobic growth on various carbon sources.
+- Widely used for gene knockout studies, metabolic engineering, and phenotype prediction.
+- Accurately predicts growth rates and gene essentiality with high precision when compared to experimental data.
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**  
+- **Carbon Source:** Glucose (default uptake: -10 mmol/gDW/h, typical for minimal medium)
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled, default: -20 mmol/gDW/h)
+- **Medium Type:** Minimal (only essential nutrients provided; no additional carbon or nitrogen sources beyond glucose and ammonium)
+- **Temperature:** 37°C (standard for *E. coli*, assumed in model default state)
+
+**Objective Function:**  
+- BIOMASS_Ec_iJO1366_core_53p95M (the core biomass reaction in iJO1366 model)
+
+**Uptake Constraints:**  
+- Glucose: -10 mmol/gDW/h  
+- Oxygen: -20 mmol/gDW/h  
+- Ammonium, phosphate, sulfate, carbon dioxide, and other essential ions: standard default values from minimal medium (M9-like)
+
+*Note: No additional user-specified constraints were provided; defaults are applied.*
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Analysis Method:**  
+- Flux Balance Analysis (FBA)
+
+**Algorithm Purpose:**  
+- Used to compute steady-state flux distributions that maximize the biomass production objective function.
+- Applied both to the wild-type (unperturbed) model and the gene-knockout mutant model.
+
+**Gene Knockout Simulation:**  
+- In silico deletion of gene **b2287**.
+- The reaction(s) associated with **b2287** are identified and removed from the model.
+- FBA is rerun on the knockout strain under identical conditions.
+
+**Essentiality Determination Criteria:**  
+- A gene is considered **essential** if the simulated growth rate drops below 1% of the wild-type growth rate (common threshold in literature).
+- A gene is **non-essential** if the growth rate remains ≥1% of wild-type.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Outputs and Report Sections:**
+
+| Report Section | Computational Output | Description |
+|----------------|------------------------|-------------|
+| Wild-type Growth Rate | `solution.objective_value` (FBA on intact model) | Predicted growth rate (h⁻¹) of the wild-type strain |
+| Knockout Growth Rate | `solution.objective_value` (FBA post-knockout) | Predicted growth rate after gene deletion |
+| Essentiality Status | Boolean classification | "Essential" if growth < 0.01 × wild-type; else "Non-essential" |
+| Reaction(s) Affected | Model reactions linked to gene b2287 | List of reactions removed due to gene knockout |
+| Flux Distribution (optional) | Full or selected flux vector | Can be exported for downstream analysis |
+
+**Gene b2287 Note:**  
+- Gene **b2287** corresponds to **`folD`**, which catalyzes two sequential reactions in folate metabolism:
+  1. Methylenetetrahydrofolate dehydrogenase (EC 1.5.1.5)
+  2. Methenyltetrahydrofolate cyclohydrolase (EC 3.5.4.9)
+- These reactions are critical for one-carbon unit transfer in purine and amino acid biosynthesis.
+
+---
+
+**Next Steps (for implementation):**  
+Using a computational platform such as COBRApy in Python, the following steps would be executed:
+
+```python
+import cobra
+
+# Load the iJO1366 model (assumes SBML file is available)
+model = cobra.io.read_sbml_model("iJO1366.xml")
+
+# Set medium: glucose minimal, aerobic
+model.medium = {
+    'EX_glc__D_e': -10,
+    'EX_o2_e': -20,
+    'EX_nh4_e': -100,
+    'EX_pi_e': -100,
+    'EX_so4_e': -100,
+    'EX_cobalt2_e': -100,
+    'EX_cu2_e': -100,
+    'EX_fe2_e': -100,
+    'EX_mg2_e': -100,
+    'EX_mn2_e': -100,
+    'EX_zn2_e': -100,
+    'EX_cl_e': -100,
+    'EX_k_e': -100,
+    'EX_na1_e': -100,
+    'EX_ca2_e': -100,
+    'EX_h_e': 0,
+    'EX_h2o_e': 0,
+    'EX_co2_e': -100
+}
+
+# Define objective
+model.objective = "BIOMASS_Ec_iJO1366_core_53p95M"
+
+# Simulate wild-type growth
+wt_solution = model.optimize()
+print(f"Wild-type growth rate: {wt_solution.objective_value:.4f} h⁻¹")
+
+# Perform gene knockout
+gene_knockout = model.genes.get_by_id("b2287")
+with model as m:
+    m.genes.b2287.knock_out()
+    ko_solution = m.optimize()
+
+print(f"Knockout growth rate: {ko_solution.objective_value:.4f} h⁻¹")
+
+# Determine essentiality
+threshold = 0.01 * wt_solution.objective_value
+if ko_solution.objective_value < threshold:
+    essentiality = "Essential"
+else:
+    essentiality = "Non-essential"
+
+print(f"Gene b2287 (folD) is {essentiality} for growth under aerobic glucose conditions.")
+```
+
+---
+
+**Expected Result (Predicted):**  
+Gene **b2287 (folD)** is **essential** under aerobic, glucose-limited minimal medium conditions.  
+**Rationale:** Disruption of folate metabolism impairs synthesis of purines and several amino acids, leading to severely impaired or zero growth in minimal media where cells cannot scavenge these metabolites.
+
+Would you like me to run this simulation (if you have access to the model file), or would you like the results formatted into a formal report?

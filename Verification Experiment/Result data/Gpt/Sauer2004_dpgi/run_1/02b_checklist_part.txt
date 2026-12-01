@@ -1,0 +1,184 @@
+
+
+# SYSTEM CHECKLIST
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications:
+    * Identify essential and non-essential genes for survival
+    * Analyze the impact of gene knockouts on metabolite synthesis
+    * Predict synthetic lethality and gene interactions
+    * Design minimal genomes for specific functions
+  - Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+  - Decision rule specified by user:
+    * essentiality_threshold = 0.01 1/hr (absolute growth rate)
+    * Essential if mutant predicted growth rate < 0.01 1/hr
+  - User-specified knockout method: delete gene and constrain associated reactions to zero
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iML1515 (validated against internal list)
+- Model availability: iML1515 is on the supported list (confirmed)
+- Rationale: user specified iML1515
+- Advantages of iML1515 (relevant to this experiment):
+  * Comprehensive, well-curated genome-scale reconstruction for E. coli K-12 (covers central metabolism, biomass reaction tuned for K-12)
+  * Widely used and compatible with COBRApy and COBRA Toolbox: common reaction/gene identifiers (locus tags) facilitate gene-knockout mapping
+  * Contains an appropriate biomass reaction (BIOMASS_Ec_iML1515_core_75p37M) suitable for growth-rate optimization
+  * Compatible with FBA and gene-deletion simulation workflows; many published benchmarks available to validate results
+
+Section 3: Parameter Configuration (Optional — filled from user input)
+
+- Carbon source: glucose
+  * Exchange reaction: EX_glc__D_e
+  * Bound set to: -10.0 mmol/gDW/h (uptake flux negative convention)
+- Oxygen availability: aerobic
+  * Exchange reaction: EX_o2_e
+  * Bound set to: -1000.0 mmol/gDW/h (effectively unlimited uptake)
+- Medium type: minimal (implied: minimal salts with glucose as sole carbon source)
+- Temperature: 37°C (informational; not directly used by FBA unless temperature-dependent parameters are explicitly modeled)
+- NGAM:
+  * Reaction: ATP maintenance (commonly 'ATPM' in many E. coli models) — user provided NGAM = 6.86 mmol ATP/gDW/h
+  * Implementation: set lower bound of ATP maintenance reaction to 6.86 (or set reaction flux to ≥6.86)
+  * Note: confirm ATP maintenance reaction id in the iML1515 model (often 'ATPM'); I will provide commands to check and set it.
+- Growth-associated maintenance (GAM): not specified (use model default)
+- Uptake constraints summary:
+  * EX_glc__D_e.lower_bound = -10.0
+  * EX_o2_e.lower_bound = -1000.0
+  * Other exchange bounds: leave as model default for minimal medium (or explicitly close unnecessary uptakes to 0 if required)
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: Flux Balance Analysis (FBA) — user-specified
+- Gene knockout algorithm:
+  * Remove gene b4025 from model gene list and constrain all reactions associated with b4025 to zero flux
+  * Implementation options:
+    - Use COBRApy's delete_model_genes or set associated reaction bounds to zero manually
+    - Alternatively, use singleGeneDeletion (COBRA Toolbox) in MATLAB to remove gene and set associated reactions to zero
+  * Rationale: direct deletion ensures associated reactions cannot carry flux (matches user's method)
+- Optional analyses (recommended):
+  * Compute wild-type (WT) FBA growth rate first
+  * Compute mutant (Δb4025) FBA growth rate
+  * Optionally compute Flux Variability Analysis (FVA) for key reactions to assess alternative pathways after deletion
+  * Optionally compute single-gene deletion across other genes for context (if requested)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and corresponding outputs:
+  1. WT growth rate (1/hr)
+     - Code output: objective value from FBA on unmodified model
+  2. Mutant (Δb4025) growth rate (1/hr)
+     - Code output: objective value from FBA after gene deletion / reaction constraints
+  3. Essentiality call
+     - Decision rule: If mutant growth rate < 0.01 1/hr then b4025 = essential; otherwise non-essential
+     - Code-derived metric: absolute growth rate (and optionally growth ratio = mutant / WT)
+  4. Reactions affected by the deletion
+     - Code output: list of reactions that had their bounds set to zero (associates to b4025)
+  5. Optional: Flux distributions (WT vs mutant)
+     - Code output: flux vectors (model.solution.fluxes in COBRApy)
+  6. QC checks
+     - Confirmation that BIOMASS_Ec_iML1515_core_75p37M is present and set as objective
+     - Confirmation that ATPM (or equivalent) lower bound set to 6.86
+     - Confirm gene b4025 present in model.genes
+
+Step-by-step experimental procedure (executable plan you can run locally)
+
+1. Load model (SBML/JSON/MAT).
+2. Verify presence of:
+   - Gene ID b4025
+   - Biomass objective ID BIOMASS_Ec_iML1515_core_75p37M
+   - ATP maintenance reaction ID (likely ATPM)
+3. Configure model parameters:
+   - Set EX_glc__D_e.lower_bound = -10
+   - Set EX_o2_e.lower_bound = -1000
+   - Set ATP maintenance lower_bound = 6.86 (confirm reaction id)
+   - Ensure minimal medium: set other carbon/nitrogen sources exchange bounds to 0 as needed
+4. Compute WT FBA with objective = BIOMASS_Ec_iML1515_core_75p37M; record growth rate (WT_growth)
+5. Perform gene deletion:
+   - Delete gene b4025 (or set associated reaction bounds to zero)
+   - Compute mutant FBA; record growth rate (mut_growth)
+6. Apply essentiality rule:
+   - If mut_growth < 0.01 1/hr -> essential
+   - Else -> non-essential
+7. Produce report with WT_growth, mut_growth, growth ratio, list of reactions disabled, fluxes for key pathways (optional), and a final essentiality verdict.
+
+Example COBRApy commands (ready-to-run template)
+- Note: these are templates — you must run them locally. Replace file paths and solver options as needed.
+
+from cobra import io, Model
+from cobra.flux_analysis import single_gene_deletion
+from cobra.manipulation.delete import delete_model_genes
+
+# 1) Load model (adjust path and loader)
+model = io.read_sbml_model("iML1515.xml")  # or read_json / read_sbml_model
+
+# 2) Check presence
+print("Has gene b4025?", "b4025" in [g.id for g in model.genes])
+print("Biomass objective present?", "BIOMASS_Ec_iML1515_core_75p37M" in [rxn.id for rxn in model.reactions])
+
+# 3) Set bounds
+model.reactions.EX_glc__D_e.lower_bound = -10.0
+model.reactions.EX_o2_e.lower_bound = -1000.0
+
+# 4) Set NGAM (ATPM) — confirm id first, adjust if different
+if "ATPM" in model.reactions:
+    model.reactions.ATPM.lower_bound = 6.86
+else:
+    print("Warning: ATPM not found; please confirm ATP maintenance reaction id.")
+
+# 5) Set objective
+model.objective = "BIOMASS_Ec_iML1515_core_75p37M"
+
+# 6) WT FBA
+wt_solution = model.optimize()
+WT_growth = wt_solution.objective_value
+print("WT growth rate:", WT_growth)
+
+# 7) Gene deletion (method: delete gene and associated reactions)
+from cobra import Reaction
+deletemodel = model.copy()
+delete_model_genes(deletemodel, ["b4025"], cumulative_deletions=False)
+mut_solution = deletemodel.optimize()
+mut_growth = mut_solution.objective_value
+print("Mutant growth rate:", mut_growth)
+
+# 8) Decision
+essentiality_threshold = 0.01
+is_essential = mut_growth < essentiality_threshold
+print("Essential?" , is_essential)
+
+# 9) Report disabled reactions
+disabled_rxns = [rxn.id for rxn in model.reactions if rxn.flux == 0 and rxn.bounds == (0.0, 0.0)]
+# (Alternatively, list reactions associated with the gene before deletion)
+print("Reactions associated with b4025 (pre-deletion):",
+      [rxn.id for rxn in model.reactions if "b4025" in rxn.genes])
+
+Notes and QC
+- If BIOMASS_Ec_iML1515_core_75p37M is not present, identify the model biomass reaction and use it instead.
+- If ATPM is not present or named differently, search model.reactions for a maintenance reaction with ATP in its name and set its lower bound appropriately.
+- Some models use different gene ID formats (e.g., 'b4025' vs 'b4025_1'); ensure exact match.
+- The delete_model_genes function in COBRApy will remove the gene and set reaction bounds according to logic of gene-protein-reaction (GPR). Because you requested "constrain associated reactions to zero", verify after deletion that the associated reactions have bounds set to zero (or manually set them).
+- Alternative approach: set bounds of each associated reaction to (0, 0) explicitly after mapping gene -> reactions.
+
+Expected outputs and interpretation
+- Numeric outputs:
+  * WT_growth (1/hr)
+  * Δb4025 growth (1/hr)
+  * growth ratio = Δb4025_growth / WT_growth (if WT_growth > 0)
+- Essentiality call:
+  * essential if Δb4025_growth < 0.01 1/hr
+  * non-essential otherwise
+- Example reporting line:
+  * "b4025 is essential under the specified minimal medium + glucose (EX_glc__D_e = -10) aerobic conditions" (if Δb4025_growth < 0.01).
+
+Limitations and caveats
+- FBA predictions depend on correct GPR annotations. If reactions are catalyzed by isozymes, deleting a single gene may not disable the reaction if another gene provides the same activity.
+- NGAM/GAM values and biomass composition can affect absolute growth rates; essentiality at very low growth may be sensitive to these parameters.
+- Experimental validation recommended if the gene is predicted essential.
+
+Next actions for me (please confirm one):
+- I will provide the final runnable script for COBRApy (and an optional MATLAB snippet) and any helper commands to check gene/biomass/ATPM ids, OR
+- I will adjust the plan after you confirm the model file format, solver, and that "b4025" and the biomass id exist exactly as written.
+

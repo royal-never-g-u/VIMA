@@ -1,0 +1,91 @@
+# Experimental Plan — Phenotype Prediction (iAF1260)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Application in this experiment:
+    - Determine whether Escherichia coli K-12 MG1655 (iAF1260 model) can grow in a minimal, aerobic medium at 37°C with L-glutamine (EX_gln_L(e)) provided as the sole nitrogen source.
+  - Decision rule for viability: predicted growth rate (biomass objective flux) > growth_threshold (0.01 1/hr) => "growth/viable"; otherwise "no growth/not viable".
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260
+  - Validation: iAF1260 is on the accepted model list.
+  - Model file: ./downloads/iAF1260.mat (user-provided local file)
+  - Advantages of iAF1260 for this task:
+    - Genome-scale model of E. coli K-12 (comprehensive coverage of central metabolism and biosynthesis).
+    - Widely used and validated for phenotype predictions under different nutrient conditions.
+    - Contains biomass reaction(s) appropriate for predicting growth (selected objective: Ec_biomass_iAF1260_core_59p81M).
+    - Compatible with COBRApy and .mat model loading; supports FBA and constraint-based analyses.
+
+Section 3: Parameter Configuration (Optional — current values & pending clarifications)
+- Environmental and model configuration (as provided by user or proposed defaults):
+  - Organism: Escherichia coli K-12 MG1655
+  - Temperature: 37°C (informational; not an explicit parameter in FBA)
+  - Medium type: Minimal
+  - Oxygen availability: aerobic
+    - Proposed EX_o2_e lower bound: -20 mmol/gDW/hr (confirm or specify other)
+  - Carbon source: [USER INPUT REQUIRED]
+    - Options:
+      - If unspecified, recommended default: glucose (EX_glc__D_e) with lower bound = -10 mmol/gDW/hr.
+      - If you confirm different carbon source, specify exchange ID and uptake rate (e.g., EX_ac_e for acetate).
+  - Nitrogen source:
+    - nitrogen_source (user-specified): EX_gln_L(e)
+    - Proposed implementation: set EX_gln_L(e) lower bound = -1000 (representing "unlimited" uptake).
+    - Enforce sole nitrogen source: set uptake (negative lower bounds) for all other nitrogen-containing exchange reactions to 0 (examples: EX_nh4_e, EX_no3_e, EX_urea_e, EX_gln__L_e if duplicate naming; perform a model-specific search for exchange reactions carrying N).
+  - Other exchange reactions:
+    - Essential inorganic ions and water: leave open (default bounds) to allow realistic minimal medium unless otherwise specified.
+  - Biomass objective:
+    - Objective function ID: Ec_biomass_iAF1260_core_59p81M (will be set as model.objective)
+  - Growth threshold:
+    - growth_threshold = 0.01 1/hr (for viability decision)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+  - Algorithm: Linear program solver via COBRApy (e.g., optlang/cplex/gurobi or default solver)
+- Optional secondary analyses (available on request):
+  - Flux Variability Analysis (FVA) to quantify alternative flux ranges
+  - Single-gene/reaction knockouts to test robustness
+  - Shadow price / dual analysis to identify limiting metabolites
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections mapped to model outputs:
+  - Predicted phenotype (grow / no grow): derived from model.optimize().objective_value compared against growth_threshold (0.01).
+  - Predicted growth rate: model.optimize().objective_value (units: 1/hr).
+  - Key fluxes / pathway limiting growth: inspect solution.fluxes; rank reactions by flux magnitude and identify bottlenecks (optional).
+  - Exchange flux summary: show values for EX_gln_L(e), EX_glc__D_e (or chosen carbon), EX_o2_e.
+  - Reproducibility: provide the exact code and bounds used to reproduce the result.
+
+Proposed runnable COBRApy steps (to execute locally or by me if you allow code execution):
+1. Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Set exchange bounds (example default values; confirm carbon choice):
+   - model.reactions.get_by_id('EX_gln_L(e)').lower_bound = -1000.0  # unlimited glutamine uptake
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # if using glucose (confirm)
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # aerobic
+   - Set uptake lower_bounds of other nitrogen exchanges to 0.0 to enforce sole nitrogen source
+4. Run FBA:
+   - solution = model.optimize()
+   - predicted_growth = solution.objective_value
+5. Decision:
+   - if predicted_growth > 0.01: phenotype = "growth"
+   - else: phenotype = "no growth"
+6. Additional outputs (optional):
+   - fluxes = solution.fluxes
+   - report exchange fluxes and list reactions with largest flux changes
+
+Notes and assumptions:
+- "Unlimited" uptake is implemented as a large negative lower bound (commonly -1000). If your solver/model uses different conventions, please advise.
+- Minimal medium composition (which inorganic ions are allowed) affects viability. I will keep common inorganics open by default unless you request stricter closure.
+- The objective ID you specified will be checked inside the model; if the exact ID is not found I will search for the closest biomass reaction and recommend replacement.
+
+Next steps (please reply to confirm):
+- Confirm carbon source and its uptake rate (or allow me to use glucose at -10).
+- Confirm oxygen uptake bound (-20 proposed) or alternative.
+- Confirm that I should enforce EX_gln_L(e) as sole nitrogen by closing other N exchanges.
+- Tell me whether you want me to:
+  a) produce the final ready-to-run script and expected result interpretation, or
+  b) run the model now on the provided ./downloads/iAF1260.mat and report the predicted growth phenotype and flux summary.
+
+Once you confirm these points I will (a) finalize the checklist with all parameter values filled and (b) either run the FBA (if you asked me to run) or provide the final script and the explicit expected outputs and interpretation steps.

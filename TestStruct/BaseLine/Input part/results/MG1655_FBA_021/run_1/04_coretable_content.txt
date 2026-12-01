@@ -1,0 +1,71 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Core task category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions, maximize biomass production
+- Key Applications (selected): Calculate metabolic fluxes under optimal growth conditions; Predict maximum theoretical yield of biomass; Identify reaction bottlenecks for Escherichia coli.
+- Typical outputs expected: Flux vector, growth_rate (objective value), reaction essentiality (optional)
+- User confirmation pending: Confirm FBA (yes/no)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) specified by user: iAF1260
+- Model availability: VALID (present in internal Valid Models list)
+- Local model file provided: ./downloads/iAF1260.mat (user-specified)
+- Rationale provided by user: user requested iAF1260 for E. coli K-12 MG1655
+- Advantages of iAF1260 (candidate rationale to include in report):
+  - Genome-scale reconstruction for Escherichia coli K-12 MG1655 with ~1260 genes and comprehensive GPRs
+  - Widely used and curated, compatible with COBRA frameworks (.mat available)
+  - Good coverage of central carbon metabolism and biomass reaction variants (suitable for growth maximization)
+  - Useful balance between detail and computational tractability for FBA
+- Confirmation required from user: confirm using this specific model file (./downloads/iAF1260.mat) and that they accept the advantages/selection.
+
+Section 3: Parameter Configuration (Optional — partially filled)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; typically not directly used by COBRA)
+- Medium type: minimal (user-specified)
+- Carbon source: EX_adn(e) (user-specified) — Clarification needed: confirm metabolite identity (adenine vs adenosine) and whether it is sole carbon source.
+- Oxygen availability: aerobic (user-specified)
+- Uptake constraints: "No specific uptake constraints specified" (user-specified)
+  - Proposed default uptake bounds (pending user confirmation):
+    - EX_adn(e).lower_bound = -10 mmol·gDW^-1·h^-1 (allow uptake)
+    - EX_o2(e).lower_bound = -20 mmol·gDW^-1·h^-1 (aerobic)
+    - Other essential inorganics: allow at standard minimal bounds (e.g., NH4, Pi, SO4) — specify if you want stricter settings.
+- Growth-associated maintenance (GAM) / NGAM: not provided. Defaults inside model will be used unless specified.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: FBA (user-specified)
+- Objective function: Ec_biomass_iAF1260_core_59p81M (user-specified) — please confirm the exact reaction ID exists in the model.
+- Additional algorithms (user did not request): none. User can request FVA, gene knockout, etc., later.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report sections mapped to expected outputs:
+  - Predicted growth rate -> model.optimize().objective_value (growth_rate)
+  - Flux distribution -> model.optimize().fluxes (full flux vector)
+  - Objective reaction flux details -> model.reactions['Ec_biomass_iAF1260_core_59p81M'].flux (same as objective_value)
+  - List of blocked/essential reactions (optional) -> post-processing on fluxes / single-reaction knockouts
+- User confirmation pending: confirm which report items you want included (growth_rate only, or flux table, or plots).
+
+Notes / Next steps (action items pending user confirmation)
+- Confirm the meaning of EX_adn(e) and the uptake bounds for exchange reactions (especially EX_adn(e) and EX_o2(e)).
+- Confirm objective reaction ID matches the model.
+- Choose whether you want me to (A) provide runnable code for you to run locally or (B) run and return numeric results (if you can permit me to run here and provide model file access).
+
+Code snippet template (will be adapted after you confirm exchange IDs and bounds):
+
+- Load model from .mat:
+  model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Optionally list reactions to confirm objective and exchange IDs:
+  [r.id for r in model.reactions if 'EX_' in r.id][:50]
+- Set objective:
+  model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- Set exchange bounds (example defaults — confirm before running):
+  model.reactions.get_by_id('EX_adn(e)').lower_bound = -10.0
+  model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+- Run FBA:
+  solution = model.optimize()
+  growth_rate = solution.objective_value
+  fluxes = solution.fluxes
+- Print result:
+  print('growth_rate:', growth_rate)
+
+Please reply with confirmations/clarifications for items 1–6 in the dialogue above so I can finalize the plan and produce the exact code and expected outputs.

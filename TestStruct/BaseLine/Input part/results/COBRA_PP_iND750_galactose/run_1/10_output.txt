@@ -1,0 +1,27 @@
+Short answer
+- Predicted phenotype: Growth — iND750 should support biomass production on galactose (EX_gal_e = -10 mmol/gDW/hr) under aerobic minimal-medium conditions.
+
+Reasoning
+- S. cerevisiae S288C metabolises galactose via the Leloir pathway; genome‑scale yeast reconstructions (including iND750) include galactose uptake and the Leloir reactions, so a usable carbon flux is available when EX_gal_e is opened.
+- Aerobic conditions permit full oxidative metabolism and biosynthetic precursor supply; with standard minimal inorganic nutrients (NH4+, Pi, SO4(2-), etc.) available the model can synthesise biomass precursors.
+- The objective (maximize biomass = 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385) effectively rewards forward biomass formation; with uptake of galactose and oxygen this yields a positive biomass flux unless there are unusual model blockages.
+- Limiting EX_gal_e to -10 mmol/gDW/hr constrains growth but is consistent with a physiologically realistic uptake rate and should still permit positive growth flux (albeit lower than on abundant glucose).
+
+Major assumptions and caveats
+- I assume oxygen exchange is allowed (nonzero uptake). If EX_o2_e is set to 0 (anaerobic), the result could change (growth possible anaerobically but often lower or dependent on cofactors in the model).
+- I assume the model’s minimal medium inorganic exchanges (NH4, Pi, SO4, metal ions, CO2, H2O, H+) are open. If essential inorganic nutrients are blocked in the model, growth will be infeasible.
+- If, for any reason, iND750 in your copy lacks galactose transport or the Leloir pathway is disabled, the model will not grow on galactose; check for presence/unblocked reactions: GAL2 (or equivalent galactose transporter) and galactokinase, galactose-1-phosphate uridylyltransferase, UDP-glucose epimerase, etc.
+- If the objective expression cancels out biomass (e.g., both reactions identical in opposite directions), numerical issues may arise — verify the solver status and objective value.
+
+Recommended checks to confirm (what I would report if I ran FBA)
+1. Confirm exchange bounds set:
+   - EX_gal_e lower bound = -10
+   - EX_o2_e lower bound = (physiological aerobic value, e.g. -20) or unrestricted (-1000)
+   - Ensure NH4, Pi, SO4, H2O, CO2, H+ exchanges are open.
+2. Run FBA (model.optimize()) and report:
+   - Solver status (optimal)
+   - Objective value (biomass flux, mmol/gDW/hr)
+   - Compare to growth threshold (suggested threshold: 0.01 h^-1); if objective_value >= threshold => classify as “can grow”.
+3. If infeasible or zero growth, inspect blocked reactions/pathways (GAL transport and Leloir steps, oxygen uptake, essential nutrient exchanges).
+
+If you want, I can run the exact simulation on your iND750.mat file (using EX_gal_e = -10 and an aerobic EX_o2_e bound you specify) and return the numeric biomass flux, solver status and a short flux-summary.

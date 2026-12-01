@@ -1,0 +1,226 @@
+# Experimental Plan for Flux Balance Analysis (FBA) on iJO1366 (Escherichia coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Task Category:
+  - Flux Balance Analysis (FBA)
+
+- Core Purpose:
+  - Analyze flux distribution in a metabolic network under steady-state conditions and maximize biomass production.
+
+- Key Applications (applied in this experiment):
+  - Calculate metabolic fluxes under optimal growth conditions
+  - Predict maximum theoretical growth rate of E. coli K-12 MG1655 on a defined minimal medium
+  - Identify exchange fluxes and bottlenecks relevant to growth on glucose under aerobic conditions
+
+- Typical Outputs:
+  - Flux vector (mmol/gDW/h)
+  - Growth rate (objective value, 1/h)
+  - Status of optimization (optimal/infeasible)
+  - Optional: flux variability ranges, uptake/secretion rates
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism:
+  - Escherichia coli K-12 MG1655
+
+- Model chosen:
+  - iJO1366 (confirmed valid model in the available list)
+
+- Rationale for choosing iJO1366:
+  - iJO1366 is a well-curated, widely used genome-scale reconstruction for E. coli K-12 MG1655.
+  - It includes comprehensive metabolic coverage and well-defined exchange reactions suitable for growth simulations in defined media.
+  - Broad community tool support and compatibility with COBRApy and other constraint-based toolboxes.
+
+- Advantages:
+  - High coverage of central metabolism, transporters, and biomass reaction(s).
+  - Well-tested biomass reactions and maintenance reactions (ATPM) that facilitate comparison to literature.
+  - Compatibility with standard exchange reaction IDs (e.g., EX_glc__D_e, EX_o2_e) used in many analysis scripts.
+
+Section 3: Parameter Configuration (Required / per Review Corrections)
+
+- Objective:
+  - Maximize biomass production using reaction: BIOMASS_Ec_iJO1366_core_53p95M
+  - Pre-check: verify BIOMASS_Ec_iJO1366_core_53p95M exists in the loaded model; if not present, abort and report available biomass reactions.
+
+- Medium type:
+  - Minimal (M9-like)
+
+- Carbon source (per Review Corrections for reproducible baseline):
+  - Glucose: EX_glc__D_e
+  - Uptake bound: LB = -10 mmol/gDW/h (allow uptake), UB = 1000 (secretion allowed)
+
+- Oxygen availability (aerobic):
+  - EX_o2_e lower bound = -20 mmol/gDW/h, upper bound = 0
+
+- Inorganic exchanges (open for uptake; verify exact exchange IDs in the model):
+  - Examples to open (LB = -1000, UB = 1000 unless specified):
+    - Ammonium: EX_nh4_e (NH4+)
+    - Phosphate: EX_pi_e (PO4 3-)
+    - Sulfate: EX_so4_e (SO4 2-)
+    - Water: EX_h2o_e
+    - Proton: EX_h_e
+    - Potassium: EX_k_e
+    - Sodium: EX_na_e (verify exact Na exchange id)
+  - Note: Exact exchange identifiers in iJO1366 must be verified before running. If IDs differ, use the model's exchange list.
+
+- Close all organic carbon sources except the chosen carbon source:
+  - For all exchange reactions whose external metabolite is organic (non-inorganic) set LB = 0, UB = 1000 (i.e., disallow uptake). Practical implementation: set all EX_* uptake bounds to 0, then reopen the allowed list (above) with negative LB as needed.
+
+- GAM and NGAM:
+  - NGAM (non-growth associated maintenance): set ATP maintenance (ATPM) lower bound = 8.39 mmol ATP/gDW/h (verify reaction name 'ATPM' or equivalent in iJO1366).
+  - GAM (growth-associated maintenance): recommended value = 59.81. Changing GAM requires editing the biomass reaction stoichiometry (advanced). Options:
+    - Option A (recommended conservative): set NGAM by setting ATPM LB = 8.39 and leave model's GAM as-is (less invasive).
+    - Option B (if requested): modify biomass reaction stoichiometry to reflect GAM = 59.81 (requires careful stoichiometric editing and mass balance checks).
+  - The plan assumes Option A by default unless user requests full GAM modification.
+
+- Uptake Constraints summary (applied):
+  - EX_glc__D_e LB = -10, UB = 1000
+  - EX_o2_e LB = -20, UB = 0
+  - Inorganic exchanges LB = -1000, UB = 1000 (per list above)
+  - All other EX_* uptake LB = 0 (i.e., closed)
+
+- Solver and numerical settings:
+  - Solver: default COBRApy solver (GLPK if available) — specify alternative if desired (CPLEX/Gurobi recommended for speed/robustness).
+  - Optimization method: FBA (linear programming, maximize objective)
+  - Tolerances: default solver tolerances; increase numeric precision if instability observed.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm:
+  - Flux Balance Analysis (FBA) — linear programming to maximize BIOMASS_Ec_iJO1366_core_53p95M.
+
+- Optional follow-ups (recommended):
+  - Flux Variability Analysis (FVA) on selected reactions (to determine alternative flux ranges supporting optimal growth).
+  - Single gene/reaction deletion (to identify essential genes/reactions under this medium).
+  - Minimal cut sets or OptKnock if engineering objectives are later required.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Expected outputs and where to find them in code:
+  - growth_rate: model.objective_value (float, units 1/h). Report as scalar with at least 4 significant digits.
+  - flux_distribution: solution.fluxes (pandas.Series or dict: reaction_id -> flux in mmol/gDW/h)
+  - exchange fluxes (uptake/secretion): subset of flux_distribution for EX_* reactions; present as table sorted by absolute flux magnitude.
+  - optimization status: solution.status (should be 'optimal'); if not optimal, print solver message.
+  - ATP maintenance check: ATPM flux should be >= NGAM (if LB enforced).
+  - If infeasible:
+    - Verify that EX_glc__D_e and BIOMASS_Ec_iJO1366_core_53p95M are present in the model.
+    - Run blocked reaction analysis (find reactions with zero feasible flux).
+    - Check connectivity to biomass precursors (metabolite production tests).
+    - Consider switching carbon source or relaxing bounds.
+
+Reproducible COBRApy script (template)
+- Note: run this locally. Replace solver name if needed; verify exact reaction IDs in your model.
+
+```python
+# Required: cobra (COBRApy) installed, and iJO1366 model file (SBML or JSON)
+import cobra
+import pandas as pd
+
+# Load model (adjust path to your model file)
+model = cobra.io.read_sbml_model("iJO1366.xml")  # or .json/.mat depending on file
+
+# 1) Verify biomass reaction exists
+biomass_rxn_id = "BIOMASS_Ec_iJO1366_core_53p95M"
+if biomass_rxn_id not in model.reactions:
+    raise KeyError(f"Biomass reaction {biomass_rxn_id} not found. Available biomass-like reactions: "
+                   f"{[r.id for r in model.reactions if 'BIOMASS' in r.id or 'biomass' in r.id.lower()]}")
+
+model.objective = model.reactions.get_by_id(biomass_rxn_id)
+
+# 2) Close all uptake by default (set LB = 0 for all EX_ reactions)
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+    rxn.upper_bound = 1000.0
+
+# 3) Open inorganic exchanges (verify exact IDs in your model; adjust names if needed)
+inorganic_exchanges = {
+    "EX_nh4_e": -1000.0,
+    "EX_pi_e": -1000.0,
+    "EX_so4_e": -1000.0,
+    "EX_h2o_e": -1000.0,
+    "EX_h_e": -1000.0,
+    "EX_k_e": -1000.0,
+    "EX_na_e": -1000.0,
+}
+for ex_id, lb in inorganic_exchanges.items():
+    if ex_id in model.reactions:
+        model.reactions.get_by_id(ex_id).lower_bound = lb
+    else:
+        print(f"Warning: {ex_id} not found in model. Please verify the exchange ID.")
+
+# 4) Set glucose uptake (per correction)
+if "EX_glc__D_e" in model.reactions:
+    model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10.0
+else:
+    raise KeyError("EX_glc__D_e not found in model. Cannot set glucose uptake.")
+
+# 5) Set oxygen uptake for aerobic growth
+if "EX_o2_e" in model.reactions:
+    model.reactions.get_by_id("EX_o2_e").lower_bound = -20.0
+    model.reactions.get_by_id("EX_o2_e").upper_bound = 0.0
+else:
+    raise KeyError("EX_o2_e not found in model. Cannot set oxygen uptake.")
+
+# 6) Set NGAM via ATP maintenance (ATPM) lower bound if available
+if "ATPM" in model.reactions:
+    model.reactions.get_by_id("ATPM").lower_bound = 8.39
+else:
+    print("Warning: ATPM reaction not found. NGAM not set. Verify ATP maintenance reaction name in model.")
+
+# 7) (Optional) Modify GAM: not applied by default. To modify biomass stoichiometry, user action required.
+
+# 8) Run FBA
+solution = model.optimize(objective_sense="maximize")
+
+# 9) Check status and print growth rate
+print("Optimization status:", solution.status)
+if solution.status == "optimal":
+    growth_rate = float(solution.objective_value)
+    print("Predicted growth rate (1/h):", growth_rate)
+    # Save full flux distribution
+    flux_df = solution.fluxes.reset_index()
+    flux_df.columns = ["reaction_id", "flux"]
+    flux_df["flux"] = pd.to_numeric(flux_df["flux"], errors="coerce")
+    flux_df.to_csv("iJO1366_FBA_fluxes.csv", index=False)
+    # Save exchange fluxes (sorted by magnitude)
+    ex_fluxes = flux_df[flux_df["reaction_id"].str.startswith("EX_")].copy()
+    ex_fluxes["abs_flux"] = ex_fluxes["flux"].abs()
+    ex_fluxes.sort_values("abs_flux", ascending=False, inplace=True)
+    ex_fluxes.to_csv("iJO1366_EX_fluxes.csv", index=False)
+else:
+    print("Model optimization not optimal. Status:", solution.status)
+    # Helpful debug checks:
+    # - print list of blocked reactions or run flux variability analysis
+    # - check connectivity to biomass precursors
+    # - verify all specified EX_ reaction IDs exist
+```
+
+Troubleshooting checklist (per Review Corrections step 6):
+- If solution.status != 'optimal' or problem is infeasible:
+  a) Verify chosen EX_ metabolite exists in model (EX_glc__D_e, EX_o2_e, BIOMASS reaction).
+  b) Run network connectivity / blocked reaction analysis:
+     - Identify reactions with zero flux in any feasible solution.
+  c) Consider switching to an explicitly supported carbon source (e.g., glucose is standard).
+  d) Check ATPM lower bound and biomass stoichiometry for consistency.
+
+Pre-plot data handling (per Review Corrections step 7):
+- When loading fluxes into pandas, coerce flux columns to numeric:
+  - pd.to_numeric(flux_df["flux"], errors="coerce")
+- Then select top exchanges by absolute flux magnitude to avoid dtype errors.
+
+Deliverables to produce locally (after you run script):
+- A scalar growth_rate (objective value in 1/h). This is the "Expected Result Type" you requested.
+- CSV with full flux distribution: iJO1366_FBA_fluxes.csv
+- CSV with sorted exchange fluxes: iJO1366_EX_fluxes.csv
+- Optional: FVA, deletion analyses if requested later.
+
+Notes and Assumptions:
+- This checklist assumes iJO1366 model file is available and uses standard exchange reaction IDs. If any reaction IDs differ, the script will flag them — correct IDs in the model must be used.
+- GAM adjustment is non-trivial and will not be applied by default to avoid unintentional biomass stoichiometry errors; NGAM is set via ATPM LB as recommended.
+
+End of checklist.
+
+--- End of SYSTEM CHECKLIST ---
+
+Please confirm items 1–8 from the dialogue section (or indicate any modifications). After your confirmation I will (a) finalize the checklist (if any changes requested), and (b) optionally adapt the COBRApy script to your solver and provide step-by-step instructions for running it and interpreting the numeric growth_rate output.

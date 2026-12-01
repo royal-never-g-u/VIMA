@@ -1,0 +1,132 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (selected):
+- Phenotype Prediction
+
+Core Purpose:
+- Predict cell phenotypes under the specified environmental conditions (D-lactate as sole carbon source, aerobic, minimal medium).
+
+Key Applications (relevant to this experiment):
+- Predict growth/no-growth on D-lactate under aerobic, minimal medium conditions.
+- Produce predicted growth rate and flux distribution under the growth-maximizing objective.
+
+Typical Outputs (to be produced by analysis/script):
+- Growth phenotype: viable (growth rate >= 0.01 1/hr) or non-viable (growth rate < 0.01 1/hr)
+- Numeric growth rate (objective value)
+- Flux vector (solution.fluxes)
+- Diagnostic info if unexpected (e.g., missing reactions, blocked uptake)
+
+Common Use Cases:
+- Determine whether E. coli K-12 MG1655 model supports growth on D-lactate aerobically.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Selected model:
+- iAF1260 (Escherichia coli K-12 MG1655)
+
+Model availability:
+- Local file path provided: ./downloads/iAF1260.mat
+- Model validated against internal list of supported models: iAF1260 is in the Valid Models list.
+
+Advantages of iAF1260 for this experiment:
+- Genome-scale, well-curated E. coli K-12 model widely used for phenotype prediction.
+- Contains D-lactate metabolism and central metabolic pathways enabling assessment of lactate utilization.
+- Compatible with COBRApy and .mat (MATLAB) formats; biomass reactions typically included and suitable for FBA biomass maximization.
+
+Notes / checks to perform at runtime:
+- Verify that the exchange reaction ID for D-lactate in the loaded model is exactly "EX_lac_D(e)" or similar (COBRA model IDs sometimes differ e.g., "EX_lac__D_e"). If not present, map or add the correct exchange reaction.
+- Verify the biomass reaction ID "Ec_biomass_iAF1260_core_59p81M" exists; if not, use model.objective = model.reactions.get_by_id('<biomass_id>') with the correct ID or use model.objective = model.reactions[<index>].
+
+# Section 3: Parameter Configuration (Optional — filled with user-specified and recommended parameters)
+
+User-specified parameters:
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: D-lactate (EX_lac_D(e)) — set to unlimited per user note
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (note: temperature is metadata; FBA does not use temperature directly unless kinetic constraints are included)
+- Objective: maximize biomass objective function
+- Objective function name: Ec_biomass_iAF1260_core_59p81M
+- Optimization method: FBA
+- growth_threshold: 0.01 1/hr
+- carbon_source: EX_lac_D(e)
+- method: maximize growth with D-lactate as sole carbon source
+
+Recommended numeric parameter defaults (please confirm):
+- EX_lac_D(e) lower bound = -1000.0 (unlimited uptake)
+- EX_o2(e) lower bound = -20.0 (aerobic; typical)
+- All other carbon exchange reactions (EX_glc__D_e, EX_sucr_e, EX_fru_e, etc.) lower bounds = 0.0 (closed)
+- Minimal medium exchange reactions to keep open (suggested) and bounds:
+  - EX_nh4_e: -1000.0
+  - EX_pi_e: -1000.0
+  - EX_so4_e: -1000.0
+  - EX_k_e, EX_na1_e, EX_ca2_e, EX_cl_e: -1000.0
+  - EX_h2o_e: -1000.0
+  - EX_co2_e: -1000.0 (release typically allowed)
+  - EX_o2_e: set per oxygen choice above
+- Note on units: mmol/gDW/hr (standard for COBRA models)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms to be used:
+- Flux Balance Analysis (FBA) — single optimization: maximize biomass reaction.
+
+Optional follow-up analyses (not requested but recommended if ambiguous result):
+- Flux Variability Analysis (FVA) for key fluxes (to assess alternative flux distributions).
+- Single-gene deletion (gene knockout) if growth is unexpectedly absent (to identify bottlenecks).
+- Check reaction essentiality or blocked reactions if D-lactate uptake reaction is absent or blocked.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and where to obtain them from code:
+- Predicted growth phenotype (growth/no-growth):
+  - From solution.objective_value (growth rate in 1/hr). Compare to growth_threshold (0.01). If >= threshold => "growth", else "no growth".
+- Numeric growth rate:
+  - solution.objective_value
+- Flux distribution:
+  - solution.fluxes (pandas Series)
+- Uptake flux of D-lactate:
+  - solution.fluxes['EX_lac_D(e)'] (confirm exact ID)
+- Oxygen uptake flux:
+  - solution.fluxes['EX_o2(e)'] (confirm exact ID)
+- Diagnostics if growth fails:
+  - Check for presence of biomass reaction ID in model.
+  - Check that EX_lac_D(e) exists and is connected to D-lactate utilization pathway (list reactions carrying flux from EX_lac_D(e)).
+  - Identify blocked reactions/metabolites using built-in COBRApy utilities.
+
+Reproducible COBRApy script (outline — run locally)
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Verify IDs:
+  - print([r.id for r in model.reactions if 'lac' in r.id.lower() or 'lac_D' in r.id.lower()])
+  - print(model.reactions) or model.reactions.get_by_id('Ec_biomass_iAF1260_core_59p81M') inside try/except
+- Set exchange bounds:
+  - for rxn_id in ['EX_glc__D_e', 'EX_sucr_e', ...]: model.reactions.get_by_id(rxn_id).lower_bound = 0.0
+  - model.reactions.get_by_id('EX_lac_D(e)').lower_bound = -1000.0
+  - model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+- Set minimal medium uptake bounds (NH4, PI, SO4, etc.) as above.
+- Set objective:
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or set to correct ID)
+- Run FBA:
+  - solution = model.optimize()
+- Interpret:
+  - growth_rate = solution.objective_value
+  - if growth_rate >= 0.01: phenotype = 'growth'
+  - else: phenotype = 'no growth'
+- Print/return:
+  - growth_rate, phenotype, key fluxes (EX_lac_D(e), EX_o2(e)), and optionally solution.fluxes.head()
+
+Expected biological interpretation (qualitative):
+- Escherichia coli K-12 MG1655 is capable of oxidizing D-lactate to pyruvate via D-lactate dehydrogenase, feeding central metabolism. Under aerobic minimal medium with an available nitrogen, phosphate, and sulfate source, E. coli typically grows on D-lactate as sole carbon source. Therefore, I expect the model to predict growth (growth_rate >= 0.01 1/hr), assuming the model includes the D-lactate exchange and catabolic reactions and the biomass reaction ID is correct.
+- If the model predicts no growth, likely causes: exchange/reaction IDs mismatch, D-lactate uptake reaction closed or absent, missing transport or D-lactate dehydrogenase reaction, or missing cofactors/ions in the minimal medium.
+
+Troubleshooting checklist if run yields no growth:
+1. Confirm reaction IDs: EX_lac_D(e) exact ID; if not present search for 'lac' or 'lact' in model.reactions.
+2. Check that reactions linking D-lactate to pyruvate have nonzero stoichiometry and are not blocked.
+3. Ensure essential inorganic nutrients (NH4, PO4, SO4) are available via exchange reactions.
+4. Try relaxing oxygen bound to -1000 to test whether oxygen limitation is causing issues.
+5. Run FVA on core pathways to find alternative routes.
+
+Next steps (choose one):
+- Confirm oxygen uptake bound and minimal medium preference so I can generate the final runnable script and the precise command list you can paste to run locally.
+- Or, if you prefer, I can produce the full, ready-to-run Python/COBRApy script now using the suggested defaults above.

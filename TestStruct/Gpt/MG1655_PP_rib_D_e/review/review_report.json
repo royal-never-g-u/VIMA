@@ -1,0 +1,30 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config is incomplete: the generated Config only contained model_name and task_type; it did not specify numeric uptake bounds, medium composition, or the carbon-source exchange ID to use for the run.",
+    "Ambiguous / inconsistent exchange reaction IDs: the user input used 'EX_rib_D(e)' while pipeline artifacts used 'EX_rib__D_e' (and oxygen appeared as 'EX_o2(e)' vs. the usual 'EX_o2_e'). The experiment must use the exact reaction IDs present in the iAF1260 model.",
+    "No numeric uptake bounds were provided for ribose or oxygen. The term 'unlimited' was not translated into numeric lower_bounds (e.g. -1000 or a physiological bound like -10 for carbon, -20 for oxygen). This can lead to non-reproducible runs or incorrect assumptions.",
+    "Minimal medium not fully specified: essential inorganic exchanges (NH4, Pi, SO4, H2O, etc.) were not explicitly opened/confirmed. If these are closed in a given model instance the optimization could be infeasible or return incorrect results.",
+    "Result/Config mismatch: example corrected_config template in the prompt referenced glucose uptake and 'glucose' as CARBON_SOURCE, which conflicts with the user's requirement to use D-ribose as the sole carbon source.",
+    "Biomass reaction existence not validated in the Config: the user-specified biomass 'Ec_biomass_iAF1260_core_59p81M' must be explicitly set as the objective and existence checked in the model file before optimization."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "E. coli",
+    "GLUCOSE_UPTAKE": 0.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "CARBON_SOURCE": "EX_rib__D_e"
+  },
+  "corrected_instructions": "Use these step-by-step instructions to regenerate the experiment with corrected/explicit settings: 1) Load the iAF1260 model file. 2) Verify the biomass reaction exists exactly as 'Ec_biomass_iAF1260_core_59p81M' and set it as the objective. 3) Standardize reaction IDs: use 'EX_rib__D_e' for D-ribose uptake and 'EX_o2_e' for oxygen; do not use parentheses or single/double-underscore variants unless they exactly match the model. 4) Set numeric uptake bounds: set model.reactions.get_by_id('EX_rib__D_e').lower_bound = -10.0 (physiological) or -1000.0 (unlimited); set model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0 (physiological). 5) Close other organic carbon sources (e.g., set glucose exchange lower_bound = 0.0) so D-ribose is the sole organic carbon source. 6) Open essential minimal-medium inorganic exchanges (at least: EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_h2o_e) with sufficiently negative lower_bounds (e.g., -1000.0) so biomass precursors are available. 7) Set GAM to 59.81 (model-specific) if your solver/model interface requires explicit GAM parameterization. 8) Run FBA (maximize the biomass objective). 9) Check solver status and that growth rate is numeric and compared against growth_threshold = 0.01 h^-1. 10) Save flux vector, status, and configuration metadata. Also verify reproducibility by printing the exact exchange IDs and bounds used before optimization.",
+  "corrections_made": [
+    "1. Replaced ambiguous CARBON_SOURCE with the exact model exchange ID 'EX_rib__D_e' (standard iAF1260 naming convention).",
+    "2. Added explicit numeric OXYGEN_UPTAKE = -20.0 mmol/gDW/h (physiological aerobic bound) instead of leaving oxygen as unspecified/'unlimited'.",
+    "3. Closed glucose uptake by setting GLUCOSE_UPTAKE = 0.0 so ribose is the sole organic carbon source in the run.",
+    "4. Added GAM = 59.81 (iAF1260 value) so model energy maintenance is consistent with the model formulation.",
+    "5. Added instructions to explicitly open essential minimal-medium inorganic exchanges (NH4, Pi, SO4, etc.) and to verify the biomass reaction ID exists before optimization."
+  ],
+  "explanation": "What was wrong and how it was fixed: The main problem was an under-specified and inconsistent experiment configuration. The generated Config lacked numeric uptake bounds and explicit medium/exchange settings, and it used ambiguous exchange identifiers (parentheses vs underscores). Without exact reaction IDs and numeric bounds, runs are not reproducible and may silently use defaults leading to misleading results. I corrected this by (1) standardizing the carbon-source exchange ID to 'EX_rib__D_e' to match iAF1260 conventions, (2) providing an explicit physiological oxygen uptake (-20.0) and closing glucose uptake (0.0) to ensure ribose is the sole carbon source, and (3) adding the model GAM (59.81) and instructions to open essential inorganic exchanges. I preserved the user's choices where clear (model iAF1260, FBA, aerobic, growth threshold) and only changed or added fields necessary for a valid, biologically-reasonable, and reproducible FBA phenotype-prediction run."
+}

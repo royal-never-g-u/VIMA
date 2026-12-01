@@ -1,0 +1,114 @@
+--
+
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (user-specified): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions and maximize biomass production
+- Key Applications (from selection): 
+  * Calculate metabolic fluxes under optimal growth conditions
+  * Predict maximum theoretical growth rate on L‑aspartate as carbon source
+  * Identify key metabolic reactions and bottlenecks under aerobic minimal conditions
+- Typical Outputs: Flux vector, growth_rate (objective value), reaction essentiality (if requested)
+- Confirmation required from user: none (user declared FBA)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model requested by user: iAF1260
+- Valid model check: iAF1260 is on the Valid Models list — OK
+- Confirmed objective function (user-provided): Ec_biomass_iAF1260_core_59p81M
+- Advantages of iAF1260 for this task (summary):
+  * Well-curated genome-scale reconstruction for E. coli K-12 MG1655 with broad reaction coverage.
+  * Compatible with standard FBA workflows (COBRApy / COBRA Toolbox).
+  * Includes biomass reaction(s) tailored to iAF1260; many community examples exist for using iAF1260 to predict growth on alternative carbon sources (including amino acids).
+  * Reasonable defaults for maintenance and transport reactions, reducing initial setup burden.
+
+Section 3: Parameter Configuration (Optional — user provided partial info)
+- User-provided experiment setup:
+  - Carbon source: EX_asp_L(e) (L‑aspartate)
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (note: temperature is not directly used by stoichiometric FBA unless temperature-dependent parameters or enzyme constraints are included)
+- Uptake Constraints (user-specified): "No specific uptake constraints specified"
+- Recommended default uptake/constraint settings (please confirm or replace):
+  - EX_asp_L(e) uptake bound = -10 mmol/gDW/hr (recommended default for a permissive carbon-limited scenario)
+  - EX_o2(e) uptake bound = -20 mmol/gDW/hr (aerobic; or leave unconstrained if desired)
+  - Inorganic ions and essential salts (e.g., EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_h(e), EX_h2o(e)) = -1000 (effectively unconstrained)
+  - All other exchange uptakes = 0 unless specifically enabled
+- Maintenance parameters (GAM/NGAM): not specified by user
+  - Recommendation: use model defaults embedded in iAF1260 unless the user requests explicit values.
+- Units: mmol/gDW/hr for fluxes; growth_rate in 1/hr (objective value).
+
+Section 4: The Experimental Algorithms (Optional — user provided)
+- Algorithm to be used: Flux Balance Analysis (FBA)
+- Optimization method: linear programming (user-provided: FBA)
+- Solver: not specified (recommend commercial or open-source LP solver; example will use glpk or cobra’s default—COBRApy can use glpk, gurobi, cplex if available)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report components and mapping to code outputs:
+  - Report item: growth_rate
+    - Source: solution.objective_value (COBRApy) — numeric (units: 1/hr)
+    - Expected report format (user requested): growth_rate: <value>
+  - Report item: predicted flux distribution
+    - Source: solution.fluxes (COBRApy) — flux vector; map reaction IDs → flux values
+  - Report item: biomass reaction flux confirmation
+    - Source: solution.fluxes["Ec_biomass_iAF1260_core_59p81M"] (verify reaction ID exists)
+- Notes:
+  - If the biomass reaction ID differs in your model file, the objective must be set to that reaction’s ID.
+  - If EX_asp_L(e) is not present (reaction ID mismatch), translate to the model’s exchange reaction for aspartate (common IDs: EX_asp_L(e), EX_Asp_L(e), EX_asp__L_e). I will include instructions to list exchange reactions.
+
+Outstanding clarifications required from user (actions required to finalize and run the plan)
+- Confirm uptake bounds to be used:
+  - Option A (recommended): EX_asp_L(e) = -10; EX_o2(e) = -20; inorganic ions = -1000
+  - Option B: Leave EX_asp_L(e) and EX_o2(e) unconstrained (model defaults) — note caveat of unrealistic growth rates
+  - Option C: Provide explicit values you want
+- Confirm whether to use iAF1260 internal GAM/NGAM or specify explicit values
+- Confirm desired outputs: only growth_rate, or growth_rate + full flux vector + list of active uptake reactions?
+
+Runnable example (COBRApy) — will run FBA once you confirm uptake bounds and have the model file:
+- Pseudocode / COBRApy snippet to run after you confirm parameters:
+
+  from cobra import io, Model
+  model = io.read_sbml_model("iAF1260.xml")          # or .mat using cobra.io.load_matlab_model
+  # OPTIONAL: list reactions to confirm IDs
+  print([rxn.id for rxn in model.reactions if "biomass" in rxn.id.lower() or rxn.id.startswith("Ec_biomass")])
+  # Set objective (confirm exact ID present)
+  model.objective = "Ec_biomass_iAF1260_core_59p81M"
+  # Set exchange bounds (example recommended defaults)
+  model.reactions.get_by_id("EX_asp_L(e)").lower_bound = -10.0
+  model.reactions.get_by_id("EX_o2(e)").lower_bound = -20.0
+  # Allow inorganic ions
+  for rxn_id in ["EX_nh4(e)","EX_pi(e)","EX_so4(e)","EX_k(e)","EX_na1(e)","EX_h(e)","EX_h2o(e)"]:
+      if rxn_id in model.reactions:
+          model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+  # Close other carbon sources (example)
+  for rxn in model.exchanges:
+      if rxn.id not in ["EX_asp_L(e)","EX_o2(e)"] and rxn.lower_bound < 0:
+          rxn.lower_bound = 0.0
+  # Run FBA
+  solution = model.optimize()
+  print("growth_rate:", solution.objective_value)
+  # Optional: full flux vector
+  fluxes = solution.fluxes.to_dict()
+  # Save fluxes to file
+  import pandas as pd
+  pd.Series(fluxes).to_csv("fluxes.tsv", sep="\t", header=["flux"])
+
+Expected output mapping (how you should report the single required value)
+- growth_rate: <numeric_value>
+  - Example (if the solver returns 0.325 per hour): growth_rate: 0.325
+  - Units: 1/hr (per hour); interpreted as mmol biomass / gDW / hr normalized by biomass stoichiometry embedded in the model.
+
+Caveats and interpretation notes
+- FBA predictions depend heavily on uptake bounds and maintenance parameters; changing EX_asp_L(e) or oxygen bounds will change growth_rate.
+- L-aspartate as sole carbon source may require transporters and deamination reactions; ensure model contains the necessary uptake and catabolic reactions for aspartate (if growth is predicted as zero, check presence of EX_asp_L(e), transporters, and relevant metabolic pathways).
+- Temperature (37°C) does not affect classical stoichiometric FBA directly; include only if you have temperature-dependent kinetic or thermodynamic constraints.
+
+Next steps for me
+- Confirm which uptake bounds to use (see options in “Outstanding clarifications”).
+- Confirm whether you want me to produce:
+  - A finalized runnable script (COBRApy and/or MATLAB) with the chosen bounds and explicit file I/O and expected output parsing, or
+  - Just the high-level experimental plan and mapping (current document).
+- Once you confirm uptake bounds and outputs desired, I will update this checklist and produce the final script + the exact expected output line format so you can run it and obtain the growth_rate.
+
+Please confirm the uptake bounds (or tell me to use model-default/unconstrained), confirm you want the COBRApy script, and whether you want the flux distribution saved as well as the growth_rate.

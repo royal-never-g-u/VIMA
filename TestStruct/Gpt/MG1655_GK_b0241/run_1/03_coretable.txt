@@ -1,0 +1,85 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (selected): Gene Knockout Analysis
+
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Decision rule for essentiality: A gene is classified as essential if the growth rate after deletion < 0.01 1/hr (essentiality_threshold)
+- User-provided objective: maximize biomass objective function
+- Optimization method: FBA
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Model chosen: iAF1260
+- Model validity: iAF1260 is on the supported models list (validated).
+- Organism: Escherichia coli K-12 MG1655 (user-specified)
+- Rationale (user-provided): (none provided explicitly)
+- Advantages of iAF1260 (standard rationale to include in experiments):
+  - Well-curated genome-scale model for E. coli K‑12 with extensive gene–reaction associations
+  - Good coverage of central carbon metabolism, biomass reaction(s), and transport reactions
+  - Compatible with standard constraint-based toolboxes and widely used for gene essentiality analysis
+
+# Section 3: Parameter Configuration (Optional — populated from user input)
+
+Experimental conditions:
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (contextual)
+
+Uptake constraints (user-specified):
+- EX_glc_e (glucose): lower bound = -10.0 mmol/gDW/hr (uptake), upper bound = 0 (default)
+- EX_o2_e (oxygen): lower bound = -20.0 mmol/gDW/hr (uptake), upper bound = 0 (default)
+
+Biomass / Objective:
+- Objective function (user-specified): Ec_biomass_iAF1260_core_59p81M
+- Objective direction: maximize
+
+Maintenance & other model parameters:
+- GAM / NGAM: not specified by user — default model values will be used unless user supplies values
+
+Gene deletion specifics:
+- gene_knockout: b0241
+- affected_reactions (user-specified): ['12PPDRtex', '12PPDStex', '23CAMPtex', '23CCMPtex', '23CGMPtex']
+- knockout method (user-specified): constrain the listed reactions to zero flux (reaction-flux knockout). Optionally, can use GPR-based deletion if requested.
+
+Essentiality threshold:
+- essentiality_threshold: 0.01 1/hr (growth rate below this threshold -> essential)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms (user-specified / planned):
+- Primary algorithm: Flux Balance Analysis (FBA)
+
+Optional/available analyses (not yet requested):
+- Flux Variability Analysis (FVA) — to determine alternative flux ranges
+- Minimization of Metabolic Adjustment (MOMA) — to predict immediate flux redistribution after deletion
+- Single gene deletion routines (programmatic deletion across GPRs)
+- Sensitivity analysis of uptake bounds
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding computational outputs:
+- Wild-type growth rate
+  - Code output mapping: model.optimize().objective_value (COBRApy) or optimizeCbModel(model).f (COBRA Toolbox)
+- Knockout growth rate (after constraining affected reactions to 0)
+  - Code output mapping: post-knockout optimize().objective_value
+- Essentiality call
+  - Decision: essential if (growth_knockout < 0.01 1/hr)
+- Reactions constrained to zero (explicit list)
+  - Code change: set reaction.lower_bound = 0 and reaction.upper_bound = 0 for each listed reaction ID
+- Additional blocked reactions and flux changes
+  - Code output mapping: reactions with flux = 0 in knockout solution or via blocked reactions analysis
+- Optional: full flux vectors (wild-type and knockout) — map to solution.fluxes / solution.x
+
+Key implementation notes (for reproducibility):
+- Ensure biomass reaction name in the model matches Ec_biomass_iAF1260_core_59p81M; if not, use the model’s default biomass reaction or update name accordingly.
+- Verify the reaction IDs you provided (12PPDRtex, 12PPDStex, 23CAMPtex, 23CCMPtex, 23CGMPtex) match reaction IDs in your model file (IDs are case-sensitive).
+- If you prefer GPR-driven deletion, the code will identify all reactions whose GPRs evaluate to False after removing the gene; if you prefer manual reaction constraint, the code will set the listed reactions to zero flux.
+
+Next steps / items I need from you to finalize runnable code and the final decision:
+- Confirm responses to the 6 short questions in the dialogue above (especially whether you want method A: constrain those reactions exactly, or method B: GPR-based deletion).
+- Indicate preferred execution environment (COBRApy or COBRA Toolbox) and solver.
+- Confirm whether to use model defaults for GAM/NGAM.
+
+Once you confirm, I will:
+- Produce a ready-to-run script (COBRApy or MATLAB) that: loads iAF1260, sets uptake bounds, sets biomass objective, records wild-type growth, applies the knockout method you choose, records knockout growth, decides essentiality by threshold, and outputs a short report (growth values, essentiality call, list of blocked reactions).

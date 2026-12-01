@@ -1,0 +1,42 @@
+I don't have execution access to your local filesystem in this session, so I can't run the iJO1366.mat file for you here. Below I give the exact, minimal steps (COBRApy) to run the requested gene-knockout test locally, plus the interpretation rule you asked for so you can get the essentiality call immediately.
+
+1) Exact commands to run (Python / COBRApy)
+- Load model, set objective, run wild-type FBA, then perform the single-gene knockout for b2281:
+
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+
+# load model (use the local file you specified)
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# set objective exactly as requested
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# confirm WT growth
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print('WT growth rate:', wt_growth)
+
+# run single gene deletion
+result = single_gene_deletion(model, ['b2281'], method='fba')
+print(result)
+
+2) How to interpret the result (essentiality decision rule)
+- Let growth_wt = wt_growth (from model.optimize()).
+- Let growth_ko = result.loc['b2281','growth'] (or result.loc['b2281','growth'] depending on COBRApy version).
+- Use one of these common criteria:
+  - Absolute threshold: if growth_ko < 1e-6 (essential), else non-essential.
+  - Relative threshold: if growth_ko / growth_wt < 0.10 (i.e., <10% of WT) treat as essential; otherwise non-essential.
+
+3) Example of expected output formatting
+- If result shows growth_ko = 0 (or <1e-6) → call: b2281 is essential under glucose aerobic minimal conditions.
+- If result shows growth_ko close to wt_growth (≥10% of WT) → call: b2281 is non-essential.
+
+4) Additional notes
+- No additional uptake constraints were specified; the model’s default minimal-glucose + aerobic exchange set (as encoded in iJO1366 .mat) should be used. If your local model does not have glucose/oxygen exchange bounds set as you expect, set e.g.:
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # mmol/gDW/h
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  then re-run optimize() and the gene deletion.
+- If you want an automated table of many genes, use cobra.flux_analysis.single_gene_deletion with a list.
+
+If you’d like, paste the numeric outputs (wt growth and the result DataFrame row for b2281) and I will call the gene essential/non-essential and provide a short explanation linking the change in fluxes to likely metabolic causes.

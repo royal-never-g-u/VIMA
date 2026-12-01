@@ -1,0 +1,55 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Type (user-specified): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- Confirmed Applications:
+  - Analyze effect of nutrient limitations (adenine/histidine absence) on growth
+  - Predict growth phenotype on minimal glucose aerobic medium
+- Typical Outputs to produce: growth phenotype (growth rate), condition-specific flux distribution (if requested), biomass reaction flux
+- User-specified Objective: maximize biomass production (Objective function specified: BIOMASS_SC5_notrace)
+- Optimization method: FBA
+- Gene knockout to simulate: YLR048W
+- Nutrient availability: adenine and histidine absent
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: NOT AVAILABLE (Yeast5 is not in the valid models list)
+- Suggested alternative: iMM904 (Saccharomyces cerevisiae)
+  - Rationale for substitution: iMM904 is a well-validated genome-scale model for S. cerevisiae and is included in the supported model list.
+  - Advantages of iMM904:
+    - Established reconstruction for S. cerevisiae with curated gene-protein-reaction (GPR) associations
+    - Widely used in literature for phenotype prediction and gene knockout simulations
+    - Available via BiGG Models and loadable in COBRApy using cobra.io.load_model('iMM904')
+- User decision required: confirm acceptance of iMM904 substitution (or select another supported model)
+
+Section 3: Parameter Configuration (Optional — Pending confirmation)
+- Proposed formal parameter assignments (defaults; editable upon user confirmation):
+  - Carbon source:
+    - EX_glc__D_e lower bound = -10 mmol/gDW/h (glucose uptake)
+  - Oxygen availability (aerobic):
+    - EX_o2_e lower bound = -20 mmol/gDW/h
+  - Minimal medium composition:
+    - Allow uptake for standard inorganic salts and essential ions (model defaults); close all other organic uptakes except glucose and O2
+  - Adenine and histidine supplementation:
+    - Set EX_ade_e and EX_his__L_e (model-specific IDs) lower bounds = 0 (no uptake)
+  - Objective:
+    - Maximize biomass; attempt to use reaction 'BIOMASS_SC5_notrace'
+    - Note: In iMM904 the biomass reaction ID may differ; plan to identify the model's biomass reaction if 'BIOMASS_SC5_notrace' not present
+  - Growth threshold:
+    - Default decision threshold: biomass_flux >= 1e-6 => growth; alternative threshold suggested: >= 0.01
+- Gene knockout implementation:
+  - Use COBRApy single_gene_deletion (which respects GPR rules) to knock out YLR048W
+
+Section 4: The Experimental Algorithms (Optional — provided)
+- Optimization algorithm: Flux Balance Analysis (FBA) through COBRApy (model.optimize())
+- Gene knockout analysis: single_gene_deletion or model.genes.get_by_id('YLR048W').knock_out() followed by optimize
+- Optional additional analyses (if user wants later): Flux Variability Analysis (FVA), sensitivity of growth to glucose uptake, synthetic lethality scans
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — planned)
+- Report sections mapped to outputs:
+  - Predicted growth phenotype: derived from model.objective.value (biomass flux). Decision rule documented.
+  - Growth rate numeric value: model.solution.objective_value (COBRApy)
+  - Status (feasible/infeasible): model.status (e.g., 'optimal', 'infeasible')
+  - Reaction/gene effects: list of reactions set to zero due to gene knockout (COBRApy gene knockout propagation)
+  - Notes: if BIOMASS_SC5_notrace is not present, report the biomass reaction used and reason
+
+Pending user confirmations: model substitution (iMM904), biomass reaction handling, glucose/oxygen uptake bounds, growth threshold, and confirmation to knock out YLR048W in the chosen model.

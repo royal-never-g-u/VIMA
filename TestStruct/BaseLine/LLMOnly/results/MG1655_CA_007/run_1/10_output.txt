@@ -1,0 +1,61 @@
+Summary
+- Task: Compare iAF1260 E. coli FBA solutions maximizing Ec_biomass_iAF1260_core_59p81M between two oxygen_availability conditions: baseline = oxygen_unlimited and test = oxygen_limited.
+- Principal outcome (qualitative): restricting oxygen availability reduces the attainable biomass flux and re-routes flux from respiration (TCA + oxidative phosphorylation) to substrate-level phosphorylation and fermentative secretion (acetate, ethanol, lactate, succinate). ATP yield per glucose decreases, NADH reoxidation shifts from the respiratory chain to fermentation/alternate dehydrogenases, and key central-carbon fluxes and byproduct secretion change markedly.
+
+Assumptions made for the analysis
+- The model is the iAF1260 genome-scale model with the biomass reaction named Ec_biomass_iAF1260_core_59p81M.
+- No additional uptake bounds were specified by the user; typical default experimental setups use glucose uptake ≈ -10 mmol·gDW^-1·h^-1 and unconstrained oxygen uptake for the “oxygen_unlimited” case (a large negative lower bound such as -1000). “oxygen_limited” is interpreted as strongly reduced oxygen availability (e.g., O2 exchange lower bound set to 0 for anaerobic or to a small negative value to simulate limited oxygen).
+- Analysis is reasoning-based (expected model behavior). Exact numerical fluxes depend on the model’s default exchange bounds; I give plausible numeric ranges and the qualitative flux-shift pattern you will observe when you run FBA.
+
+Expected quantitative results (ranges you will see)
+- Biomass (objective) flux:
+  - Oxygen_unlimited (aerobic): high growth — typical iAF1260 predictions with glucose uptake ≈ -10 give biomass flux in the range ≈ 0.7–1.0 (units: 1/h or model biomass flux units depending on normalization).
+  - Oxygen_limited (severely limited or anaerobic): substantially reduced growth — biomass flux typically falls to ≈ 0.1–0.4 (often a 50–85% reduction relative to aerobic).
+  - If oxygen is only partially limited (small nonzero uptake), biomass falls intermediate to these values.
+- Glucose uptake: usually unchanged (if left unconstrained), so the same input flux is available in both conditions.
+- O2 uptake: baseline large negative (high uptake) → test set to small negative or zero.
+- TCA cycle fluxes (e.g., citrate synthase, aconitase, isocitrate dehydrogenase):
+  - Aerobic: high flux (major route for carbon oxidation).
+  - Oxygen-limited: large decrease in flux; TCA becomes truncated or operates at low capacity.
+- Oxidative phosphorylation (NADH dehydrogenase, cytochrome oxidases, ATP synthase):
+  - Aerobic: major contributor to ATP production.
+  - Oxygen-limited: flux drops strongly (limited electron acceptor), ATP synthase flux falls dramatically.
+- Fermentative and overflow pathways (acetate kinase/acetate exchange, lactate dehydrogenase, alcohol dehydrogenase, fumarate/succinate secretion):
+  - Aerobic: low to moderate secretion (depending on glucose uptake and respiratory capacity) — acetate overflow can appear if glucose is high.
+  - Oxygen-limited: secretion increases markedly — acetate, ethanol, lactate and succinate fluxes become significant to regenerate NAD+ and meet ATP demand.
+- Redox balance:
+  - Aerobic: NADH reoxidized mainly via the electron transport chain.
+  - Oxygen-limited: NADH reoxidation shifts to cytosolic dehydrogenases and fermentative branch points; net ATP per glucose decreases.
+- ATP yield and biomass yield per glucose:
+  - Aerobic: high ATP/glucose and high biomass yield.
+  - Oxygen-limited: lower ATP/glucose and lower biomass yield; therefore more glucose consumed per biomass produced in constrained oxygen.
+
+Key reaction-level changes to check (sign and typical relative magnitude)
+- Ec_biomass_iAF1260_core_59p81M: decreases under oxygen limitation.
+- EX_o2_e (oxygen exchange): set to large negative at baseline; small negative or zero in test.
+- PDH / PFL (pyruvate dehydrogenase vs pyruvate formate-lyase): PDH activity may fall if respiratory chain is limited; PFL or other anaerobic routes may be used in strict anaerobiosis.
+- ATP synthase (ATPS) flux: large → small.
+- NDH-1/NDH-2 (NADH dehydrogenases): large → small.
+- ACKr/ACACT (acetate formation/exchange): small → large (positive secretion flux).
+- LDH_D (lactate dehydrogenase): 0 → positive (if present in model pathway usage).
+- SUCEx/FUM/FRD (succinate production): increased in anaerobic or microaerobic states depending on constraints.
+
+Interpretation linking constraint → system-level effect
+- Oxygen is the terminal electron acceptor for oxidative phosphorylation. Limiting oxygen reduces the capacity to oxidize NADH via the respiratory chain, forcing the network to (a) increase glycolytic flux to make ATP via substrate-level phosphorylation and (b) use fermentative branches to reoxidize NADH. Because substrate-level phosphorylation produces less ATP per glucose than oxidative phosphorylation, the model must divert more carbon through secretion pathways (acetate, lactate, ethanol, succinate) to regenerate redox cofactors and satisfy ATP demand, which reduces carbon available for biomass synthesis and thus lowers the biomass flux.
+- The re-routing results in a characteristic signature: reduced TCA and ATPS fluxes, increased glycolytic throughput, and elevated byproduct secretion. This matches physiological observations of E. coli shifting from respiratory to fermentative metabolism when oxygen becomes limiting.
+
+Suggested checks to report when you run FBA
+- Objective value (biomass) under both conditions.
+- Flux through: EX_glc__D_e (glucose exchange), EX_o2_e (oxygen exchange), ATPS/ATP synthase, CS (citrate synthase), PDH/PFL, ACKr/EX_ac_e (acetate exchange), LDH_D/EX_lac__D_e, ADH/EX_etoh_e, FRD/SUCCEx.
+- Total ATP production (summed ATP-producing reactions) and NADH oxidation (summed NADH-consuming respiratory vs fermentative reactions).
+- Differences in carbon balances (fraction of substrate carbon secreted vs incorporated into biomass).
+
+Practical note / reproducibility
+- The precise numbers depend on model default bounds (especially EX_glc__D_e and EX_o2_e). If you want precise numeric outputs, run FBA twice:
+  1) Baseline: set EX_o2_e lower bound to a large negative (oxygen_unlimited).
+  2) Test: set EX_o2_e lower bound to 0 (anaerobic) or a small negative value for limited oxygen.
+  Then record the objective and the key reaction fluxes listed above and compute percent changes.
+- Expect a substantial drop in biomass and the metabolic switch described above; magnitude depends on the extent of oxygen limitation and glucose uptake bound.
+
+Concluding statement
+- Constraint: decreasing oxygen availability (oxygen_limited) will reduce the maximal biomass flux achievable by the iAF1260 model on glucose minimal medium, and it will cause a systematic rerouting of flux from the TCA/oxidative phosphorylation to fermentative and overflow pathways to maintain ATP and redox balance. This is the expected constraint_effect: oxygen limitation constrains respiration, lowering biomass production and reshaping the flux distribution toward fermentation and byproduct secretion. If you want, I can produce a concrete run plan and tabulated expected vs. observed fluxes once you provide or confirm the model’s exchange bounds (glucose and O2) or allow me to run the model and return exact numbers.

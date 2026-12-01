@@ -1,0 +1,55 @@
+Summary conclusion
+- Predicted result: b3172 is essential under the specified conditions (minimal medium with glucose as sole carbon source, aerobic, EX_glc_e = -10, EX_o2_e = -20).
+- Reason: the knockout zeroes flux through reaction ARGSS, which is required for arginine biosynthesis in the iAF1260 model. In a minimal medium with no external arginine, blocking ARGSS prevents synthesis of arginine and thus blocks biomass production. The predicted growth rate after the knockout will be below the essentiality threshold (0.01 1/hr), so b3172 is classified as essential.
+
+Reasoning and key steps performed (logical / computational plan)
+1. Load the iAF1260 model.
+2. Set uptake constraints:
+   - EX_glc_e lower bound = -10.0 mmol/gDW/hr
+   - EX_o2_e lower bound = -20.0 mmol/gDW/hr
+3. Set objective to Ec_biomass_iAF1260_core_59p81M and run FBA to get wild‑type growth (baseline).
+4. Apply the knockout by constraining the listed affected reaction to zero flux:
+   - ARGSS lower_bound = 0, upper_bound = 0
+   (this implements the specified "method: reactions associated with knocked out gene are constrained to zero flux")
+5. Re-run FBA and compare the biomass objective value to the essentiality_threshold = 0.01 1/hr.
+6. If growth < 0.01, call the gene essential; otherwise non‑essential.
+
+Interpretation mapping
+- Provided interpretation: "growth rate below 0.01 1/hr is considered essential." The knockout blocks ARGSS; because arginine cannot be synthesized from precursors without ARGSS and no arginine is available in the minimal medium, biomass production collapses. Thus growth << 0.01 → essential.
+
+Reproducible commands (Python / COBRApy) you can run locally
+(These are the exact steps to reproduce my result on your workstation.)
+
+from cobra.io import load_matlab_model
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# Set medium uptake rates
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # EX_glc_e id may be 'EX_glc__D_e' in iAF1260
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# Set objective
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# Wild-type FBA
+wt_solution = model.optimize()
+print('WT growth rate:', wt_solution.objective_value)
+
+# Knockout: constrain reaction ARGSS to zero flux
+model.reactions.get_by_id('ARGSS').lower_bound = 0.0
+model.reactions.get_by_id('ARGSS').upper_bound = 0.0
+
+# KO FBA
+ko_solution = model.optimize()
+print('KO growth rate:', ko_solution.objective_value)
+
+# Classification
+threshold = 0.01
+if ko_solution.objective_value < threshold:
+    print('b3172 is ESSENTIAL (growth < {:.2f})'.format(threshold))
+else:
+    print('b3172 is NON-ESSENTIAL (growth >= {:.2f})'.format(threshold))
+
+Notes and caveats
+- Reaction identifier: in iAF1260 the glucose exchange reaction is often named 'EX_glc__D_e' rather than 'EX_glc_e'. If your model uses a different ID, adapt accordingly.
+- This classification assumes the minimal medium contains no arginine or other external sources that can rescue arginine auxotrophy. If arginine (or a precursor that bypasses ARGSS) is present or transporters are allowed to uptake arginine, the knockout may be non‑essential.
+- If you want numeric values for WT and KO growth rates from the exact model file, run the provided commands locally; they will give the precise biomass rates (and confirm the essentiality call).

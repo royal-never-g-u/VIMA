@@ -1,0 +1,102 @@
+I cannot directly run COBRA/FBA here. I can, however, give a complete, ready-to-run procedure (COBRApy) that will compute wild-type growth, perform the b2465 knockout on iJO1366, and make an essential/non‑essential call using a clear threshold. Run the script below in your environment (it uses the local model file you provided) and paste the outputs if you want me to interpret them.
+
+Procedure (COBRApy — copy/paste and run):
+
+1) Script to run the experiment
+- This sets a glucose aerobic minimal medium, computes WT growth, knocks out b2465, and classifies essentiality (mutant growth < max(1e-6, 0.01 * WT) => essential).
+
+```python
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+
+# Load local model (MATLAB .mat format)
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Ensure desired biomass objective exists; if not, report and use current objective
+biomass_id = 'BIOMASS_Ec_iJO1366_core_53p95M'
+if biomass_id in [r.id for r in model.reactions]:
+    model.objective = biomass_id
+else:
+    print("Warning: biomass reaction", biomass_id, "not found. Using model default objective:", model.objective)
+
+# Set medium (glucose minimal, aerobic). Adjust exchange IDs if needed in your model
+# Glucose uptake (mmol/gDW/h)
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+else:
+    raise KeyError("EX_glc__D_e not found in model reactions")
+
+# Oxygen uptake (aerobic)
+if 'EX_o2_e' in model.reactions:
+    model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+else:
+    raise KeyError("EX_o2_e not found in model reactions")
+
+# Open typical inorganic exchanges for minimal medium if present (optional)
+for ex in ['EX_nh4_e', 'EX_pi_e', 'EX_so4_e', 'EX_h2o_e', 'EX_co2_e', 'EX_h_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Block other carbon sources if you want strict single-carbon conditions:
+# (example: set lower_bound = 0 for other EX_* that are carbon sources)
+# NOTE: careful not to block required inorganics.
+
+# Wild-type FBA
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print("WT growth (objective):", wt_growth)
+
+# Verify gene exists
+gene_id = 'b2465'
+try:
+    gene_obj = model.genes.get_by_id(gene_id)
+except KeyError:
+    print("Gene", gene_id, "not found in model.genes. Aborting knockout.")
+    raise
+
+# Perform single-gene knockout (use a copy so WT model stays intact)
+mutant = model.copy()
+mutant_gene = mutant.genes.get_by_id(gene_id)
+mutant_gene.knock_out()
+ko_solution = mutant.optimize()
+ko_growth = float(ko_solution.objective_value)
+print("KO growth (", gene_id, "):", ko_growth)
+
+# Essentiality decision
+threshold = max(1e-6, 0.01 * wt_growth)
+is_essential = ko_growth < threshold
+print("Essentiality threshold:", threshold)
+print("Is gene", gene_id, "essential?:", is_essential)
+
+# Optional: list reactions affected by gene removal (reactions with that gene in GPR)
+affected_rxns = [rxn.id for rxn in model.reactions if gene_id in [g.id for g in rxn.genes]]
+print("Reactions associated with gene", gene_id, ":", affected_rxns)
+
+# Print summary
+print("\nSUMMARY:")
+print("WT growth:", wt_growth)
+print("KO growth:", ko_growth)
+print("Relative growth (KO/WT):", (ko_growth/wt_growth) if wt_growth>0 else "NA")
+print("Call:", "ESSENTIAL" if is_essential else "NON-ESSENTIAL")
+```
+
+2) How the classification is made
+- Compute WT growth (v_WT).
+- Compute knockout growth (v_KO) after removing b2465.
+- Threshold: essential if v_KO < max(1e-6, 0.01 * v_WT). This is a standard relative 1% cutoff with a small absolute floor.
+- Report: WT growth, KO growth, absolute drop, relative growth fraction (KO/WT), list of reactions whose GPR includes b2465 (these are the direct links), and the essential/non-essential call.
+
+3) If gene b2465 is not found in model.genes
+- The script will raise a KeyError / print a message. If that happens, provide the model's gene list search results (e.g., list of genes whose name or locus contains '2465') and I can help map locus tag to model gene ID.
+
+4) What I will interpret from results you run
+- If KO growth is essentially zero (below threshold): gene is essential under glucose aerobic minimal medium for biomass production — likely because it catalyzes a reaction with no alternative (unique enzyme in an essential pathway).
+- If KO growth is reduced but non-zero: classify severity by relative drop (e.g., severe if <0.1 WT; mild if >0.8 WT).
+- If KO growth ≈ WT: non-essential under these conditions (functional redundancy or alternative pathways supply flux).
+
+If you want, run the script and paste these outputs:
+- WT growth numeric value
+- KO growth numeric value
+- The list "Reactions associated with gene b2465"
+
+I will then give a concise biochemical interpretation and final essential/non‑essential call.

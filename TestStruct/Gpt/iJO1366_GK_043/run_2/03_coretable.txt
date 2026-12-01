@@ -1,0 +1,99 @@
+# Experimental Plan: Single-Gene Knockout Analysis (iJO1366, b4090)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockout(s) on cell growth and metabolism (identify essential genes).
+- Key Applications (applied here):
+  - Predict whether gene b4090 is essential for growth of E. coli K-12 MG1655 under aerobic minimal glucose conditions.
+  - Generate WT and KO flux distributions and a single-gene knockout report.
+- Typical Outputs:
+  - WT growth rate (mmol/gDW/h)
+  - KO growth rate (mmol/gDW/h)
+  - WT and KO flux vectors (CSV)
+  - Essentiality call based on threshold KO_growth <= 0.01 * WT_growth
+  - Single-gene deletion report (CSV/JSON) with growth values and flags
+
+## Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model chosen: iJO1366 (confirmed valid)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for selection:
+  - iJO1366 is a widely used, manually curated genome-scale metabolic model for E. coli K-12 MG1655 with extensive reaction/gene annotation and validated biomass functions, suitable for gene essentiality studies.
+  - Advantage: comprehensive coverage of central carbon metabolism, transport, and biomass reaction curated for E. coli; good compatibility with COBRApy and FBA-based knockout workflows.
+- Confirmed model name on valid list: iJO1366 (valid)
+
+## Section 3: Parameter Configuration (Optional — filled per your corrections)
+- Growth conditions to implement:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium: minimal (M9-like)
+  - Temperature: 37°C (informational, not directly used by standard FBA)
+- Uptake/exchange bounds (explicit):
+  - EX_glc__D_e = -10 mmol/gDW/h (lower bound), UB = 1000
+  - EX_o2_e = -20 mmol/gDW/h, UB = 1000
+  - Inorganic exchanges (opened for uptake; exact bounds will be set to permissive default LB = -1000 unless otherwise specified):
+    - NH4: EX_nh4_e (LB = -1000)
+    - PO4: EX_pi_e (LB = -1000)
+    - SO4: EX_so4_e (LB = -1000)
+    - H2O: EX_h2o_e (LB = -1000)
+    - H+: EX_h_e (LB = -1000)
+    - K+: EX_k_e (LB = -1000)
+    - Na+: EX_na1_e (or EX_na_e) (LB = -1000) — please confirm exact ID
+    - CO2: EX_co2_e (LB = -1000)
+  - All other uptake/exchange reactions: keep model defaults unless you request specific constraints.
+- Objective:
+  - Maximize biomass production reaction ID: BIOMASS_Ec_iJO1366_core_53p95M (will check for presence in model and abort with an error if missing)
+- Gene knockout configuration:
+  - GENE_KNOCKOUT_LIST = ["b4090"]
+  - TARGET_GENE_ID = "b4090"
+  - Single-gene deletion method: cobra.flux_analysis.single_gene_deletion (or gene.knock_out on gene object if preferred)
+- Essentiality threshold:
+  - A gene is essential if KO_growth <= 0.01 * WT_growth
+
+## Section 4: The Experimental Algorithms (Optional)
+- Algorithms and steps to be executed:
+  1. Load iJO1366 model into COBRApy (from SBML/JSON/model file).
+  2. Verify presence of reaction ID BIOMASS_Ec_iJO1366_core_53p95M. If absent, raise an error and stop.
+  3. Set exchange bounds:
+     - Set EX_glc__D_e LB=-10, EX_o2_e LB=-20.
+     - Set specified inorganic exchanges LB=-1000 (open uptake).
+  4. Save a snapshot of the configured WT model (JSON/SBML copy).
+  5. Run FBA on WT model with objective BIOMASS_Ec_iJO1366_core_53p95M → record WT_growth and WT flux vector.
+  6. Implement gene knockout:
+     - Set GENE_KNOCKOUT_LIST = ["b4090"], TARGET_GENE_ID = "b4090".
+     - Use cobra.flux_analysis.single_gene_deletion(model, ["b4090"], method="fba") or model.genes.get_by_id("b4090").knock_out(); then re-solve FBA.
+  7. Run FBA on KO model → record KO_growth and KO flux vector.
+  8. Apply essentiality rule: KO is essential if KO_growth <= 0.01 * WT_growth.
+  9. Save outputs: WT flux CSV, KO flux CSV, single-gene-knockout report (CSV/JSON), and a short human-readable summary.
+- Suggested solver:
+  - Default: use solver configured in COBRApy (GLPK if no commercial solver). Please confirm if you require Gurobi/Cplex.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections -> code outputs:
+  - "WT summary": WT_growth (solver objective value), stoichiometric feasiblity status → from solution.objective_value and solution.status
+  - "KO summary": KO_growth, solution.status → from KO solution
+  - "Essentiality decision": computed boolean and ratio KO_growth / WT_growth
+  - "Flux tables": WT flux vector and KO flux vector → solution.fluxes saved as CSV (columns: reaction_id, flux)
+  - "Single-gene knockout report": data frame with columns:
+    - gene_id, WT_growth, KO_growth, KO/WT_ratio, essential_flag
+  - "Model and run metadata": model file name, model version, solver name & version, date/time, exchange bounds, GENE_KNOCKOUT_LIST
+- File naming (suggestions — please confirm):
+  - WT fluxes: iJO1366_WT_fluxes.csv
+  - KO fluxes: iJO1366_b4090_KO_fluxes.csv
+  - Knockout report: iJO1366_b4090_KO_report.csv
+  - Model snapshots: iJO1366_WT_config.json and iJO1366_b4090_KO_config.json
+
+## Implementation notes and checks
+- Verify that gene ID "b4090" exists in the model.genes list. If the gene ID is represented differently (e.g., "b4090c" or as a locus tag with different prefix) the script will need the correct ID string; please confirm.
+- Reaction IDs and gene IDs are case-sensitive in COBRApy.
+- If single_gene_deletion returns infeasible or returns growth = None, treat as KO_growth = 0 for essentiality rule, but log solver status for diagnostics.
+- Save solver logs for reproducibility.
+
+## Ready-to-run checklist (summary)
+- [ ] Confirm exchange reaction IDs for NH4, PO4, SO4, H2O, H+, K+, Na+, CO2 (or approve suggested IDs)
+- [ ] Confirm whether inorganic exchange LBs should be -1000 or a custom bound
+- [ ] Confirm biomass reaction ID exactly matches BIOMASS_Ec_iJO1366_core_53p95M in your model
+- [ ] Confirm solver preference (default: glpk)
+- [ ] Confirm output file names/location and formats
+- [ ] (optional) Confirm GAM/NGAM override if desired
+
+If you confirm the items above (or tell me the exact IDs for inorganics and solver/output preferences), I will finalize and produce a ready-to-run script-style protocol and finalize the checklist.

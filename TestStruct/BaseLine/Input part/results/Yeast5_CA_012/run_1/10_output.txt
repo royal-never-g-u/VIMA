@@ -1,0 +1,91 @@
+Short answer / immediate action required
+- Yeast5 is not available in the supported model list. I recommend using the well‑curated S. cerevisiae model iMM904 (available on BiGG) as a practical substitute. Please confirm whether I should proceed with iMM904 (or provide an alternative supported model).
+- Also confirm how you want the requested biomass objective handled: (A) use the model’s native biomass reaction, or (B) import and set the BIOMASS_SC5_notrace stoichiometry (if you can provide it). If you accept iMM904 and A, I will proceed with a full constraint‑based plan and analysis recipe (COBRApy commands, default bounds, stress schedule) and a qualitative interpretation of expected results.
+
+What I will do after your confirmation
+- Load the chosen model (cobra.io.load_model('iMM904') if you approve iMM904).
+- Create a minimal aerobic glucose medium (block alternative carbon sources, open inorganic exchanges).
+- Define a baseline (multi_nutrient_optimal) where selected nutrient exchange bounds are non‑limiting, run FBA maximizing biomass, record objective and flux vector.
+- Define a test (multi_nutrient_stress) where multiple nutrient uptake rates are simultaneously reduced (user can choose specific nutrients and reduction levels; I will provide a default schedule if you don’t), rerun FBA and record results.
+- Perform comparative analyses:
+  - Flux comparison (baseline vs stress) and ranking by relative change.
+  - Flux Variability Analysis (FVA) for both conditions on reactions of interest.
+  - Reaction essentiality (single‑reaction knockouts) under both conditions to see expansion of essential set.
+  - Shadow price / dual analysis for exchange reactions (identify metabolites whose scarcity most limits growth).
+- Produce concise outputs: baseline vs stress growth rates, list of top N reactions with largest relative flux changes, FVA ranges for key reactions, essential reactions unique to stress, and shadow prices for limiting nutrients. Provide interpretation linking these outputs to metabolic consequences.
+
+Suggested default setup (confirm or modify)
+- Carbon source: glucose (EX_glc__D_e) as sole carbon source.
+- Aerobic: oxygen exchange open (EX_o2_e).
+- Minimal medium: open inorganic exchanges (NH4, Pi, SO4, Fe, etc.), close alternative carbon exchangers.
+- Baseline: all selected nutrients set to non‑limiting uptake bounds (i.e., sufficiently negative to not constrain growth).
+- Stress: simultaneous reduction of multiple nutrient uptakes. Two common options — choose one:
+  1) Single stress snapshot: reduce each selected nutrient uptake to 50% of baseline to measure immediate effect.
+  2) Dose–response: test a series (100%, 75%, 50%, 25%) to quantify sensitivity and identify thresholds.
+- Nutrients to include in “multiple_nutrients” (example list you can accept or change): glucose, ammonium (N), phosphate (P), sulfate (S), iron (Fe). You can expand to include specific vitamins or trace elements.
+- Solver: default COBRApy solver (or specify Gurobi/CPLEX if available).
+
+Exact COBRApy workflow (I will run / you can run)
+1) Load model
+   - model = cobra.io.load_model('iMM904')  # if you accept iMM904
+2) Set objective
+   - model.objective = 'BIOMASS_REACTION_ID'  # confirm ID or use model.objective
+3) Define medium baseline
+   - block all carbon exchanges except glucose
+   - set glucose uptake bound (e.g., -10 mmol/gDW/h) and open oxygen exchange
+   - open inorganic exchanges (NH4, Pi, SO4, Fe) with sufficiently permissive bounds
+4) Baseline FBA
+   - solution_baseline = model.optimize()
+   - record solution_baseline.objective_value and fluxes
+5) FVA (baseline)
+   - from cobra.flux_analysis import flux_variability_analysis
+   - fva_baseline = flux_variability_analysis(model, reaction_list=..., fraction_of_optimum=0.99)
+6) Multi‑nutrient stress
+   - for each stress level: multiply the selected exchange lower bounds by stress factor (e.g., 0.5)
+   - solution_stress = model.optimize(); record objective and fluxes
+7) FVA (stress)
+   - fva_stress = flux_variability_analysis(...)
+8) Essentiality
+   - from cobra.flux_analysis import single_reaction_deletion
+   - essential_baseline = single_reaction_deletion(model_baseline, reactions=...) and likewise for stress
+9) Shadow prices / duals
+   - solution_baseline.shadow_prices (or solution_baseline.constraints for duals on exchange flux constraints)
+10) Compare results
+   - compute relative change = (flux_stress - flux_baseline)/max(|flux_baseline|, eps)
+   - rank reactions by relative change and absolute change; list top N
+   - identify reactions with substantially narrowed FVA under stress or increased essentiality
+
+Expected metabolic outcomes and interpretation (what to look for)
+- Growth rate: biomass objective will decline when multiple nutrient uptakes are reduced. The magnitude depends on which nutrients are limiting and how tightly coupled they are to biomass precursors.
+- Shadow prices: positive (large) shadow prices for an exchange imply that a small increase in that nutrient uptake would raise biomass — these will identify the most growth‑limiting nutrients under stress.
+- Flux redistribution:
+  - Central carbon metabolism (glycolysis, TCA) fluxes will typically decrease proportionally but may reconfigure (e.g., increased relative flux into maintenance/ATP generation or overflow pathways) if some biosynthetic sinks are limited.
+  - Amino‑acid and nucleotide biosynthesis pathways fed by the limited nutrients (N, P, S, Fe) will show the largest absolute and relative decreases. Reactions immediately downstream of the limited nutrient uptake will be most affected.
+  - Transport and salvage pathways may increase relative importance (cells tend to rely more on uptake and salvage when de novo synthesis is constrained).
+- Flux variability (FVA): under stress, some reactions will show reduced FVA width (tighter routing), indicating bottlenecks; others may show increased variability as the network uses alternative routes.
+- Essentiality: the set of essential reactions is likely to expand under multi‑nutrient stress (reduced redundancy). Reactions in alternate biosynthetic routes that were previously non‑essential may become essential.
+- Trade‑offs: Expect trade‑offs between growth and maintenance/ATP production; higher allocation to ATP maintenance can further reduce growth under nutrient stress.
+- Biomass precursor production: precursors requiring the limited nutrients will have reduced production rates; this identifies which biomass components (e.g., certain amino acids, nucleotides) primarily drive the growth drop.
+
+Concrete interpretation examples (how to relate outputs to biology)
+- If ammonium uptake is limiting and shadow price for NH4 is high, growth decrease is predominantly nitrogen‑driven — expect sharp drops in amino acid biosynthesis fluxes (GLN synthetase, glutamate dehydrogenase) and possible accumulation or diversion of carbon to storage or respiration.
+- If phosphate is limiting, nucleotide biosynthesis and phosphorylation reactions will be constrained; FVA will show tight bounds in kinases and nucleotide polymerization steps.
+- If iron becomes limiting, Fe‑dependent enzymes in TCA and respiration (e.g., aconitase, respiratory complexes) will decline; this may reduce ATP production and indirectly reduce growth disproportionately to uptake changes.
+
+Planned outputs / deliverables
+- Baseline vs stress: scalar biomass growth rates and their ratio.
+- Top N reactions with largest relative flux decrease/increase (CSV).
+- FVA table for selected pathways (glycolysis, TCA, AA biosynthesis, nucleotide biosynthesis).
+- List of reactions becoming essential under stress.
+- Shadow prices for exchange metabolites (identify limiting resources).
+- Short narrative interpreting which nutrients limit growth and which pathways are reconfigured.
+
+Questions / choices I need from you
+1) Model: confirm iMM904 as substitute for Yeast5, or provide another model ID (supported).
+2) Biomass objective: use model’s native biomass reaction or supply BIOMASS_SC5_notrace stoichiometry for import?
+3) Nutrient set to include in “multiple_nutrients” (default suggestion: glucose, NH4, Pi, SO4, Fe). Modify if you wish.
+4) Stress schedule: single snapshot (e.g., 50% uptake) or dose–response (100%, 75%, 50%, 25%)?
+5) Any specific reactions/pathways you want prioritized in FVA/flux comparison?
+6) Do you want me to actually run this and return numerical results (requires permission to download and run iMM904)? If yes, confirm items 1–4 and whether I should use the default solver in COBRApy.
+
+If you confirm points 1–4 and give permission to run, I will execute the analysis and return quantitative results (growth rates, ranked reaction changes, FVA tables, essentiality lists, and interpretations) and link them back to the interpretation guidance in the processed plan.

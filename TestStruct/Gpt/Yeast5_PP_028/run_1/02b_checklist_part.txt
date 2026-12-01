@@ -1,0 +1,90 @@
+
+
+# Experimental Plan — Metabolic Modeling Checklist
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions (growth on glucose minimal aerobic medium lacking ergosterol).
+  - Key Applications: Predict whether S. cerevisiae BY4741 can grow under specified constraints and after a single gene knockout.
+  - Typical Outputs: Predicted growth phenotype (growth/no growth), predicted biomass flux value (mmol·gDW^-1·h^-1), condition-specific flux distribution for biomass and relevant pathways.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5 (user-specified) — NOT AVAILABLE in the supported list.
+- Suggested substitute model: iMM904 (recommended) — supported.
+  - Rationale: iMM904 is a widely used, curated S. cerevisiae genome-scale model compatible with yeast 5-era biomass definitions and commonly used for phenotype predictions.
+  - Advantages of iMM904:
+    - Comprehensive yeast-specific metabolic coverage.
+    - Widely supported in COBRApy and COBRA Toolbox.
+    - Contains standard yeast biomass reactions and GPR annotations enabling gene deletion simulations.
+
+Notes/Action required from user:
+- Confirm acceptance of iMM904 as the model to use. If you insist on Yeast5 specifically and cannot accept alternatives, I cannot proceed because Yeast5 is not in the available models list.
+
+Section 3: Parameter Configuration (Optional — filled where provided)
+- Organism: Saccharomyces cerevisiae BY4741
+- Carbon source: glucose (exchange for D-Glucose to be opened)
+- Oxygen availability: aerobic (O2 exchange opened)
+- Medium type: minimal (only minimal set of ions and cofactors by default)
+- Temperature: 30°C (informational; not explicitly used in steady-state FBA)
+- Uptake constraints and supplements:
+  - ergosterol_supplementation: False — ergosterol uptake reaction lower bound = 0 (no uptake)
+  - nutrient_availability (from user): {'ergosterol': False}
+- Gene knockout:
+  - Gene to delete: YLR262C (user-provided; must confirm that gene ID matches model's GPR)
+- Computational parameters:
+  - Objective: maximize biomass production
+  - Objective reaction: BIOMASS_SC5_notrace (user-specified; confirm it is present in the chosen model or map to closest biomass reaction)
+  - Optimization method: FBA
+
+Defaults / Proposed values to be confirmed by user:
+- Glucose uptake lower bound: -10 mmol·gDW^-1·h^-1 (typical default) — confirm or provide specific value
+- O2 uptake lower bound: -20 mmol·gDW^-1·h^-1 (typical) or leave unbounded (e.g., -1000) — confirm
+- Growth threshold to call “growth”: biomass flux > 1e-6 mmol·gDW^-1·h^-1 (default) — confirm or provide alternate threshold (e.g., 1e-3)
+- If the objective reaction name is not in iMM904, map to model biomass reaction (I will indicate exact name and mapping).
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — user-specified.
+- Optional recommended complementary analyses (please confirm if you want them included):
+  - Single-gene deletion FBA (simulate knock-out of YLR262C using GPRs and remove associated reactions or set fluxes accordingly).
+  - Flux Variability Analysis (FVA) for biomass (to check alternative feasible flux ranges).
+  - Rescue simulation: allow ergosterol uptake to test whether growth can be restored by supplementation.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Expected report sections and corresponding code outputs:
+  - "Simulation setup" — list of model name, exchange bounds, objective reaction and solver settings (from Section 3).
+  - "Biomass flux (wild-type)" — output: optimal biomass flux from FBA (scalar).
+  - "Biomass flux (YLR262C knockout)" — output: optimal biomass flux after gene deletion.
+  - "Growth call" — output: Boolean or categorical (growth/no growth) based on chosen threshold applied to biomass flux.
+  - "Flux distribution (example)" — output: flux vector (list of reaction fluxes) for the FBA solution.
+  - "FVA results (optional)" — output: min/max ranges per reaction for specified objectives.
+  - "Rescue test (optional)" — output: biomass flux when ergosterol uptake allowed.
+
+Implementation notes / runnable commands (examples — will adapt to your toolchain once confirmed):
+- COBRApy (Python) outline:
+  1. load model (SBML / MAT)
+  2. set objective to 'BIOMASS_SC5_notrace' (or mapped biomass)
+  3. set exchange bounds:
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+     - model.reactions.get_by_id('EX_ergst_e') (or model-specific ergosterol exchange) .lower_bound = 0
+  4. perform FBA:
+     - solution = model.optimize()
+     - biomass_wt = solution.objective_value
+  5. simulate gene deletion:
+     - cobra.flux_analysis.deletion.single_gene_deletion(model, ['YLR262C']) or manually modify GPR
+     - biomass_ko = result for knockout
+  6. compare biomass to threshold (e.g., >1e-6) and call growth/no-growth
+
+- Growth interpretation:
+  - If biomass flux (after KO and with ergosterol absent) >= threshold → predicted growth possible.
+  - Else → predicted no-growth (auxotrophy or essential gene effect).
+
+Open items I need from you to finalize and produce a concrete step-by-step runnable plan:
+1) Do you accept iMM904 as the substitute model for Yeast5? (yes/no)
+2) Does BIOMASS_SC5_notrace exist in your target model, or should I map to the closest biomass in iMM904? (specify)
+3) Confirm that YLR262C is the exact gene ID used by the model GPRs, or provide mapping information.
+4) Do you accept default uptake rates (glucose = -10, O2 = -20) and growth threshold = 1e-6, or specify custom values?
+5) Which computational platform will you run this on? (COBRApy, COBRA Toolbox MATLAB, other)
+6) Do you want the optional FVA and rescue simulations included?
+
+Once you confirm the above, I will update the checklist with final parameter values and produce the complete, detailed experimental plan and exact commands for your environment, plus the interpretation rules that will determine the predicted growth phenotype.

@@ -1,0 +1,105 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions.
+  - Key Applications selected for this experiment:
+    * Calculate metabolic fluxes under optimal growth conditions
+    * Predict maximum theoretical growth rate and metabolite production under specified medium and uptake constraints
+    * Identify growth-supporting flux distribution for metabolic engineering or physiological interpretation
+  - Typical Outputs (planned):
+    * Flux vector (all reaction fluxes)
+    * Growth rate (model.objective.value in 1/h)
+    * Optional: essential reactions/genes, FVA (if requested)
+  - Use case: Bioprocess optimization / phenotype prediction for Escherichia coli K-12 MG1655
+
+Notes/confirmations requested from user:
+- Confirm whether to use glucose as carbon source (EX_glc__D_e) or attempt EX_acser_e first (see Q1 in Part 1).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model(s) chosen:
+  * iJO1366 — Escherichia coli K-12 MG1655 (model validated and present in internal Valid Models list)
+- Confirmation: iJO1366 is supported and will be used.
+- Advantages of iJO1366 for this task:
+  * Comprehensive, well-curated genome-scale reconstruction of E. coli K-12 MG1655 with broad coverage of central carbon metabolism and transporters.
+  * Widely used and compatible with COBRApy and common solvers.
+  * Contains biomass formulations appropriate for predicting growth; objective specified: BIOMASS_Ec_iJO1366_core_53p95M (as requested in review corrections).
+- If a non-listed model had been requested, an alternative from the Valid Models list would have been suggested; not needed here.
+
+Section 3: Parameter Configuration (Optional — filled because user provided many parameters)
+
+- Environment & conditions:
+  * Organism: Escherichia coli K-12 MG1655
+  * Temperature: 37°C (not directly used by COBRA models but recorded)
+  * Medium: M9-like minimal medium (programmatic configuration)
+    - Inorganic exchanges to open (will be verified and corrected to actual model IDs):
+      - NH4 (EX_nh4_e)
+      - PO4 (EX_pi_e or EX_p_i)
+      - SO4 (EX_so4_e)
+      - K (EX_k_e)
+      - Na (EX_na1_e or EX_na_e)
+      - H2O (EX_h2o_e)
+      - H+ (EX_h_e)
+      - Fe (EX_fe2_e / EX_fe3_e — try both if necessary)
+      - CO2 / HCO3 (EX_co2_e and/or EX_hco3_e) — open inorganic carbon exchange
+    - All other organic carbon exchanges: closed (lower_bound = 0, upper_bound = 1000) except the chosen carbon source.
+- Carbon source and uptake constraints (per review corrections):
+  * Canonical validated carbon source: glucose
+    - Reaction: EX_glc__D_e
+    - Bound: lower_bound = -10.0 mmol/gDW/h (uptake)
+  * Oxygen (aerobic):
+    - Reaction: EX_o2_e
+    - Bound: lower_bound = -20.0 mmol/gDW/h (uptake)
+  * If user requests acser:
+    - Script will check for presence of EX_acser_e and required transport/assimilation reactions. If not present, script will fallback to glucose (unless user insists and requests addition of reactions).
+- Uptake / secretion sign convention:
+  * Uptake bounds must be negative (imports), secretion bounds positive (exports).
+- Biomass and maintenance:
+  * Objective function: BIOMASS_Ec_iJO1366_core_53p95M (as specified)
+  * GAM set to 59.81 (if not present)
+  * NGAM set to 8.39 (if not present)
+  * Script behavior (to be chosen by user): check_and_set or force_override (see Part 1 Q5).
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming, objective: maximize BIOMASS_Ec_iJO1366_core_53p95M.
+- Solver: user-specified (default: glpk). The script will attempt to use the specified solver; if unavailable, it will raise an informative error and suggest installing/configuring an alternative solver.
+- Optional supplementary analyses (if requested by user):
+  * Flux Variability Analysis (FVA) to quantify alternative flux ranges
+  * Single gene/reaction deletion (gene knockout analysis) to find essential genes/reactions
+  * MOMA / ROOM for non-optimal or knockout-adjusted phenotypes (not required here, listed as optional)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report items and mapping to code outputs:
+  * growth_rate (1/h) -> model.objective.value after optimal solution (written to growth_rate.txt)
+  * full flux distribution -> solution.fluxes exported to fluxes.csv (CSV with reaction ID, reaction name, flux value; ensure numeric dtype)
+  * If requested: essential gene list -> gene knockout results (CSV)
+  * If requested: FVA summary -> fva.csv with min/max flux per reaction
+- Export format and dtype handling:
+  * fluxes.csv: columns [reaction_id, reaction_name, flux_value]; ensure flux_value is float dtype before any DataFrame.nlargest or ranking operations to avoid dtype errors.
+  * growth_rate.txt: single numeric line with growth rate in 1/h (e.g., 0.8734)
+  * All files written in the current working directory unless user provides path.
+
+Computational procedure (script outline / pseudo-steps included in the final runnable script to be provided after you answer the questions in Part 1):
+1. Load iJO1366 model (e.g., from SBML or COBRA Toolbox JSON)
+2. Verify required exchange IDs (EX_glc__D_e, EX_o2_e, EX_acser_e if requested) exist; if EX_acser_e requested but absent, optionally add or fallback.
+3. Close all organic carbon exchange reactions.
+4. Open the inorganic exchanges for M9-like medium (IDs verified programmatically).
+5. Set carbon source and oxygen bounds: EX_glc__D_e = -10.0; EX_o2_e = -20.0.
+6. Ensure uptake bounds negative and secretion positive.
+7. Check/set GAM and NGAM in biomass reaction as per user choice.
+8. Set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+9. Run FBA with chosen solver.
+10. Export model.objective.value as growth_rate to growth_rate.txt and flux distribution to fluxes.csv, making sure flux columns are numeric dtype before sorting/selecting top fluxes.
+11. (Optional) Run FVA or single-deletion analyses if requested.
+
+Notes on acser handling (per Review Corrections):
+- The script will:
+  * Check for presence of EX_acser_e and any transport/assimilation reactions (search by metabolite "acser" or reaction ID).
+  * If present, apply EX_acser_e bounds as sole carbon source per user-supplied uptake value (or prompt fallback).
+  * If absent and the user insisted on acser, script will either:
+    - Option A: add a transport reaction + assimilation pathway if you provide stoichiometry, or
+    - Option B: notify that model lacks required reactions and cannot proceed with acser without curator input; fallback to glucose recommended.
+
+End of system checklist.

@@ -1,0 +1,61 @@
+Short answer
+I cannot directly run the iJO1366 model in your environment from here. Below I give an exact, reproducible protocol (COBRApy/Python) you can run locally on the provided ./downloads/iJO1366.mat file to get the definitive result, plus the interpretation rules and what to report. Based on typical iJO1366 content and the locus tag b3751 not being a widely-known core metabolic gene, I expect b3751 will be predicted non‑essential on aerobic glucose minimal medium — but you should run the commands below to confirm.
+
+What to run (exact script)
+1) Install requirements if needed: pip install cobra scipy
+2) Run this Python script (adjust path if needed):
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis.simulation import single_gene_deletion
+
+# load model (MATLAB .mat iJO1366)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# set objective explicitly (name from request)
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# ensure aerobic glucose minimal:
+# (if you want defined uptake rates, set them here; otherwise default model bounds apply)
+# typical settings (optional):
+# model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+# model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+# set all other non-minimal nutrients closed if you want strict minimal medium
+# e.g., close amino acid exchanges as necessary
+
+# compute wild-type growth
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print('WT growth (1/h):', wt_growth)
+
+# perform single-gene deletion for b3751 (COBRApy expects gene ID string)
+deletion_results = single_gene_deletion(model, ['b3751'], processes=1)
+ko_growth = float(deletion_results.loc['b3751','growth'])
+print('KO b3751 growth (1/h):', ko_growth)
+
+# compute relative growth and essentiality
+rel = ko_growth / wt_growth if wt_growth > 0 else 0.0
+print('Relative growth (KO/WT):', rel)
+
+# interpret
+threshold = 0.10  # common cutoff: <10% of WT => essential
+is_essential = rel < threshold
+print('Essential (relative < 0.10)?', is_essential)
+
+How essentiality is determined
+- Compute WT biomass flux (maximize BIOMASS_Ec_iJO1366_core_53p95M).
+- Compute biomass flux with gene b3751 knocked out (single-gene deletion applying GPR logic).
+- Relative growth = (KO biomass) / (WT biomass).
+- Use a standard threshold: relative growth < 0.10 (10%) → essential; ≥ 0.10 → non‑essential. You can also use stricter thresholds (1% or 5%) depending on context.
+
+What to report back (recommended)
+- WT objective value (biomass flux, units 1/h as per model).
+- KO objective value for b3751.
+- Relative growth (KO/WT).
+- Decision (essential / non‑essential) using chosen threshold and the threshold used.
+- Any warnings if WT growth is zero (model infeasible or no carbon/oxygen uptake set).
+
+Expected/likely outcome (qualitative)
+- The locus tag b3751 is not a canonical central-carbon core gene (e.g., not gapA, tpiA, pgi, etc.), so it is unlikely to abolish growth on aerobic glucose minimal medium in iJO1366. I therefore expect the model will predict b3751 as non‑essential (relative growth ≈ 1.0).
+- If you run the above script and obtain a small or zero KO growth, please paste the numeric outputs here and I will help interpret any surprising essentiality (e.g., due to model GPR linking b3751 to a biomass‑critical reaction or to gene annotation differences).
+
+If you want, paste the outputs you get from the script (WT and KO growth values) and I will give a concise interpretation and next steps (e.g., check GPRs, alternative isoenzymes, or rescue simulations).

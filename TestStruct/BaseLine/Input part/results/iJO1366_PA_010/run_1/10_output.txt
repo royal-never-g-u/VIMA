@@ -1,0 +1,73 @@
+Short answer / summary
+- Predicted outcome (aerobic glucose minimal, FBA maximizing BIOMASS_Ec_iJO1366_core_53p95M): the Entner–Doudoroff (ED) pathway will be essentially inactive (flux ≈ 0) in an unperturbed E. coli K‑12 iJO1366 simulation. Glycolytic (EMP) flux will carry the majority of carbon from glucose to pyruvate, the oxidative pentose phosphate pathway (PPP) will carry a modest flux to supply NADPH, and the TCA cycle + oxidative phosphorylation will be highly active to supply ATP. This matches the interpretation in your plan that ED is normally unused unless specific perturbations or regulation favor it.
+- If you want exact numerical results, I can provide a ready-to-run COBRApy script (or run it if you confirm I should use the local ./downloads/iJO1366.mat and the default uptake bounds). Below I give the reasoning, the reactions to inspect, recommended thresholds/methods, and follow-up perturbations to reveal ED activity.
+
+Reasoning and biological rationale
+- E. coli K‑12 has the ED enzyme genes (edd, eda) annotated in many reconstructions, but under biomass-maximizing aerobic glucose growth the optimal carbon flux typically goes through EMP (Embden–Meyerhof–Parnas) because EMP yields more ATP per glucose and feeds biomass precursors efficiently. FBA with biomass maximization therefore favors EMP.
+- The PPP (oxidative branch: glucose-6-phosphate dehydrogenase, 6-phosphogluconolactonase, 6-phosphogluconate dehydrogenase) carries flux to supply NADPH for biosynthesis; flux magnitude depends on NADPH demand in the biomass equation.
+- TCA cycle and respiratory chain are used to oxidize pyruvate and generate ATP; O2 uptake is used for oxidative phosphorylation. If glucose uptake is modest, no large overflow (acetate secretion) is required; with very high uptake, acetate overflow may appear.
+- ED would only carry appreciable flux if EMP is impaired (knockout of pfkA/pfkB or pgi, or regulatory states), if NADPH/ATP tradeoffs favor ED, or in other species where ED is the main glycolytic route.
+
+Practical mapping: reactions to check in iJO1366
+- Entner–Doudoroff (ED): EDD (6-phosphogluconate dehydratase), EDA (KDPG aldolase). Sum their net forward fluxes to quantify ED activity.
+- EMP (glycolysis) key steps: PGI (glucose-6-phosphate isomerase), PFK (phosphofructokinase), FBA (fructose-bisphosphate aldolase), TPI (triose-phosphate isomerase), GAPD (glyceraldehyde-3-phosphate dehydrogenase), PGK, PGM, ENO, PYK. Use GAPD or PFK flux as proxy for overall glycolytic throughput.
+- PPP (oxidative branch): G6PDH2r (glucose-6-phosphate dehydrogenase), PGL (6-phosphogluconolactonase), GND (6-phosphogluconate dehydrogenase). Sum oxidative PPP flux (G6PDH2r) to estimate NADPH-producing flux.
+- TCA: CS (citrate synthase), ACON/ACONT, ICDH (isocitrate dehydrogenase), AKGDH (alpha-ketoglutarate dehydrogenase), SUCOAS, etc.—inspect CS/ICDH fluxs as TCA proxies.
+- Exchange reactions: EX_glc__D_e (glucose uptake), EX_o2_e (oxygen uptake), EX_co2_e (CO2 secretion), EX_ac_e (acetate secretion) to monitor catabolic balance.
+- Objective: BIOMASS_Ec_iJO1366_core_53p95M.
+
+How to quantify pathway activity (recommended)
+- Flux-sum (directional): Sum pathway-defining reaction fluxes using direction consistent with pathway (e.g., forward fluxes only). This gives mmol/gDW/h of pathway throughput.
+- Absolute-sum: Sum absolute values if you want pathway turnover regardless of direction.
+- Choose an activity threshold: numerical zero < 1e−6 mmol/gDW/h; biologically meaningful threshold e.g., 0.01–0.1 mmol/gDW/h. I recommend 0.01 mmol/gDW/h as small but detectable (your config suggested 0.01).
+- Compare pathway shares: compute percent allocation = (pathway_flux_sum / glucose_uptake_rate) * 100% (convert stoichiometrically if needed: one glucose → one glycolytic throughput).
+
+Expected qualitative flux distribution (what you will observe)
+- EX_glc__D_e: negative flux (import). If you use a common default uptake (e.g., −10 mmol/gDW/h), the glycolytic throughput will be on the same order of magnitude.
+- ED (EDD + EDA): flux ≈ 0 (inactive) — below detection threshold.
+- EMP: majority of carbon flux from G6P → F6P → FBP → GAP → pyruvate. Expect near-full routing of glycolytic carbon through EMP.
+- PPP (G6PDH2r etc.): nonzero but smaller than EMP — supplies NADPH; fraction depends on biomass NADPH demand.
+- TCA + respiration: active, consuming pyruvate-derived acetyl‑CoA; oxygen uptake nonzero. ATP produced primarily by oxidative phosphorylation.
+- Exchange of acetate: typically zero or low under fully respiratory growth at moderate glucose uptake; acetate secretion may appear at high glucose uptake rates.
+
+Suggested analyses to run (prioritized)
+1. Standard FBA (set objective to BIOMASS_Ec_iJO1366_core_53p95M) with aerobic minimal glucose:
+   - Set EX_glc__D_e lower bound (e.g., −10) and EX_o2_e lower bound (e.g., −20) or your preferred values.
+   - Optimize; record objective_value (growth), EX fluxes, and fluxes of pathway reaction lists above.
+2. Compute pathway flux sums:
+   - ED_flux = sum(solution.fluxes[rxn] for rxn in ['EDD','EDA']) using forward direction sign.
+   - EMP_flux = solution.fluxes['GAPD'] or sum of key EMP reactions.
+   - PPP_flux = solution.fluxes['G6PDH2r'] (oxidative PPP flux).
+   - Convert to percent of glucose uptake.
+3. Flux Variability Analysis (FVA) on ED/EMP/PPP reactions (optionally at 90% of optimum) to assess alternative feasible flux distributions.
+4. Knockout perturbations to reveal ED usage:
+   - Knock out pfkA and pfkB (set bounds to zero) or pgi knockout — run FBA; ED may become active as an alternative route if present.
+   - Knock out gnd (oxidative PPP) to observe shifts to ED/EMP.
+5. (Optional) Flux sampling to inspect variability if you need distributional insight.
+
+Interpretation guidelines (how to read results)
+- If ED_flux < activity_threshold (e.g., 0.01), call ED inactive.
+- If EMP_flux >> ED_flux and EMP_flux accounts for most glucose carbon, conclude EMP is dominant.
+- If PPP_flux is nonzero and supplies NADPH requirements, quantify NADPH balance (compare G6PDH2r flux to biomass NADPH demand).
+- If acetate secretion > 0.1 mmol/gDW/h, interpret as overflow metabolism; check glucose uptake magnitude.
+
+Example COBRApy snippet (run in your environment)
+- I can provide runnable code; tell me if you want it. It will:
+  1. Load ./downloads/iJO1366.mat
+  2. Set model.objective to 'BIOMASS_Ec_iJO1366_core_53p95M'
+  3. Set EX_glc__D_e and EX_o2_e bounds (defaults or user-specified)
+  4. Run model.optimize()
+  5. Compute and print flux sums for ED, EMP, PPP and exchange fluxes
+  6. Optionally run FVA and knockouts.
+
+Recommended next actions
+- If you want exact numeric results, confirm:
+  - Use local model: ./downloads/iJO1366.mat (yes/no)
+  - Glucose uptake bound and O2 bound you prefer (or I will use common defaults)
+  - Whether to run FVA and knockouts
+- If you confirm, I will produce the exact COBRApy script or (if you request) run the analysis and return the computed flux table, pathway sums, percent allocations, FVA ranges, and a short interpretation.
+
+Concise final verdict (based on reasoning)
+- Under the specified aerobic glucose-minimal FBA maximizing biomass, Entner–Doudoroff pathway activity is expected to be negligible (inactive). EMP (glycolysis), PPP (for NADPH), and TCA + respiration will be the most active pathways. This aligns with the interpretation you included in the plan.
+
+Would you like me to (A) run the analysis using the local iJO1366.mat with default uptake bounds and return exact flux numbers, (B) provide the ready-to-run COBRApy script so you can run it locally, or (C) run additional perturbations (FVA/knockouts) to test ED activation?

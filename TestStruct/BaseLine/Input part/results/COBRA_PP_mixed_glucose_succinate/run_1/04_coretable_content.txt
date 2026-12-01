@@ -1,0 +1,115 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Task Category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications:
+    * Analyze the effect of nutrient combinations (glucose + succinate) on growth
+    * Predict growth phenotype under aerobic minimal medium
+    * Generate condition-specific flux distributions (if requested)
+  - Typical Outputs: Growth phenotype (growth / no growth), predicted biomass flux, condition-specific flux distribution
+  - Common Use Cases: Bioprocess design, metabolic engineering, phenotype screening
+
+User-provided experiment mapping:
+- Task Type: Phenotype Prediction (confirmed)
+- Expected Result Type: growth_phenotype — predict whether the model can produce biomass under specified conditions.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: e_coli_core
+- Validated model name in registry: E_coli_Core (match found)
+- Model file (user-provided local path): ./downloads/e_coli_core.mat
+  - Planned load command (COBRApy): model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+
+Advantages of using E_coli_Core:
+- Small, curated core model of E. coli K-12: faster to optimize and easier to inspect.
+- Contains central carbon metabolism and the biomass reaction appropriate for phenotype-level predictions.
+- Good for quick FBA phenotype checks and sensitivity analyses on exchange fluxes.
+
+# Section 3: Parameter Configuration (Optional — filled with user inputs and pending confirmations)
+
+User-provided experimental conditions:
+- Organism: Escherichia coli K-12
+- Carbon source: glucose + succinate
+- Oxygen availability: aerobic (numerical bound not yet specified)
+- Medium type: minimal
+- Temperature: 37°C (note: COBRA-style FBA does not explicitly use temperature; stated for documentation)
+
+Uptake constraints provided by user:
+- EX_glc__D_e lower bound: -5 mmol/gDW/hr
+- EX_succ_e lower bound: -5 mmol/gDW/hr
+
+Pending confirmations / recommended defaults (action required from user):
+- EX_o2_e (oxygen uptake) — NOT PROVIDED. Recommended default for "aerobic": EX_o2_e lower bound = -20 mmol/gDW/hr. Please confirm or provide alternative value.
+- Other minimal-medium exchange bounds (NH4, PO4, SO4, etc.) — NOT PROVIDED. Recommended: leave inorganic nutrient exchanges at model defaults (commonly permissive) or set to -1000 if explicit unlimited uptake is desired. Please confirm.
+
+Maintenance parameters:
+- GAM / NGAM: NOT PROVIDED. Use model defaults unless the user requests explicit values.
+
+Objective:
+- Objective function: Biomass_Ecoli_core (user-specified). Confirm exact reaction ID exists in the model.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: Flux Balance Analysis (FBA) — user-specified
+- substrate_type: mixed (glucose + succinate)
+- Additional analyses available (optional, not yet requested): Flux Variability Analysis (FVA), single-gene and reaction knockouts, sensitivity analysis on uptake bounds.
+
+Planned optimization steps:
+1. Load model from ./downloads/e_coli_core.mat
+2. Confirm or set biomass objective reaction to 'Biomass_Ecoli_core'
+3. Set exchange reaction lower bounds:
+   - EX_glc__D_e = -5
+   - EX_succ_e = -5
+   - EX_o2_e = (user to confirm; suggested -20)
+   - Other exchanges: leave default or set according to minimal-medium choice
+4. Run FBA: solution = model.optimize()
+5. Record solution.objective_value (biomass flux) and exchange fluxes (glc, succ, o2, etc.)
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Report sections and corresponding code outputs:
+- Growth phenotype (grows / does not grow)
+  * Corresponding code output: solution.objective_value
+  * Interpretation rule: If solution.objective_value > 1e-6 (or other small tolerance), report "grows"; otherwise "does not grow"
+- Predicted growth rate
+  * Corresponding code output: solution.objective_value (units: mmol biomass / gDW / hr as per model)
+- Uptake fluxes for key substrates
+  * Corresponding code outputs: solution.fluxes['EX_glc__D_e'], solution.fluxes['EX_succ_e'], solution.fluxes['EX_o2_e']
+- Full flux distribution (optional)
+  * Corresponding code output: solution.fluxes (exportable to CSV)
+- Failure diagnostics (if no growth)
+  * Suggested checks:
+    - Confirm glucose/succinate uptake rates are applied (exchange reaction bounds)
+    - Confirm oxygen uptake bound (EX_o2_e) is permissive for aerobic respiration
+    - Check ATP maintenance (NGAM) if present and whether it's too high
+    - Run FVA on biomass reaction to see feasibility range
+
+COBRApy example command sequence (to run locally):
+- Load model:
+  model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+- (Optional) list reactions to confirm biomass id:
+  [r.id for r in model.reactions if 'biomass' in r.id.lower()]
+- Set bounds:
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -5.0
+  model.reactions.get_by_id('EX_succ_e').lower_bound = -5.0
+  # Example default aerobic O2 bound (confirm with user)
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+- Set objective:
+  model.objective = 'Biomass_Ecoli_core'
+- Run FBA:
+  solution = model.optimize()
+- Interpret:
+  growth_rate = solution.objective_value
+  if growth_rate > 1e-6:
+      phenotype = 'grows'
+  else:
+      phenotype = 'does not grow'
+
+Notes and next actions required from user:
+- Confirm use of the local model file at ./downloads/e_coli_core.mat (yes/no).
+- Confirm the exact biomass reaction ID is 'Biomass_Ecoli_core' (yes/no).
+- Provide a numeric oxygen uptake bound (recommended -20) or ask me to use the default recommended value.
+- Confirm whether to explicitly set minimal-medium inorganic nutrient exchange bounds or use model defaults.
+- Choose whether you want the runnable COBRApy script output (I will provide complete code and interpretation) or only the documented plan.
+
+Once you confirm the items above (or say "Use defaults"), I will finalize the plan, produce the runnable script and a clear interpretation guideline for reporting the growth phenotype result.

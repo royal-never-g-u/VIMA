@@ -1,0 +1,113 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Task Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under specified constraints (environmental and physiological) and determine how constraints affect flux solutions and trade-offs.
+  - Key Applications:
+    * Consider environmental and physiological constraints
+    * Optimize metabolic network performance under limitations
+    * Analyze trade-offs between different metabolic objectives
+    * Model regulatory constraints and metabolic control
+  - Typical Outputs: Constrained flux solution(s), growth rates under constraints, trade-off analyses, reaction flux changes and identification of bottlenecks
+  - Common Use Cases: Metabolic modeling, systems biology, bioprocess optimization
+
+Notes / Pending confirmations from user:
+- Confirm interpretation: EX_o2_e lower bound = -20 mmol/gDW/hr (uptake is negative).
+- Confirm glucose uptake bound (value or use default -10).
+- Confirm whether to perform a single-point FBA or a sweep of oxygen uptake (recommended).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: E_coli_Core (user specified e_coli_core — mapped to supported model E_coli_Core)
+  - Availability: Present in the validated models list (E_coli_Core).
+  - Rationale / Advantages:
+    * Small, curated core model for E. coli K-12 — fast to run and interpret
+    * Includes central carbon metabolism and biomass reaction suitable for growth-rate optimization
+    * Ideal for constraint-effect studies and pedagogical analyses; lower complexity reduces ambiguity in interpretation
+    * Fast for FBA, FVA, and sweeps (numerical stability)
+  - How to load (example, for user to run locally):
+    * If using MATLAB .mat local file: model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+    * If using BiGG ID (alternative): model = cobra.io.load_model('e_coli_core')
+  - Confirmed: model objective name requested as "Biomass_Ecoli_core" — will verify exact objective identifier in the loaded model before running; if names differ, map to the model's biomass reaction (e.g., 'Biomass_Ecoli_core' or 'Biomass_Ecoli_core_w_GAM', etc.). Pending: user confirmation to allow me to use the model's biomass reaction if exact ID differs.
+
+# Section 3: Parameter Configuration (Optional — filled where provided)
+
+Given parameters (from user):
+- Organism: Escherichia coli K-12
+- Carbon source: glucose (set EX_glc__D_e exchange)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (not directly used in standard FBA; recorded for documentation)
+- Uptake constraint provided:
+  * EX_o2_e: -20 mmol/gDW/hr (interpreted as lower bound = -20)
+  * oxygen_constraint: 20 (interpreted as magnitude of maximum uptake)
+- Computational parameters:
+  * Objective: maximize biomass production
+  * Objective function name provided: Biomass_Ecoli_core (will confirm mapping to model objective id)
+  * Optimization method: FBA
+
+Parameters needing user confirmation / recommended defaults:
+- Glucose uptake bound: (please specify). Suggested default: EX_glc__D_e lower bound = -10 mmol/gDW/hr.
+- GAM / NGAM: use model defaults unless you request specific values.
+- Exchange IDs to set:
+  * EX_o2_e (set lower bound = -20)
+  * EX_glc__D_e (set to user-specified or default)
+  * Ensure other essential ions and minimal medium components are left at model defaults (or set to values you specify).
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm (user-specified): Flux Balance Analysis (FBA), optimizing biomass.
+- Optional algorithms recommended for extended constraint-effect analysis:
+  * Flux Variability Analysis (FVA) — to compute ranges for each reaction under optimal biomass
+  * Sensitivity sweep / parameter sweep — vary EX_o2_e (0 → 20) and record biomass, key fluxes, and secretion rates
+  * Reaction/gene essentiality analysis under specific constraints — to find which reactions/genes become essential when oxygen is limited
+  * Shadow price / dual value extraction — to identify limiting metabolites
+  * Flux sampling — to assess alternative feasible flux distributions under the constraint
+- Please indicate which of the optional analyses you want included in the deliverable.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and mapping to expected code outputs (for reproducible script):
+
+- Report: Configuration summary
+  - Code outputs: text/log of parameter values (EX bounds, objective id, GAM/NGAM)
+- Report: Baseline FBA result (single point)
+  - Code outputs: solution.objective_value (growth rate, mmol/gDW/hr), solution.fluxes (Series or DataFrame)
+- Report: Constraint-effect summary (recommended)
+  - Code outputs: growth vs oxygen uptake table (CSV), plot (growth rate on y, O2 uptake on x)
+- Report: Key flux changes and bottlenecks
+  - Code outputs: difference in flux vectors between unconstrained and constrained runs; top changed reactions
+- Report: Byproduct secretion behavior
+  - Code outputs: exchange reaction fluxes (acetate EX_ac_e, ethanol/lactate if present)
+- Report: FVA ranges (optional)
+  - Code outputs: min/max flux per reaction at optimal biomass (DataFrame/CSV)
+- Report: Essential reactions/genes under constraint (optional)
+  - Code outputs: list of reactions/genes where knockout leads to zero/low growth under the specified oxygen bound
+- Report: Interpretation
+  - Code outputs: narrative mapping to numerical outputs, pointing to oxygen-limited metabolism signatures (reduced TCA flux, increased fermentative secretion) where applicable
+
+Planned computational steps (summary plan to run locally):
+1) Load model:
+   - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+2) Inspect objective id and reaction IDs:
+   - print(model.objective)
+   - print(model.reactions.query("EX_"))
+3) Set exchange bounds:
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # or user-specified
+4) Set objective to biomass reaction (ensure correct ID):
+   - model.objective = 'Biomass_Ecoli_core'  # or model.reactions.get_by_id(...)
+5) Run FBA:
+   - solution = model.optimize()
+   - record solution.objective_value and solution.fluxes
+6) Optional: Sweep oxygen uptake:
+   - for o2 in np.linspace(0,20,21): set lower_bound = -o2; run optimize(); store growth and selected fluxes
+7) Optional: Run FVA and essentiality as requested
+8) Save outputs and generate plots (growth vs O2, heatmaps)
+
+Pending user confirmations (to finalize and produce either a runnable script or the full plan + expected results):
+- Confirm interpretation of EX_o2_e sign and oxygen_constraint
+- Provide glucose uptake rate or accept default (suggest -10)
+- Confirm optional analyses to include (FVA, sweep, essentiality, sampling)
+- Confirm whether you want a runnable cobra script + plotting code
+
+End of checklist.

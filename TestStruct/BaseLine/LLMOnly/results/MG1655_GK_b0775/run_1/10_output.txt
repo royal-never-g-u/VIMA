@@ -1,0 +1,39 @@
+Summary
+- I cannot directly execute code in your environment from here. Below I give the exact, minimal reproducible steps (COBRApy) to run the requested gene-knockout experiment on your local copy of iAF1260, how to interpret the numbers, and the decision rule you requested (growth < 0.01 1/hr => essential). Run these commands locally and paste the numeric results if you want me to interpret them further.
+
+Exact steps to run locally (Python / COBRApy)
+1) Load model and set medium / objective / uptake bounds:
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- model.reactions.EX_glc_e.lower_bound = -10.0
+- model.reactions.EX_o2_e.lower_bound = -20.0
+
+2) Solve wild-type (WT) FBA:
+- wt_solution = model.optimize()
+- wt_growth = wt_solution.objective_value
+- Print: print('WT growth (1/hr):', wt_growth)
+
+3) Apply gene knockout by constraining affected reaction(s) to zero flux:
+- model_knock = model.copy()
+- model_knock.reactions.BTS4.upper_bound = 0
+- model_knock.reactions.BTS4.lower_bound = 0
+
+4) Solve knockout FBA:
+- ko_solution = model_knock.optimize()
+- ko_growth = ko_solution.objective_value
+- Print: print('KO growth (b0775 -> BTS4) (1/hr):', ko_growth)
+
+5) Decide essentiality using threshold = 0.01 1/hr:
+- If ko_growth < 0.01: b0775 is essential under the specified conditions.
+- Else: b0775 is non-essential.
+
+Notes and interpretation guidance
+- Use the exact objective ID shown above. If the model you load does not contain that objective by that name, list model.objective or model.objectives to find the biomass reaction name and set it accordingly.
+- If the WT growth is infeasible (None or solver status not optimal), check uptake bounds and that the biomass reaction exists.
+- The method you requested (constrain reactions associated with knocked-out gene to zero flux) is implemented by setting both lower_bound and upper_bound of BTS4 to 0.
+- If BTS4 has alternative isoenzymes / alternative reaction routes in the network, flux may reroute and growth will remain viable (non-essential). If BTS4 is uniquely required to produce an essential biomass precursor, growth will fall below threshold (essential).
+
+What I will do next if you want me to proceed
+- If you paste the two numbers (WT growth and KO growth) produced by the commands above, I will (a) declare essential/non-essential according to the 0.01 threshold, (b) report percent change in growth, and (c) discuss likely metabolic reasons (based on which pathways BTS4 participates in) and suggest follow-up tests (e.g., single-reaction knockout, minimal set of alternative reactions, synthetic lethality checks).
+
+If you prefer, allow me to run this interactively here by providing direct access to run the model file; otherwise run the four commands above locally and paste the results.

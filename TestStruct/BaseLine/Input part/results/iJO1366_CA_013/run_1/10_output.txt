@@ -1,0 +1,148 @@
+I cannot run the model here, but I will (A) state the exact analysis I would run on your local iJO1366.mat, (B) provide a ready-to-run COBRApy script you can execute to produce numeric results, and (C) summarize the expected qualitative effects and how to interpret them (linking to the experimental plan). Use the script below with your local file ./downloads/iJO1366.mat to obtain concrete numbers.
+
+1) Analysis plan (what I will compute)
+- Load iJO1366 and set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+- Environment (defaults used unless you tell me otherwise):
+  - Carbon source: glucose (EX_glc__D_e lower bound = -10 mmol/gDW/h)
+  - Aerobic: oxygen (EX_o2_e lower bound = -20 mmol/gDW/h)
+  - Minimal medium: open inorganic exchanges (EX_nh4_e, EX_pi_e, EX_so4_e, etc.), close other carbon sources.
+- Constraint parameter: nitrogen_availability modeled via ammonium exchange EX_nh4_e.
+  - Baseline (nitrogen_excess): EX_nh4_e lower bound set to a large negative (effectively unlimited), e.g., -1000.
+  - Test (nitrogen_limited): EX_nh4_e lower bound = -1 mmol/gDW/h (you can tighten to -0.5 or -0.1 for stronger limitation).
+- Primary computations:
+  1. FBA (maximize biomass) for baseline and for nitrogen-limited models → record biomass flux (growth rate) and full flux vectors.
+  2. Compute delta_flux = flux_limited − flux_baseline; rank reactions by absolute and relative change; report top N (e.g., 20).
+  3. Optional FVA for reactions of interest (top changed reactions + central metabolism + biomass precursors) to check flexibility.
+  4. Sensitivity sweep: vary EX_nh4_e lower bound across a series (e.g., -1000, -10, -5, -2, -1, -0.5, -0.1, 0) and record biomass to generate growth vs NH4 uptake curve.
+
+2) Runnable COBRApy script (copy/paste and run locally)
+- Requirements: cobra (COBRApy) installed, solver available (e.g., glpk, gurobi). Save as run_nh4_analysis.py and run in project root.
+
+"""
+import cobra
+import pandas as pd
+from cobra.flux_analysis import flux_variability_analysis
+import os
+
+# Load model (local .mat)
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Base environmental bounds
+# Glucose and oxygen bounds (negative = uptake)
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# Close other carbon sources (optional): here attempt to block common ones if present
+block_ids = ['EX_succ_e','EX_ac_e','EX_fru_e','EX_lac__D_e','EX_for_e']
+for rid in block_ids:
+    if rid in model.reactions:
+        model.reactions.get_by_id(rid).lower_bound = 0.0
+
+# Ensure ammonium exchange exists
+if 'EX_nh4_e' not in model.reactions:
+    raise KeyError('EX_nh4_e not found in model')
+
+# Baseline (nitrogen_excess): allow effectively unlimited uptake
+baseline_model = model.copy()
+baseline_model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000.0
+baseline_sol = baseline_model.optimize()
+
+# Test (nitrogen_limited): limit ammonium uptake
+limited_model = model.copy()
+limited_model.reactions.get_by_id('EX_nh4_e').lower_bound = -1.0
+limited_sol = limited_model.optimize()
+
+# Save biomass results
+results = {
+    'condition': ['baseline_nh4_excess', 'nitrogen_limited'],
+    'EX_nh4_e_lower_bound': [baseline_model.reactions.get_by_id('EX_nh4_e').lower_bound,
+                              limited_model.reactions.get_by_id('EX_nh4_e').lower_bound],
+    'biomass': [baseline_sol.objective_value, limited_sol.objective_value]
+}
+df_results = pd.DataFrame(results)
+df_results.to_csv('nh4_biomass_results.csv', index=False)
+
+# Save full flux distributions
+baseline_fluxes = baseline_sol.fluxes
+limited_fluxes = limited_sol.fluxes
+pd.DataFrame({'baseline': baseline_fluxes}).to_csv('baseline_fluxes.csv')
+pd.DataFrame({'limited': limited_fluxes}).to_csv('limited_fluxes.csv')
+
+# Compute delta flux and rank
+delta = limited_fluxes - baseline_fluxes
+df_delta = pd.DataFrame({
+    'reaction': delta.index,
+    'flux_baseline': baseline_fluxes.values,
+    'flux_limited': limited_fluxes.values,
+    'delta': delta.values,
+    'abs_delta': delta.abs().values
+})
+df_delta = df_delta.sort_values('abs_delta', ascending=False)
+df_delta.to_csv('delta_fluxes.csv', index=False)
+
+# Top changed reactions
+topN = 20
+df_delta.head(topN).to_csv('top_changed_reactions.csv', index=False)
+
+# FVA for top changed + core central reactions
+reactions_for_fva = list(df_delta.head(30)['reaction'].values)
+central = ['GAPD','PGK','PYK','CS','ICDHyr','AKGDH','SUCDi','FUM','MDH','PTA','ACKr']
+for r in central:
+    if r in model.reactions and r not in reactions_for_fva:
+        reactions_for_fva.append(r)
+# Run FVA separately on baseline and limited
+fva_baseline = flux_variability_analysis(baseline_model, reaction_list=reactions_for_fva, fraction_of_optimum=1.0)
+fva_limited = flux_variability_analysis(limited_model, reaction_list=reactions_for_fva, fraction_of_optimum=1.0)
+fva_baseline.to_csv('fva_baseline.csv')
+fva_limited.to_csv('fva_limited.csv')
+
+# Sensitivity sweep on EX_nh4_e lower bound
+nh4_bounds = [-1000.0, -10.0, -5.0, -2.0, -1.0, -0.5, -0.1, 0.0]
+sweep = []
+for b in nh4_bounds:
+    m = model.copy()
+    m.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+    m.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+    m.reactions.get_by_id('EX_nh4_e').lower_bound = b
+    sol = m.optimize()
+    sweep.append({'EX_nh4_lb': b, 'biomass': sol.objective_value})
+pd.DataFrame(sweep).to_csv('nh4_sensitivity_sweep.csv', index=False)
+
+print('Done. Outputs saved: nh4_biomass_results.csv, baseline_fluxes.csv, limited_fluxes.csv, delta_fluxes.csv, top_changed_reactions.csv, fva_baseline.csv, fva_limited.csv, nh4_sensitivity_sweep.csv')
+"""
+
+3) How to interpret the numeric outputs (what to look for)
+- Biomass comparison:
+  - Absolute change = biomass_limited − biomass_baseline.
+  - Relative change (%) = 100 * (biomass_limited − biomass_baseline) / biomass_baseline.
+  - Expectation: biomass will decrease under nitrogen_limited (since nitrogen is required for biomass precursors).
+- Delta flux ranking:
+  - Reactions with largest absolute flux change are those directly handling nitrogen uptake/assimilation (EX_nh4_e, NH3 transport if present), key N-assimilation enzymes (GLNS [glutamine synthetase], GLUDy or GLUS/GLT for glutamate synthesis), and amino-acid biosynthetic reactions.
+  - Secondary effects appear in central carbon metabolism: lower flux into biosynthetic branches (amino-acid biosynthesis) reduces demand for precursors; relative fluxes through glycolysis, TCA, PPP may shift. For example:
+    - Decrease: reactions in amino-acid biosynthesis (e.g., reactions for glutamate, glutamine, serine, histidine biosynthesis).
+    - Increase or redistribution: carbon oxidation (TCA cycle), CO2 release, and potentially acetate secretion if carbon cannot be redirected to biomass (overflow).
+- FVA:
+  - Under baseline, many biosynthetic reactions may have tighter ranges when growth is maximal; under N-limitation, fluxes for some pathways will show increased flexibility (if alternative routes can satisfy lowered demand) or be forced to near-zero.
+- Sensitivity sweep:
+  - Produces a growth vs NH4-uptake curve. There will typically be a threshold region where growth is nitrogen-limited (biomass rises with more NH4), and at higher NH4 uptake growth plateaus (other constraints — carbon or ATP — become limiting).
+  - Use the sensitivity data to pick a biologically relevant NH4 limit if you prefer different strengths of limitation.
+
+4) Expected qualitative results (summary, linked to plan)
+- Directional expectation: biomass decreases when EX_nh4_e is limited; this matches EXPECTED_EFFECT_DIRECTION = "decrease".
+- Magnitude: the % reduction will depend on how restrictive the NH4 bound is (e.g., -1 mmol/gDW/h is modest; -0.1 is severe). With glucose uptake fixed at -10, a modest NH4 limit will reduce biomass proportionally to nitrogen requirement for protein/nucleotide synthesis. The sensitivity sweep will quantify this.
+- Pathways most affected:
+  - Direct N-handling: EX_nh4_e, glutamine synthetase (GS, glnA) and glutamate synthase (GOGAT) or GDH (NAD(P)-dependent glutamate dehydrogenase) fluxes change substantially.
+  - Amino-acid biosynthesis pathways: decreased flux to many amino-acid-specific reactions.
+  - Central carbon shifts: lower flux into biosynthetic branches; potentially increased CO2 production or altered TCA/PPP allocation.
+- Use the top_changed_reactions.csv to produce a concise list (reaction id, baseline flux, limited flux, delta, % change). That is the primary “constraint_effect” output.
+
+5) If you want, I can:
+- Provide a smaller script variant that also generates plots (growth vs NH4 curve, heatmap of top flux changes) — say yes and I’ll include plotting code.
+- Run the analysis for alternative N carriers (e.g., nitrate EX_no3_e or amino-acid N sources) if you specify which ones are present in the model.
+- Run stronger/weaker NH4 limits (specify the test bound) or change glucose/oxygen uptake bounds.
+
+Summary (concise)
+- I have given a reproducible COBRApy script you can run locally to perform the requested constraint-based analysis (baseline nitrogen_excess vs nitrogen_limited) on iJO1366 with glucose minimal aerobic conditions. The script computes FBA solutions, ranks reaction flux changes, runs FVA for reactions of interest, and produces an NH4 sensitivity sweep. Qualitatively, limiting ammonium will reduce biomass and shift flux away from amino-acid biosynthesis, with secondary impacts on central carbon metabolism. Run the script and share the resulting CSVs (or paste the biomass values and top delta reactions) if you want me to interpret exact numeric outcomes and produce figures and a written report.

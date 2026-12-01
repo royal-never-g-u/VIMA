@@ -1,0 +1,89 @@
+Short answer — I cannot directly load and run the local iJO1366 .mat file from this chat, but below is a ready-to-run, minimal and reproducible COBRApy script you can run locally to perform the exact FBA you requested and obtain the growth_rate value in the required format. I also explain the modelling choices and how to interpret the result.
+
+Python script (run locally where ./downloads/iJO1366.mat exists)
+- This script:
+  - loads iJO1366 from the .mat file
+  - sets the objective to BIOMASS_Ec_iJO1366_core_53p95M
+  - closes all carbon-source exchange uptakes and then enables only L‑asparagine exchange as the sole carbon source
+  - sets aerobic oxygen uptake
+  - ensures common inorganic ions required for growth are available (minimal medium)
+  - runs FBA and prints the growth rate
+
+Script:
+from cobra import io, Model
+# load the MATLAB model file
+model = io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Identify available EX reactions and close all uptake (set lower_bound = 0 for all EX_ reactions)
+for rxn in model.reactions:
+    if rxn.id.startswith('EX_'):
+        # close all uptake by default (allow secretion)
+        rxn.lower_bound = 0.0
+
+# Enable aerobic oxygen uptake (allow import)
+# common oxygen exchange ids: 'EX_o2_e', 'EX_o2(e)', or 'EX_o2(e)'. Try to get the correct id dynamically:
+o2_candidates = [r for r in model.reactions if r.id.lower().startswith('ex_o2') or 'o2' in r.id.lower() and r.id.startswith('EX_')]
+# pick the first match (adjust if your model uses a different EX id)
+if o2_candidates:
+    o2_rxn = o2_candidates[0]
+    o2_rxn.lower_bound = -20.0  # mmol/gDW/hr, aerobic
+
+# Enable L-asparagine exchange (carbon source)
+# find a reaction whose id or name contains 'asn' to get the correct EX reaction name
+asn_ex_candidates = [r for r in model.reactions if r.id.lower().startswith('ex_') and ('asn' in r.id.lower() or 'asn' in (r.name or '').lower())]
+if not asn_ex_candidates:
+    # more relaxed search if not found
+    asn_ex_candidates = [r for r in model.reactions if 'asn' in (r.id.lower() + (r.name or '').lower())]
+if not asn_ex_candidates:
+    raise RuntimeError('Unable to find exchange reaction for L-asparagine in the model. Inspect model.reactions for the correct EX id.')
+
+asn_rxn = asn_ex_candidates[0]
+# set as sole carbon source uptake rate (example: -10 mmol/gDW/hr)
+asn_rxn.lower_bound = -10.0
+
+# Minimal medium: enable key inorganic nutrients commonly required for biomass synthesis
+# Adjust these ids if your model uses different names (typical ids shown)
+def enable_if_exists(rxn_id, lb=-1000.0):
+    if rxn_id in model.reactions:
+        model.reactions.get_by_id(rxn_id).lower_bound = lb
+
+# Common inorganic exchanges (typical ids — check model for exact ids; update if necessary)
+for ex in ['EX_nh4_e', 'EX_nh4(e)', 'EX_nh4', 'EX_pi_e', 'EX_pi(e)', 'EX_pi', 'EX_so4_e', 'EX_so4(e)', 'EX_so4',
+           'EX_k_e', 'EX_k(e)', 'EX_k', 'EX_h_e', 'EX_h(e)', 'EX_h2o_e', 'EX_h2o(e)']:
+    # try enabling several possibilities
+    try:
+        enable_if_exists(ex, lb=-1000.0)
+    except Exception:
+        pass
+
+# If model has a .medium API you prefer, you can also set model.medium = {...}
+
+# Run FBA
+solution = model.optimize()
+
+# Print growth rate in requested format
+print('growth_rate = {:.6f}'.format(solution.objective_value))
+
+How to run
+- Install cobra if you don’t have it: pip install cobra
+- Put the script in the same working directory and run python script.py
+- Inspect the printed growth_rate line; it will be the biomass flux in 1/hr (mmol biomass / gDW / hr in typical model units)
+
+Notes on modelling choices and interpretation
+- Exchange reaction IDs vary between model files. The script uses pattern-matching to find likely EX reactions for O2 and L‑asparagine but you may need to replace the discovered ids with the exact reaction ids present in your local copy (look at model.reactions or print candidates).
+- I set L‑asparagine uptake to -10 mmol/gDW/hr and O2 to -20 mmol/gDW/hr as representative uptake limits. If you need a different maximum uptake for the carbon source (e.g., -5 or -20), change the asn_rxn.lower_bound value.
+- Minimal medium was implemented by allowing uptake of common inorganic ions (phosphate, sulfate, ammonium, potassium, water, protons) because biomass reactions require these building blocks. If your model includes different names you may need to adjust.
+- Interpretation: if the resulting growth_rate > 0, the model predicts E. coli can use L‑asparagine aerobically as the sole carbon source in minimal medium. The numeric growth_rate gives predicted biomass formation rate (1/hr). If growth_rate is zero, either the EX id needs correction or the set of allowed inorganic nutrients is insufficient or the uptake bounds are too small; check solver status and infeasibility messages.
+
+If you run the script and paste the printed "growth_rate = ..." line here, I will:
+- verify and interpret the flux distribution,
+- point to key reactions carrying carbon from asparagine into central metabolism,
+- provide a short metabolic interpretation of the predicted growth rate relative to other carbon sources.
+
+If you want, I can also provide a tighter script that:
+- automatically finds the EX_asn-L(e) exact id,
+- explores different uptake limits (-5, -10, -20) and reports growth rates,
+- and prints a short list of the largest fluxes contributing to biomass (top 15 reactions).

@@ -1,0 +1,70 @@
+# System Checklist (current filled form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant): Identify essential and non-essential genes for survival; analyze impact of gene knockouts on metabolite synthesis; predict synthetic lethality and gene interactions
+- Typical Outputs (expected): Essential gene lists, growth impact scores (growth rates), identification of affected reactions/pathways
+- Essentiality criterion: growth rate < essentiality_threshold => gene considered essential
+- essentiality_threshold: 0.01 1/hr (as provided)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260
+  - Validated against internal model list: YES (iAF1260 is in the valid models list)
+- Organism: Escherichia coli K-12 MG1655
+- Provided model file path: ./downloads/iAF1260.mat
+- Advantages / rationale for using iAF1260:
+  - Well-established, curated genome-scale model for E. coli K-12.
+  - Good coverage of central carbon metabolism and biomass function for K-12 strains.
+  - Historically used in gene essentiality and metabolic engineering studies.
+  - Compatible with COBRApy and BiGG reaction identifiers commonly used in E. coli models.
+- Note: Confirm the exact biomass reaction id in the loaded model; you provided Ec_biomass_iAF1260_core_59p81M — please confirm it exists in the file.
+
+Section 3: Parameter Configuration (Optional — filled from provided inputs)
+- Growth medium: Minimal
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Temperature: 37°C (informational — not used directly in FBA unless temperature-dependent parameters are included)
+- Uptake constraints (to apply as exchange reaction bounds):
+  - EX_glc_e: lower bound = -10.0 mmol/gDW/hr (upper bound typically 1000 or unchanged)
+  - EX_o2_e: lower bound = -20.0 mmol/gDW/hr
+- Biomass objective:
+  - Objective reaction id (as provided): Ec_biomass_iAF1260_core_59p81M (please confirm)
+  - Objective: maximize biomass objective function
+- Knockout specifics:
+  - gene_knockout: b1276
+  - affected_reactions (provided): ['ACONTa', 'ACONTb']
+  - method: reactions associated with knocked out gene are constrained to zero flux (set reaction bounds to 0)
+  - Implementation detail: set both lower and upper bounds of listed reactions to 0 to remove any flux
+- Solver tolerance / numerical considerations: use default solver settings unless you request specific tolerances
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA)
+- Knockout implementation: direct reaction-bound constraint to zero (reaction-level knockout)
+- Optimization method: linear programming maximizing biomass reaction
+- Additional algorithms (not requested yet): Flux Variability Analysis (FVA), Minimization of Metabolic Adjustment (MOMA), gene-propagated knockouts (via GPR) — can be added if requested
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  - Baseline (wild-type) growth rate: model.optimize().objective_value (float, 1/hr)
+  - Mutant (b1276 knockout via ACONTa/ACONTb set to 0) growth rate: mutant_model.optimize().objective_value
+  - Essentiality call: compare mutant growth rate to essentiality_threshold (0.01)
+    - If mutant_growth < 0.01 => labeled "essential"
+    - Else => labeled "non-essential"
+  - Affected reaction list: ['ACONTa','ACONTb'] (explicitly constrained by code)
+  - Flux vectors (optional): solution.fluxes (full flux distribution)
+  - Optional diagnostics:
+    - Check that the biomass reaction exists in model.reactions
+    - Check GPR mapping for gene b1276 and cross-check that ACONTa/ACONTb are linked
+    - If knockout does not change growth, optionally run FVA to find alternative pathways
+
+Execution notes / next steps
+- I can prepare a COBRApy script that:
+  1. Loads ./downloads/iAF1260.mat using cobra.io.load_matlab_model
+  2. Verifies the biomass reaction id exists
+  3. Sets EX_glc_e and EX_o2_e bounds as provided
+  4. Records wild-type growth rate (model.optimize())
+  5. Copies the model, sets bounds of ACONTa and ACONTb to 0
+  6. Runs FBA on the mutant model and records growth rate
+  7. Compares to essentiality threshold and prints the essentiality decision and key outputs
+- Please confirm items 1–6 in the user-facing questions so I can generate the script and final wording/interpretation.

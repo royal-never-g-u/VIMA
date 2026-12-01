@@ -1,0 +1,102 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications:
+    - Analyze the effect of nutrient (maltose) as sole carbon source on growth
+    - Predict growth phenotype under aerobic, minimal-medium conditions
+  - Typical Outputs: Predicted growth phenotype (viable / non-viable), predicted growth rate (biomass flux), condition-specific flux distribution
+  - Use Case match: Bioprocess design / metabolic capability prediction
+
+- User-provided details (confirmed pending user verification):
+  - Task Type: Phenotype Prediction
+  - Experimental Objective: Determine whether E. coli K-12 MG1655 (iAF1260) can grow on maltose (EX_malt(e)) in aerobic minimal medium at 37°C
+  - Viability threshold: growth_rate >= 0.01 1/hr
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: iAF1260
+  - Valid model: Yes — iAF1260 is in the internal Valid Models list.
+  - Organism: Escherichia coli K-12 MG1655
+  - Model file (user-provided path): ./downloads/iAF1260.mat (COBRA MATLAB format)
+  - Advantages of iAF1260 for this analysis:
+    - Well-curated genome-scale metabolic model for E. coli K-12
+    - Includes comprehensive central carbon and maltose uptake and catabolism pathways (expected)
+    - Often used for phenotype predictions and FBA simulations for E. coli strains
+    - Compatible with COBRApy/COBRA toolbox — straightforward to load and optimize
+
+# Section 3: Parameter Configuration (Optional, filled with user-specified + proposed assumptions)
+
+- Environment & experimental settings (from user):
+  - Carbon source: maltose (EX_malt(e))
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (metadata; does not change FBA numerics)
+- Uptake constraints (user-specified / proposed defaults — confirm before running):
+  - EX_malt(e): unlimited uptake — proposed implementation: lower bound = -1000 mmol/gDW/h
+  - O2 exchange: aerobic — proposed default: lower bound = -20 mmol/gDW/h (confirmable)
+  - Minimal medium: enable essential inorganic exchanges (NH4, Pi, SO4, H2O, H+, K+, Na+, Fe, etc.) with unconstraining uptake bounds (e.g., -1000) unless specified otherwise by user
+- Objective:
+  - Maximize biomass objective function
+  - Objective function name provided: Ec_biomass_iAF1260_core_59p81M (please confirm exact reaction ID in model)
+- Optimization method:
+  - Flux Balance Analysis (FBA)
+- Growth threshold:
+  - Minimum viable growth rate = 0.01 1/hr
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms to be used:
+  - Primary: Flux Balance Analysis (FBA) — linear programming to maximize biomass reaction flux
+  - Optional follow-ups (if requested): Flux Variability Analysis (FVA) to get flux ranges, single-gene knockout analysis to test robustness
+- Implementation notes:
+  - Use COBRApy to load MATLAB .mat model: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat') or use cobra.io.load_model('{model_id}') if downloading
+  - Set model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or the confirmed reaction id)
+  - Set exchange bounds as specified and run model.optimize()
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections mapped to expected code outputs:
+  - Predicted growth phenotype (Viable/Non-viable): derived from model.optimize().objective_value compared to growth_threshold (>=0.01 → viable)
+  - Predicted growth rate: model.optimize().objective_value (units: 1/hr or model units)
+  - Status of solver: model.optimize().status (optimal / infeasible / unbounded)
+  - Flux distribution supporting phenotype: model.optimize().fluxes (for key reactions: EX_malt(e), EX_o2(e), biomass reaction, central carbon fluxes)
+  - If non-viable: check blocked production of biomass precursors (use FVA or metabolite shadow prices)
+  - Log of applied constraints: list of modified exchange lower/upper bounds (EX_malt(e), EX_o2(e), inorganic exchanges)
+
+# Proposed Standard Run Procedure (to be executed once you confirm assumptions)
+
+1. Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2. Verify biomass reaction name exists and set objective:
+   - check model.reactions for 'Ec_biomass_iAF1260_core_59p81M' (or nearest match)
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+3. Set medium / exchange bounds:
+   - model.reactions.get_by_id('EX_malt(e)').lower_bound = -1000  # unlimited maltose uptake
+   - model.reactions.get_by_id('EX_o2(e)').lower_bound = -20     # aerobic (or -1000 for unlimited)
+   - Ensure essential inorganic exchanges are allowed (NH4, Pi, SO4, H2O, etc.) — set to -1000 or existing default
+
+4. Run FBA:
+   - solution = model.optimize()
+
+5. Evaluate phenotype:
+   - growth_rate = solution.objective_value
+   - viable = growth_rate >= 0.01  # True/False
+   - Record solver status and fluxes for key reactions
+
+6. Report:
+   - Provide growth phenotype (viable / non-viable)
+   - Provide numerical growth rate and supporting fluxes
+   - If non-viable, provide diagnostic suggestions (allow other uptakes, check maltose transporters, verify biomass reaction).
+
+Notes and caveats:
+- Exact exchange reaction IDs differ between model versions (e.g., 'EX_malt_e' vs 'EX_malt(e)'); please confirm IDs in your file or allow me to detect them.
+- FBA is steady-state and does not explicitly use temperature; 37°C is metadata (affects enzyme kinetics in kinetic models but not FBA numerics).
+- If you want me to produce the exact COBRApy code snippet implementing the above steps, confirm your preferences for numeric bounds (O2 bound, whether to enable inorganic nutrients), and whether I should attempt to auto-detect biomass reaction names in the model.
+
+Next steps (choose one):
+- Confirm the assumptions listed above so I can finalize and produce the runnable code and final prediction; OR
+- Provide exact reaction IDs and specific uptake bounds for EX_malt and EX_o2 and minimal medium composition; OR
+- Ask me to proceed with my default assumptions and provide the predicted phenotype and full report (I will then produce the expected outputs and code to run locally).

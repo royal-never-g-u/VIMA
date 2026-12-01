@@ -1,0 +1,103 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected by user): Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+  - Objective: maximize biomass production (user-specified)
+  - Typical outputs expected: Flux vector, growth rate (objective_value), reaction fluxes, essential reactions (if further analyses added)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iAF1260
+  - Validation: iAF1260 is in the accepted model list.
+  - Biomass reaction (user-specified): Ec_biomass_iAF1260_core_59p81M (user please confirm exact match in file)
+- Advantages of iAF1260:
+  - Genome-scale reconstruction for E. coli K‑12; well-curated and widely used.
+  - Good coverage of central carbon metabolism and biomass formulation for predictive FBA.
+  - Compatible with common toolboxes (COBRApy, COBRA Toolbox) and has established parameter values (GAM/NGAM).
+  - Suitable for predicting growth rates, yields and pathway usage on alternate carbon sources such as succinate.
+
+# Section 3: Parameter Configuration (Optional — pending confirmation)
+
+User-provided experiment setup:
+- Carbon source: EX_succ(e)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (not explicitly used in typical stoichiometric FBA)
+- Uptake Constraints: No specific numeric uptake constraints provided by user
+- Objective: maximize biomass production
+- Objective function name: Ec_biomass_iAF1260_core_59p81M
+- Optimization method: FBA
+
+Pending / required items before running:
+1. Exchange reaction bounds (numeric values) — required to obtain a unique growth_rate.
+   - Suggested defaults (please confirm or replace):
+     - EX_succ_e (succinate): lower bound = -10 mmol gDW^-1 h^-1 (uptake), upper bound = 1000
+     - EX_o2_e (oxygen): lower bound = -20 mmol gDW^-1 h^-1, upper bound = 1000
+     - Inorganic nutrients to allow growth (M9-like minimal): EX_nh4_e = -1000, EX_pi_e = -1000, EX_so4_e = -1000, EX_h2o_e = -1000, EX_co2_e = -1000
+   - If you prefer alternative caps (e.g., -5 for succinate or a fully unlimited oxygen uptake), state them explicitly.
+
+2. Maintenance parameters:
+   - Use model defaults (recommended) or provide GAM/NGAM values if you want them changed.
+
+3. Confirm biomass reaction exact name in your model file.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithm planned: Flux Balance Analysis (FBA)
+  - Solver: user can choose (e.g., glpk, gurobi, cplex). COBRApy example uses glpk or optlang (user to install).
+- Optional additional analyses you may want to run later:
+  - Flux Variability Analysis (FVA) to get ranges for each flux at optimal growth.
+  - Single gene/reaction knockouts (gene knockout analysis) to identify essential genes.
+  - Pareto / trade-off analyses or robustness analysis.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report item -> Code output mapping:
+  - growth_rate -> solution.objective_value (units: 1/h)
+  - flux distribution -> solution.fluxes (flux vector; mmol gDW^-1 h^-1)
+  - uptake rates -> bounds and corresponding exchange fluxes in solution.fluxes (e.g., EX_succ_e flux)
+  - reaction essentiality (if requested) -> single_reaction_deletion or single_gene_deletion results
+
+# Actionable next steps / Deliverables I will produce once you confirm uptake bounds and biomass name:
+1. A ready-to-run COBRApy script that:
+   - Loads iAF1260 from an SBML/MAT file,
+   - Sets the specified exchange bounds (succinate, oxygen, and minimal medium),
+   - Sets objective to Ec_biomass_iAF1260_core_59p81M,
+   - Runs FBA,
+   - Prints growth_rate in the requested format (growth_rate: <value>),
+   - Writes full flux vector to a CSV output.
+
+2. Instructions for installing dependencies and running the script (COBRApy, solver recommendations).
+
+3. Example of how to interpret results and reproducibility notes (solver tolerance, seed not relevant for deterministic LP).
+
+Example COBRApy script template (will be customized after your confirmation):
+
+- Python / COBRApy commands (template — run locally):
+  - from cobra import io, Model, Reaction, Metabolite
+  - model = io.read_sbml_model('iAF1260.xml')  # or load .mat as appropriate
+  - # Set exchange bounds (example defaults)
+  - model.reactions.get_by_id('EX_succ_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+  - # Allow minimal nutrients
+  - model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000.0
+  - model.reactions.get_by_id('EX_pi_e').lower_bound = -1000.0
+  - model.reactions.get_by_id('EX_so4_e').lower_bound = -1000.0
+  - # Set objective
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  - solution = model.optimize()
+  - print(f'growth_rate: {solution.objective_value}')  # units: 1/h
+  - solution.fluxes.to_csv('iAF1260_fluxes_EX_succ_aerobic.csv')
+
+Notes:
+- If reaction IDs differ between your model file and this template, replace them with the exact IDs present in your file.
+- If you prefer different uptake bounds, replace the numeric values accordingly.
+
+Please reply with:
+- Confirm model iAF1260 and exact biomass reaction name present in your model file (or say “use model defaults”),
+- Choose uptake bounds: “Use defaults” (my recommended values above) or provide numeric values for EX_succ_e and EX_o2_e and any other exchanges you wish to restrict,
+- Confirm whether to keep model GAM/NGAM defaults or provide custom values,
+- Confirm output format: I will use growth_rate: <value> (h^-1) unless you request otherwise.
+
+After your confirmation I will finalize the checklist and provide the exact, ready-to-run script and final plan.

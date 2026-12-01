@@ -1,0 +1,132 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task type (selected): Flux Balance Analysis (FBA)
+
+- Core Purpose:
+  - Analyze flux distribution in a metabolic network under steady-state conditions.
+
+- Key Applications (relevant to this experiment):
+  - Calculate metabolic fluxes under (putative) optimal growth conditions.
+  - Predict maximum theoretical growth rate (biomass production).
+  - Predict flux distribution under anaerobic glucose minimal medium.
+
+- Typical Outputs:
+  - Flux vector, objective value (growth rate), reaction fluxes, potential blocked reactions.
+
+- Experimental setup summary (as provided by user):
+  - Organism: Saccharomyces cerevisiae S288C
+  - Model: iND750
+  - Carbon source: glucose
+  - Oxygen availability: anaerobic (EX_o2_e = 0)
+  - Medium type: minimal
+  - Temperature: 30°C (note: temperature not directly used in steady-state FBA unless kinetic/thermodynamic parameters are included)
+  - Objective: maximize biomass production
+  - Objective function: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+  - Optimization method: FBA
+  - Expected Result Type: growth_rate
+
+- Important biological note (model-predicted behavior):
+  - Under strict anaerobic minimal medium without supplementation of sterols and unsaturated fatty acids, S. cerevisiae cannot synthesize essential membrane components; iND750 (and similar yeast GEMs) typically predict no growth. Therefore expected growth_rate = 0 1/hr unless the medium includes sterol/unsat FA supplements or oxygen is available.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iND750 (confirmed valid)
+
+- Model organism: Saccharomyces cerevisiae S288C
+
+- Model availability check: iND750 is present in the validated model list.
+
+- Rationale for using iND750:
+  - iND750 is a well-established genome-scale reconstruction for S. cerevisiae with curated yeast-specific metabolism.
+  - Suitable for phenotype prediction, flux distribution analysis, and growth-rate optimization under various nutrient conditions.
+  - Contains biomass reaction(s) and exchange reactions necessary to model oxygen dependence for biosynthetic pathways (e.g., sterol and unsaturated fatty acid synthesis).
+
+- Advantages of iND750 for this task:
+  - Yeast-focused stoichiometry and biomass formulation tailored to S288C.
+  - Good for testing anaerobic vs aerobic metabolic capabilities and predicting auxotrophies that arise under oxygen limitation.
+
+# Section 3: Parameter Configuration (Optional — filled with provided info; gaps noted)
+
+- Provided / filled parameters:
+  - EX_o2_e = 0 mmol/gDW/hr (oxygen uptake disabled)
+  - Medium: minimal (unspecified list of allowed exchange reactions beyond glucose)
+  - Carbon source: glucose (exchange reaction to be specified; common ID: EX_glc__D_e or EX_glc_e depending on the model)
+  - Temperature: 30°C (not used directly in standard FBA)
+
+- Parameters that need user confirmation / are missing:
+  - Glucose uptake bound (typical default choices: -10 mmol/gDW/hr or -1000 for effectively unbounded). Please confirm numeric value and exchange reaction ID used in iND750 (often "EX_glc__D_e").
+  - Specific minimal medium composition (which EX_ reactions are allowed and their bounds).
+  - GAM and NGAM values: not provided (use model default parameters unless you want explicit values).
+  - Any supplements for anaerobic growth (ergosterol, oleate, etc.) and their uptake bounds? If not provided, model will likely predict growth_rate = 0.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms selected:
+  - FBA (linear programming maximizing objective function)
+- Proposed solver and implementation:
+  - COBRApy with a linear programming solver (e.g., glpk, gurobi, cplex). Example snippet provided below to run locally.
+- Optional additional analyses (if desired; not yet requested):
+  - Flux Variability Analysis (FVA) to determine ranges of fluxes at optimum.
+  - Reaction/gene essentiality (single gene knockout simulations).
+  - Parsimonious FBA (pFBA) to favor minimal total flux solutions.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Desired report items and corresponding code outputs:
+  - growth_rate -> model.objective value (1/hr)
+  - flux distribution -> solution.fluxes (reaction ID -> mmol/gDW/hr)
+  - blocked reactions or dead-ends -> reactions with zero feasible flux across conditions (via FVA or blocked reaction analysis)
+  - essential genes -> gene knockout simulation results (growth rate after in silico knockout)
+
+- Predicted growth_rate given current constraints (strict anaerobic + minimal, no supplements):
+  - Predicted growth_rate = 0 1/hr
+    - Reason: Oxygen-dependent biosynthetic pathways (sterols, unsaturated FAs) are required for biomass; with EX_o2_e = 0 and no external sterol/FA uptake, model cannot synthesize those biomass components.
+
+- Recommended adjustments if non-zero growth is desired under anaerobiosis:
+  - Add exchange uptake for sterols (e.g., EX_ergst_e or model-specific ergosterol exchange) and unsaturated fatty acids (e.g., EX_octa_decanoate or EX_ole_e depending on model naming) with reasonable uptake bounds (e.g., -0.1 to -1 mmol/gDW/hr) or allow uptake from medium.
+  - Alternatively, allow a small oxygen uptake (EX_o2_e = -0.1) to permit biosynthesis (if simulating microaerobic rather than strictly anaerobic).
+
+Reproducible COBRApy snippet to run locally (example; replace reaction IDs if your instance differs):
+
+- Setup notes:
+  - Ensure you have cobra and a solver installed (e.g., glpk or gurobi).
+  - Load iND750 SBML or JSON model.
+
+Example (pseudocode — run in your Python environment):
+
+from cobra.io import read_sbml_model
+from cobra.flux_analysis import pfba
+
+model = read_sbml_model("iND750.xml")  # or .json
+
+# 1) Set objective (if both reactions exist)
+model.objective = { "BIOMASS_SC4_bal": 1.0, "BIOMASS_SC4_bal_reverse_bb385": -1.0 }
+
+# 2) Set oxygen uptake to 0
+model.reactions.get_by_id("EX_o2_e").lower_bound = 0.0  # no uptake
+
+# 3) Set glucose uptake (example: -10 mmol/gDW/hr)
+model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10.0
+
+# 4) Ensure minimal medium exchanges are open (default in many models)
+# If you want strict minimal medium, close all exchanges except the allowed ones.
+
+# 5) Solve FBA
+solution = model.optimize()  # or use cobra.solvers.optimize
+growth_rate = solution.objective_value
+fluxes = solution.fluxes
+
+print("growth_rate =", growth_rate, "1/hr")
+# Export fluxes as needed
+
+Expected outcome when you run this with the specified strict anaerobic minimal medium (no supplement):
+- growth_rate = 0.0 1/hr
+- Flux distribution: zero biomass flux; potentially fermentative by-product fluxes may be zero if biomass flux is zero.
+
+If you confirm:
+- glucose uptake bound, and
+- whether you want sterol/oleate supplementation (and their uptake bounds),
+I will update the checklist to include those parameter values and include an alternative predicted growth_rate for that condition.
+

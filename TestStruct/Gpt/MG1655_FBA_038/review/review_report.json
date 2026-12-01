@@ -1,0 +1,49 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config was incomplete: only model_name and task_type were set; critical simulation parameters (uptake bounds, biomass objective selection, medium composition) were missing from the config.",
+    "Ambiguous/possibly incorrect carbon-source reaction ID in Input: user specified EX_glcn(e), which is nonstandard. Model iAF1260 commonly uses exchange IDs like EX_glc__D_e or EX_glcn_e depending on the file; the experiment must set the exact exchange ID present in the loaded model.",
+    "No explicit uptake bounds were provided in the original Config. Relying on implicit/unrecorded defaults can cause reproducibility problems (and different solvers/environments may have different defaults).",
+    "Biomass objective name specified in Input (Ec_biomass_iAF1260_core_59p81M) was not clearly enforced in the Config / report — report referenced inconsistent biomass names (BIOMASS_reaction vs Ec_biomass...). Objective selection should be explicit in the config.",
+    "Medium composition not fully specified. Minimal medium requires permissive exchange bounds for essential ions (NH4, Pi, SO4, K, Mg etc.); these were not recorded in the Config.",
+    "Missing solver/environment metadata (solver name/version) in Config which impacts exact numeric reproducibility.",
+    "Minor inconsistency in report: reported 'Growth Reduction (vs Aerobic): 39.4%' conflicts with numeric growth values; indicates a reporting/calculation mismatch to be fixed for clarity."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "E. coli",
+    "GLUCOSE_UPTAKE": -10.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "CARBON_SOURCE": "glucose",
+    "BIOMASS_REACTION_ID": "Ec_biomass_iAF1260_core_59p81M",
+    "ESSENTIAL_EXCHANGE_BOUNDS": {
+      "EX_nh4_e": -1000.0,
+      "EX_pi_e": -1000.0,
+      "EX_so4_e": -1000.0,
+      "EX_k_e": -1000.0,
+      "EX_mg2_e": -1000.0,
+      "EX_h_e": -1000.0,
+      "EX_h2o_e": -1000.0
+    },
+    "GLUCOSE_EXCHANGE_IDS_TO_CHECK": [
+      "EX_glc__D_e",
+      "EX_glcn_e",
+      "EX_glc_e",
+      "EX_glcn__D_e"
+    ],
+    "NOTES": "Set the exchange reaction ID for glucose to the exact ID found in the loaded model (one of the listed candidates). Uptake bounds are negative numbers. If you want a stricter M9-like minimal medium, restrict ESSENTIAL_EXCHANGE_BOUNDS to -10 or -100 as desired."
+  },
+  "corrected_instructions": "Append these plain-language steps to the original checklist before regenerating the experiment:\n1) Explicitly set the biomass objective to 'Ec_biomass_iAF1260_core_59p81M' in the model prior to optimization. Do not rely on model default objective naming. 2) Confirm the exact glucose exchange reaction ID present in your iAF1260 model (check model.reactions for IDs such as EX_glc__D_e, EX_glcn_e, or EX_glc_e). Use that exact ID when applying bounds. 3) Set glucose uptake lower bound to -10.0 mmol/gDW/h (GLUCOSE_UPTAKE = -10.0). 4) For aerobic runs set oxygen exchange lower bound to -20.0 mmol/gDW/h (OXYGEN_UPTAKE = -20.0). For anaerobic runs set it to 0.0. 5) Ensure minimal medium ions are allowed: set exchange lower bounds for NH4, Pi, SO4, K, Mg2+, H+, H2O to a permissive uptake (e.g., -1000 or -100) unless you want a more constrained minimal medium. 6) If your solver or pipeline requires GAM/NGAM parameters, set GAM = 59.81 (iAF1260 default) and leave NGAM as model default unless you intentionally change it. 7) Record solver name and version (e.g., glpk_cvxopt, gurobi 9.x) in the run metadata. 8) Run FBA (LP solver) and read the growth rate from solution.objective_value; save solution.fluxes to reproduce flux distribution. 9) After the run, validate reported summary stats (e.g., percent reductions) by computing them from numeric growth values to avoid reporting mismatches. 10) Keep the corrected_config JSON alongside results for reproducibility.",
+  "corrections_made": [
+    "1. Added explicit glucose uptake bound GLUCOSE_UPTAKE = -10.0 mmol/gDW/h (within physiological range for E. coli).",
+    "2. Added explicit oxygen uptake bound OXYGEN_UPTAKE = -20.0 mmol/gDW/h to represent aerobic conditions.",
+    "3. Explicitly set biomass reaction ID to Ec_biomass_iAF1260_core_59p81M to match user request and ensure correct objective.",
+    "4. Added GAM = 59.81 (iAF1260 value) to the config so energy maintenance is explicit and reproducible.",
+    "5. Added essential minimal-medium exchange bounds (NH4, Pi, SO4, K, Mg2+, H+, H2O) so model is feasible and reproducible.",
+    "6. Flagged ambiguous glucose exchange IDs and provided a small list to check and select the exact one present in the model file."
+  ],
+  "explanation": "The original run succeeded but the configuration saved was incomplete and ambiguous, which risks non-reproducibility and potential misinterpretation. Main problems were: (1) the Config only recorded the model name and task type, not the uptake bounds or explicit biomass objective; (2) the carbon-source exchange ID in the Input was ambiguous (EX_glcn(e)), so we must use the exact exchange ID in the model (commonly EX_glc__D_e or EX_glcn_e); (3) the minimal medium composition was not explicitly recorded. To fix this I added explicit, biologically reasonable uptake bounds for glucose (-10 mmol/gDW/h) and oxygen (-20 mmol/gDW/h), set the biomass objective to the user-specified Ec_biomass_iAF1260_core_59p81M, included GAM=59.81 consistent with iAF1260, and ensured essential ion exchanges are allowed. These changes preserve the user's intentions while making the simulation parameters explicit and reproducible."
+}

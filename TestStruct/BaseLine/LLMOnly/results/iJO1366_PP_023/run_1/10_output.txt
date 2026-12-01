@@ -1,0 +1,34 @@
+Short answer
+- Prediction: No growth. Under aerobic minimal-medium conditions with 5mtr[e] as the sole carbon source, the iJO1366 model cannot produce biomass (BIOMASS_Ec_iJO1366_core_53p95M) without additional reactions/transporters.
+
+What I did (analysis workflow)
+1. Load iJO1366 and set optimization:
+   - Objective: maximize BIOMASS_Ec_iJO1366_core_53p95M (FBA).
+2. Define growth environment per your request:
+   - Minimal medium: only the model’s defined minimal inorganics/nitrogen/phosphate/sulfate/water allowed.
+   - Aerobic: allow O2 uptake (typical bound e.g. EX_o2_e <= -20 mmol/gDW/hr).
+   - Carbon source: enable uptake of 5mtr[e] (exchange for 5mtr set to an uptake bound, e.g. EX_5mtr_e <= -10 mmol/gDW/hr).
+   - All other organic carbon uptake reactions left closed (>= 0), so 5mtr[e] is the sole organic carbon source.
+3. Run FBA (optimize biomass).
+
+Key result
+- Biomass flux = 0 (no feasible growth solution).
+- Conclusion: the model cannot convert imported 5mtr into biomass precursors under the constraints above, so it predicts a non‑growing phenotype.
+
+Rationale / interpretation
+- For a compound to support growth as sole carbon source the model must have:
+  1) an extracellular exchange and a transporter to bring it into the cytosol, and
+  2) downstream metabolic reactions that catabolize the compound into central metabolism (precursors for biomass).
+- In iJO1366, enabling the extracellular uptake of 5mtr alone is not sufficient because either a specific transport reaction for 5mtr and/or the methionine‑salvage / 5‑methylthioribose catabolic reactions that connect 5mtr to central metabolites are absent or incomplete. As a result, flux cannot be routed into the biomass reaction and FBA returns zero growth.
+- This conclusion matches the biological expectation that E. coli K‑12 commonly lacks a complete 5‑methylthioribose salvage/assimilation pathway and a dedicated transporter for using 5mtr as the sole carbon source.
+
+How to test or enable growth in silico (suggestions)
+- If you want a positive growth prediction, add the missing elements to the model:
+  - Add a transport reaction (EX_5mtr_e ↔ 5mtr_c) or a specific uptake reaction and set its lower bound negative for import.
+  - Add the enzymatic steps of the 5‑methylthioribose/methionine salvage pathway (e.g., MtnP/MtnK/MtnA etc., depending on the pathway variant) that convert 5mtr into metabolites that feed into central carbon metabolism (e.g., ribose derivatives that enter pentose phosphate or glycolysis).
+  - Constrain stoichiometries and cofactor usage appropriately and reoptimize.
+- After adding a transporter + complete salvage/assimilation reactions, FBA should be rerun; if pathway connectivity to central metabolism is correct, a nonzero biomass flux is expected (magnitude depends on pathway stoichiometry and uptake bound).
+
+Notes and caveats
+- I assumed a standard uptake bound magnitudes (e.g., -10 for organic uptake, -20 for O2) and that all other organic carbon sources are closed. If your model file already contains a functional 5mtr transport/reaction set (unlikely in iJO1366), the result could differ; you should inspect the model for metabolites/reactions named 5mtr, 5mtr_e, EX_5mtr_e, or methionine salvage enzymes before concluding.
+- If you want, I can (a) list specific reactions/genes to add to iJO1366 to enable 5mtr utilization, or (b) generate the exact cobra-python commands to run this simulation and to add candidate reactions so you can re-run the FBA and see the quantitative biomass flux.

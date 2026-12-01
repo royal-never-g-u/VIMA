@@ -1,0 +1,107 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- User-stated overall goal:
+  - Perform a Phenotype Prediction Analysis on the e_coli_core metabolic model for Escherichia coli K-12 with glucose as carbon source, aerobic minimal medium at 37°C, and EX_glc__D_e = -10 mmol/gDW/hr. Objective is to maximize biomass (Biomass_Ecoli_core) using FBA. growth_threshold = 0.01 1/hr.
+- Classification (selected category):
+  - Phenotype Prediction
+- Mapping to category details:
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications in this experiment:
+    - Predict growth phenotype under minimal aerobic glucose conditions
+    - Determine growth capability by evaluating biomass production rate
+  - Typical Outputs expected:
+    - Growth phenotype (growth/no-growth)
+    - Predicted growth rate (1/hr)
+    - Flux distribution (optional)
+  - Use Case:
+    - Bioprocess design / basic phenotype prediction
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user:
+  - Requested: e_coli_core (local file ./downloads/e_coli_core.mat)
+- Valid-model list check:
+  - Closest valid model name in internal list: E_coli_Core (case-insensitive match accepted). The provided local .mat file will be used.
+  - Status: ACCEPTED (using provided local file)
+- Rationale (from user): Escherichia coli K-12 phenotype prediction on glucose minimal medium.
+- Advantages of using E_coli_Core for this task:
+  - Small, well-curated core model of E. coli central metabolism — fast to load and solve.
+  - Contains key glycolysis, TCA, pentose phosphate and biomass reaction enabling quick phenotype predictions.
+  - Minimal complexity reduces ambiguity for growth/no-growth classification and is standard for teaching and benchmarking.
+- Note / Caveats:
+  - Biomass reaction ID must be confirmed (user-provided name: Biomass_Ecoli_core). If the ID differs in the .mat file, script will auto-detect or user should provide exact name.
+
+# Section 3: Parameter Configuration (Optional — filled where specified)
+
+- Organism: Escherichia coli K-12
+- Temperature: 37°C (informational; not directly used in standard FBA)
+- Medium type: minimal
+- Carbon source: glucose
+- Uptake constraints (user-specified):
+  - EX_glc__D_e lower_bound = -10.0 mmol/gDW/hr (set)
+- Oxygen availability (user-specified: aerobic) — numeric bound NOT specified by user:
+  - Pending user confirmation. Suggested defaults:
+    - Option A (recommended constrained aerobic): EX_o2_e lower_bound = -20 mmol/gDW/hr
+    - Option B (unconstrained): EX_o2_e lower_bound = -1000 mmol/gDW/hr (effectively unlimited)
+  - Action required: user to confirm which option to use, or provide a different numeric bound.
+- Other exchange reactions:
+  - Use model defaults for essential inorganic ions (NH4, Pi, SO4, etc.) unless user specifies otherwise.
+- Maintenance parameters:
+  - GAM/NGAM not provided; model default GAM/NGAM values will be used from the loaded model.
+- Growth threshold:
+  - growth_threshold = 0.01 1/hr (user-specified). Growth decision rule: growth if predicted biomass flux >= 0.01.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithm chosen by user:
+  - Flux Balance Analysis (FBA) — Optimization method: maximize biomass production.
+- Objective function:
+  - User-specified: Biomass_Ecoli_core (to be set as model objective)
+  - If ID mismatch, script will search for reaction names containing "biomass" and set the most likely candidate.
+- Additional analyses (optional, not yet requested):
+  - Flux Variability Analysis (FVA) to test robustness of growth solution
+  - Single-reaction/gene knockouts to test essentiality (not requested)
+- Implementation notes:
+  - COBRApy commands to be used; model loading from local MATLAB .mat file via cobra.io.load_matlab_model('./downloads/e_coli_core.mat') or cobra.io.load_model if downloading.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Desired report contents and mapping to code outputs:
+  - Predicted growth phenotype (growth/no-growth):
+    - Map to: solution.objective_value >= growth_threshold ? "growth" : "no growth"
+  - Predicted growth rate:
+    - Map to: solution.objective_value (1/hr)
+  - Flux distribution snapshot:
+    - Map to: solution.fluxes (pandas Series) — include key reaction fluxes or full table
+  - Objective reaction checked:
+    - Map to: model.objective.expression and solution.objective_value
+  - Diagnostic checks:
+    - Map to: solution.status (optimal/infeasible/unbounded), and printing of any blocked reactions if necessary
+- Example final decision logic (to be implemented in script):
+  - solution = model.optimize()
+  - growth_rate = float(solution.objective_value)
+  - growth_bool = growth_rate >= 0.01
+  - Report: growth_bool, growth_rate, optionally top fluxes and fluxes of key exchange reactions (EX_glc__D_e, EX_o2_e, biomass)
+
+# Suggested COBRApy workflow (snippet to run once you confirm oxygen bound and biomass ID)
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+- Set uptake bounds:
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0   # or user-confirmed value
+- Set objective:
+  - model.objective = 'Biomass_Ecoli_core'   # or auto-detect biomass reaction
+- Run FBA:
+  - solution = model.optimize()
+- Report / Decision:
+  - growth_rate = solution.objective_value
+  - growth = growth_rate >= 0.01
+  - print growth decision and growth_rate; optionally save solution.fluxes to CSV
+
+# Pending user confirmations (action items)
+- Confirm local file path use: ./downloads/e_coli_core.mat (yes/no)
+- Confirm EX_o2_e bound: accept default -20 or supply a numeric value / choose unconstrained
+- Confirm biomass reaction ID: "Biomass_Ecoli_core" exact or allow auto-detect
+
+Notes:
+- I will not attempt to run the model until you confirm the oxygen uptake bound and the use of the provided .mat file. After your confirmation I will produce the final plan plus the exact COBRApy script that you can run locally (or I can run it if you instruct and provide execution permission).

@@ -1,0 +1,65 @@
+Summary / next steps — I cannot run the model until you confirm a few choices
+
+1) Yeast5 availability
+- Yeast5 is not available in the supported model list. I cannot simulate on Yeast5 unless you provide the exact model file. Recommended alternative: iMM904 (well-annotated S. cerevisiae reconstruction compatible with COBRApy). Please confirm:
+  - (A) Accept using iMM904 (recommended), or
+  - (B) Upload a Yeast5 model file (SBML/MAT) / provide a download URL.
+
+2) Biomass reaction mapping
+- You specified objective BIOMASS_SC5_notrace. That ID may not exist in iMM904. Options:
+  - Use the model-native biomass reaction (e.g., biomass_iMM904) if BIOMASS_SC5_notrace is absent, or
+  - Provide the stoichiometry/ID for BIOMASS_SC5_notrace to add or map it to the model.
+Please confirm which option.
+
+3) Medium / uptake rates (you did not give explicit bounds)
+- To run an aerobic glucose minimal-medium FBA I will need to set exchange bounds. Typical choices I would use unless you give other values:
+  - EX_glc__D_e (glucose) lower bound = -10 mmol/gDW/h
+  - EX_o2_e (oxygen) lower bound = -20 mmol/gDW/h
+  - Open essential inorganic exchanges (NH4, Pi, SO4, H2O, H+) with model defaults
+If you accept these defaults say so; otherwise provide specific uptake rates or “leave unconstrained”.
+
+4) Knockout implementation and essentiality rule
+- I will perform a GPR-based gene deletion of YDR037W (standard: remove gene from model and apply GPR to knock out associated reactions).
+- Essentiality decision rule (you specified): KO_growth / WT_growth < 0.05 → essential; otherwise non-essential.
+
+What I will produce once you confirm choices A/B and biomass/medium:
+- Wild-type FBA result: optimal growth (1 value)
+- KO (YDR037W) FBA result: optimal growth (1 value)
+- Growth ratio = KO / WT and classification (essential / non-essential)
+- List of reactions disabled/affected by the KO (GPR mapping)
+- Short interpretation (possible alternative pathways or reasons if non-lethal)
+- COBRApy-compatible commands used (so you can reproduce)
+
+Suggested COBRApy workflow (I will run this after you confirm):
+- Pseudocode / exact commands you can expect me to run
+  from cobra import io, Model, Reaction, Metabolite, flux_analysis
+  model = io.load_model('iMM904')  # if you accept iMM904
+  # set objective (map BIOMASS_SC5_notrace → model biomass if needed)
+  model.objective = 'biomass_iMM904'  # or BIOMASS_SC5_notrace if present
+  # set medium / uptake bounds
+  model.reactions.EX_glc__D_e.lower_bound = -10.0
+  model.reactions.EX_o2_e.lower_bound = -20.0
+  # enable essential inorganic exchanges as needed (model defaults)
+  # WT FBA
+  wt_solution = model.optimize()
+  wt_growth = wt_solution.objective_value
+  # Gene knockout
+  with model as mod:
+      cobra.manipulation.delete_model_genes(mod, ['YDR037W'])
+      ko_solution = mod.optimize()
+      ko_growth = ko_solution.objective_value
+  growth_ratio = (ko_growth / wt_growth) if wt_growth and wt_growth > 0 else 0.0
+  classification = 'essential' if growth_ratio < 0.05 else 'non-essential'
+
+Potential issues I will check and handle
+- YDR037W not present in the model gene list — I will report that and treat as “no effect” unless mapped.
+- Complex GPRs (isoenzymes / multi-subunit enzymes) — I will list reactions changed and whether the change was due to AND/OR logic (i.e., removing a subunit vs. all isoenzymes).
+- If WT growth is zero under the chosen medium/objective, essentiality cannot be determined; I will report that and suggest medium/uptake fixes.
+
+Please reply with one of the following so I can execute the run and give results:
+- Confirm: “Use iMM904; use model biomass; accept uptake defaults (glc=-10, o2=-20)” — I will run and report essentiality.
+- Or: “Use iMM904; use model biomass; change uptake to …” (specify numbers).
+- Or: “I will provide Yeast5 model file” (attach or give URL).
+- Or: any other instruction (mapping BIOMASS_SC5_notrace manually, different threshold, additional outputs).
+
+Once you confirm, I will run the analysis and return the WT growth, KO growth, growth ratio, essentiality call, and concise interpretation.

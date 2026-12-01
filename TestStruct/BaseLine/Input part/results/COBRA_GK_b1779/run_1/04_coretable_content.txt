@@ -1,0 +1,104 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Classified Task Type:
+  - Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockout(s) on cell growth and metabolism.
+
+- Key Applications (selected):
+  - Identify essential and non-essential genes for survival.
+  - Analyze impact of gene knockout on metabolite synthesis and growth rate.
+  - Predict synthetic lethality and alternative pathways disabled by deletion.
+
+- Typical Outputs:
+  - Growth rates (WT and mutant), essential gene list, flux distributions, reaction knockout list.
+
+- Use Case for this experiment:
+  - Determine whether gene b1779 is essential for growth of E. coli K-12 on minimal glucose aerobic medium at 37°C, using FBA.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen (user-provided):
+  - e_coli_core (matched to supported model: E_coli_Core)
+
+- Model source / local file:
+  - Local file path (user-provided): ./downloads/e_coli_core.mat
+  - Recommended load command (COBRApy): cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  - Alternative: cobra.io.load_model('e_coli_core') to download from BiGG if local file not available.
+
+- Rationale / advantages of E_coli_Core:
+  - Small, well-curated core model for E. coli K-12: fast to optimize and ideal for single-gene knockout teaching/diagnostics.
+  - Contains central carbon metabolism and biomass reaction suitable for core essentiality tests.
+  - Low complexity reduces confounding alternative pathways found in genome-scale reconstructions, making interpretation of single-gene effects clearer and faster.
+
+- Model verification steps to include in protocol:
+  - Confirm model contains the objective reaction "Biomass_Ecoli_core" (or identify actual biomass reaction name).
+  - Confirm the gene b1779 exists in model.genes (and the gene-reaction associations).
+
+# Section 3: Parameter Configuration (Optional — pending confirmation)
+
+- Experimental conditions (user-provided):
+  - Organism: Escherichia coli K-12
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium: minimal
+  - Temperature: 37°C (note: temperature not used directly by stoichiometric FBA; included as metadata)
+
+- Proposed formal parameters and defaults (please confirm):
+  - Objective: maximize biomass production
+  - Objective function: "Biomass_Ecoli_core" (use model default if not present)
+  - Uptake constraints: (user did not specify numeric values; propose defaults)
+    - Glucose exchange (EX_glc or EX_glc__D_e): lower bound = -10 mmol gDW^-1 h^-1 (uptake)
+    - Oxygen exchange (EX_o2_e or EX_o2): lower bound = -20 mmol gDW^-1 h^-1 (uptake)
+    - All other exchange bounds left as model defaults (typically closed except essential nutrients)
+  - Maintenance parameters: use model defaults for GAM/NGAM unless you request changes.
+
+- Gene knockout specifics:
+  - gene_knockout: b1779
+  - method: delete gene and constrain associated reactions to zero (remove reactions whose GPR becomes false)
+  - Implementation details: set bounds of reactions associated exclusively with gene b1779 to 0 (or use the model.genes.get_by_id(...).knock_out() utility if using COBRApy)
+
+- Essentiality threshold (user-provided):
+  - essentiality_threshold = 0.01 1/hr
+  - Interpretation pending confirmation: assume absolute threshold (mutant growth < 0.01 1/hr considered essential) unless you request relative threshold.
+
+# Section 4: The Experimental Algorithms (Optional — pending confirmation)
+
+- Primary algorithm:
+  - FBA (Flux Balance Analysis) to maximize biomass.
+
+- Gene deletion algorithm:
+  - Single-gene deletion: evaluate gene GPRs and remove or constrain reactions whose expression depends strictly on the deleted gene. Re-run FBA on the knockout model.
+
+- Optional additional analyses I recommend (confirm if desired):
+  - Flux Variability Analysis (FVA) around the optimum to assess alternative flux routes.
+  - Reaction essentiality mapping (list reactions removed/blocked by deletion).
+  - Minimal cut sets or synthetic lethality screens if you want combinatorial deletions later.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections mapped to code outputs:
+  - Baseline (WT) growth rate: model.optimize().objective_value
+  - Mutant (b1779 KO) growth rate: ko_model.optimize().objective_value
+  - Decision (essential vs non-essential): compare mutant growth to essentiality_threshold (0.01 1/hr) — include numeric values.
+  - Flux distributions: model.solution.fluxes and ko_model.solution.fluxes for key reactions.
+  - Blocked reactions / reaction list disabled by the knockout: list of reactions set to zero due to KO and those with zero flux in the KO solution.
+  - Gene presence check: verification output indicating whether b1779 exists in model.genes and the GPRs affected.
+
+- Reporting template (to be used after execution):
+  - Table: WT growth (1/hr), KO growth (1/hr), essentiality verdict (essential/non-essential), absolute difference, relative percent change.
+  - Detailed list: Reactions disabled by KO, major flux shifts (>X% change), FVA ranges (optional).
+
+Notes / Next steps:
+- Please confirm items 1–5 from the conversation above, especially:
+  - Use local file ./downloads/e_coli_core.mat? (yes/no)
+  - Interpret essentiality_threshold as absolute (<0.01 1/hr) or relative?
+  - Accept default uptake bounds for glucose and oxygen (glc = -10, o2 = -20) or provide your numbers?
+  - Confirm gene ID b1779 is the identifier used in your model.
+  - Confirm objective name "Biomass_Ecoli_core" or allow automatic detection of biomass reaction.
+
+After you confirm, I will:
+- Provide the final, ready-to-run COBRApy script (with checks and fallbacks).
+- Provide the exact sequence of commands and the final report template populated with placeholders for results and interpretation logic you can run locally.
+- If you run the script and paste the WT and KO growth values here, I will finalize the essentiality verdict and interpret flux changes.

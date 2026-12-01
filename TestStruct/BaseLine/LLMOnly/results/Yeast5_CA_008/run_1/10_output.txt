@@ -1,0 +1,97 @@
+Summary
+I could not run the Yeast5 model here, so I present a detailed, reproducible constraint‑based analysis plan plus a reasoned, mechanistic prediction of the results you would obtain when you run FBA with the BIOMASS_SC5_notrace objective under the two nitrogen regimes. I also list the specific model reactions and metrics to inspect and the expected qualitative/quantitative effects of nitrogen limitation vs nitrogen excess for Saccharomyces cerevisiae (BY4741) on glucose aerobic minimal medium at 30°C.
+
+Assumptions used for the analysis
+- Using the Yeast5 model and the BIOMASS_SC5_notrace biomass reaction.
+- Medium: minimal with glucose as sole carbon source and O2 available (aerobic). Typical exchange ids: EX_glc__D_e (glucose), EX_o2_e (oxygen), EX_nh4_e (ammonium). If the loaded model has different ids, use their equivalents.
+- BY4741 genotype: his3Δ1, leu2Δ0, met15Δ0, ura3Δ0 — in practice this strain requires supplementation of those auxotrophic nutrients; if you want to model BY4741 exactly add those uptakes to the medium. If using a prototrophic Yeast5 model, minimal medium includes ammonium as N-source and no auxotrophic supplements are required.
+- Baseline (nitrogen_excess): allow ammonium uptake unconstrained (set EX_nh4_e lower bound large negative, e.g., -1000 mmol·gDW^-1·h^-1).
+- Test (nitrogen_limited): constrain ammonium uptake to a low finite rate (example values: -1 or -2 mmol·gDW^-1·h^-1). You should choose a biologically reasonable limit; I use -1 mmol·gDW^-1·h^-1 as an illustrative “N‑limited” case.
+- Keep glucose uptake at a physiologically reasonable bound for aerobic growth (example: EX_glc__D_e lower bound -10 mmol·gDW^-1·h^-1) so carbon is not the limiting nutrient unless you wish to probe carbon–nitrogen tradeoffs.
+- Objective: maximize BIOMASS_SC5_notrace using FBA.
+
+Experimental protocol to run (high level)
+1. Load Yeast5 and set objective to BIOMASS_SC5_notrace.
+2. Set aerobic glucose minimal medium: EX_glc__D_e = -10 (example), EX_o2_e = -20 (sufficent), all other exchange bounds zero except ammonium:
+   - Baseline (nitrogen_excess): EX_nh4_e = -1000 (or unbounded uptake)
+   - Test (nitrogen_limited): EX_nh4_e = -1 (example)
+3. Run FBA for each condition and record:
+   - Optimal objective (growth rate, flux through BIOMASS_SC5_notrace)
+   - Fluxes of:
+     - EX_eth_e (ethanol), EX_co2_e, EX_ac_e (acetate), EX_glyc_e or glycerol (if present)
+     - NH4 assimilation: GLN1 (glutamine synthetase), GDH1/GDH2 (glutamate dehydrogenase)
+     - Central carbon fluxes: glycolysis (PFK, PGK), TCA (CS, IDH, AKGDH), respiratory NADH oxidase complexes
+     - Key amino-acid biosynthetic reactions for glutamate, glutamine, branched-chain, aromatic pathways
+   - Shadow prices / duals for nutrient exchange reactions (especially EX_nh4_e and EX_glc__D_e)
+   - Optionally perform FVA or single reaction deletion on highly changed reactions
+4. Compare flux distributions between baseline and nitrogen-limited solutions (compute fold-changes and identify reactions with largest absolute changes).
+
+Expected / predicted outcomes (qualitative and approximate quantitative behavior)
+A. Growth rate (biomass flux)
+- Baseline (nitrogen_excess): the model will find a maximal biomass flux consistent with available carbon/oxygen and internal stoichiometry. Typical aerobic S. cerevisiae FBA biomass rates on glucose minimal medium lie in the ~0.2–0.4 h^-1 range depending on glucose uptake constraint and biomass definition. Expect a nonzero, relatively high biomass flux.
+- Nitrogen_limited (EX_nh4_e limited to ~-1 mmol·gDW^-1·h^-1): biomass flux will drop substantially relative to baseline. In FBA with growth objective, nitrogen uptake often scales roughly proportionally to growth until another resource becomes limiting, so a severe NH4 restriction can decrease biomass flux by tens of percent to >80%, depending on chosen NH4 bound and glucose supply. Example: if baseline growth ~0.35 h^-1, limiting NH4 to 1 mmol·gDW^-1·h^-1 might reduce growth to ~0.08–0.18 h^-1 (order‑of‑magnitude and direction expected; exact numbers require running the model).
+
+Interpretation: nitrogen_availability is a limiting constraint that reduces achievable biomass and becomes the growth-limiting factor until its bound is relaxed.
+
+B. Ammonium assimilation and nitrogen metabolism
+- Flux through glutamine synthetase (GLN1) and glutamate dehydrogenase (GDH1/GDH2) will decrease in absolute terms under nitrogen limitation (less flux available to assimilate NH4 into amino acids).
+- Downstream amino-acid biosynthesis pathways will carry lower flux (especially those that demand large N input, e.g., arginine, lysine, branched-chain and aromatic amino acids).
+- Shadow price (dual) of EX_nh4_e is expected to be strongly negative in the nitrogen-limited solution: limiting one unit of NH4 uptake would increase the objective substantially (i.e., NH4 is growth-limiting).
+
+Interpretation: limiting N reduces the cell’s capacity to synthesize amino acids and proteins; the model will shift flux away from biosynthesis that requires nitrogen.
+
+C. Carbon metabolism and overflow metabolites
+- With constant glucose supply, lowering biomass demand for carbon skeletons (because of limited N) leaves surplus carbon that cannot be incorporated into biomass. The model will channel excess carbon into secretion/overflow products. Expect increases in:
+  - Ethanol secretion (EX_etoh_e) — yeast display overflow metabolism (Crabtree effect) when carbon intake exceeds biosynthetic demand even aerobically.
+  - Glycerol, acetate, and possibly organic acids secretion may increase to balance redox and carbon overflow.
+- TCA cycle flux (and respiratory NADH oxidation) might decrease relative to baseline because less carbon needs to be fully oxidized for biosynthesis-derived precursors and ATP. Alternatively, if maintenance ATP demand persists, some respiration remains, but overall biosynthesis-coupled TCA flux declines.
+
+Interpretation: nitrogen limitation decouples carbon uptake from biomass synthesis, increasing overflow fermentation/secretion and reducing flux into anabolic pathways and TCA.
+
+D. Energy and cofactor usage
+- NADPH consumption in biosynthetic reactions (e.g., amino-acid synthesis) drops when nitrogen is limited; this can change the redox and cofactor balance. The model may reroute fluxes to maintain NAD(P)H balance: e.g., altered flux through pentose phosphate pathway or glycerol production changes to regenerate NAD+.
+- ATP demand for biomass synthesis decreases with growth; ATP maintenance flux (if present) remains, so per‑unit carbon energy costs shift.
+
+Interpretation: cofactor fluxes change and the model will re-balance redox/ATP according to decreased anabolic demand.
+
+E. Alternative nitrogen sources and uptake
+- If the model contains alternative external nitrogen sources (amino acids, urea, nitrate), in nitrogen-limited simulations the optimizer may import usable alternative N sources (if allowed) to rescue growth. If none are available, growth decline is steeper.
+- For BY4741, if auxotrophic supplements are required and not present, you must add them to the medium; otherwise model may predict zero growth regardless of ammonium.
+
+Interpretation: allowance for alternative N sources can mitigate the effect of ammonium limitation; model outcomes depend strongly on medium composition.
+
+F. Flux variability and robustness
+- FVA will show that under nitrogen limitation many biosynthetic reaction fluxes have reduced allowable ranges and the solution becomes more constrained (fewer alternative routes to produce amino-acid precursors).
+- Key bottlenecks: GLN1, GDH, and any transporters for allowed external nitrogen sources will show up as critical.
+
+Concrete diagnostic values to extract (when you run the model)
+- Biomass flux (BIOMASS_SC5_notrace) baseline vs limited (absolute and % change).
+- EX_nh4_e shadow price (dual) and reduced cost for biomass reaction.
+- Flux change (%) in GLN1, GDH1/GDH2, key amino-acid syntheses (ARG, LYS, ILE/LEU/VAL), ethanol and glycerol exchange fluxes.
+- TCA fluxes (CS, IDH) and glycolytic fluxes (PFK, PYK) comparison.
+- Total secretion carbon (sum of carbon in ethanol, acetate, glycerol) as fraction of glucose uptake.
+
+Suggested numeric example to try (so you can reproduce):
+- Baseline: EX_glc__D_e = -10; EX_o2_e = -20; EX_nh4_e = -1000 → run FBA → record biomass = μ_baseline.
+- Nitrogen limited: same but EX_nh4_e = -1 → run FBA → record biomass = μ_limited.
+- Compute effect size: (μ_baseline - μ_limited) / μ_baseline × 100%.
+
+Typical qualitative outcome you will likely observe when you run these:
+- μ_limited << μ_baseline (large decrease).
+- Ethanol and other overflow secretion fluxes increase (or at least do not decrease proportionally).
+- Fluxes in amino-acid biosynthetic reactions and ammonia-assimilation enzymes drop markedly.
+- Shadow price for EX_nh4_e is large in magnitude indicating strong growth limitation by nitrogen.
+
+Limitations and notes
+- Exact numbers depend on the model’s biomass stoichiometry (BIOMASS_SC5_notrace), uptake bounds for glucose and oxygen, and whether BY4741 auxotrophies are enforced. If Yeast5 biomass contains particular amino-acid quotas, nitrogen limitation will impact biomass more severely if the biomass reaction is nitrogen‑rich.
+- The model usually does not represent regulatory responses (e.g., upregulation of scavenging pathways, autophagy), so physiological responses beyond stoichiometric fluxes are not captured.
+- If you want quantitative predictions, run the two FBA runs and optionally FVA, shadow price analysis and a sensitivity sweep of EX_nh4_e to produce a growth vs NH4 uptake curve.
+
+Conclusions (constraint_effect interpretation)
+- Applying a nitrogen_availability constraint (reducing allowable ammonium uptake) acts as a limiting constraint in the Yeast5 model: it reduces maximal biomass production (BIOMASS_SC5_notrace), lowers flux through ammonium assimilation and amino-acid biosynthesis, and redistributes carbon to overflow products (ethanol/glycerol/acetate) and maintenance/energy pathways.
+- The model will report a high magnitude shadow price for EX_nh4_e under nitrogen limitation, confirming that nitrogen is the growth-limiting resource in the test condition.
+- The overall metabolic behavior is consistent with a reallocation: reduced anabolic fluxes, altered redox balancing routes, and increased secretion of carbon metabolites because carbon intake is not fully channeled into biomass when nitrogen is scarce.
+
+If you want, I can:
+- Produce an exact step‑by‑step runnable script (commands and exact exchange ids and recommended bound values) that you or I can run to obtain numeric results, or
+- Once you run the two FBA cases and provide the biomass fluxes and a few key reaction fluxes (GLN1, GDH1, EX_etoh_e, EX_glyc_e, EX_ac_e), I will interpret those outputs in detail and map them back to the expected metabolic mechanisms.

@@ -1,0 +1,27 @@
+Short answer: Predicted phenotype = no growth. Under the iJO1366 reconstruction as provided, E. coli K‑12 cannot produce biomass with 3hpppn[e] as the sole carbon source (biomass flux = 0 under the FBA objective BIOMASS_Ec_iJO1366_core_53p95M).
+
+Reasoning and how to reproduce
+- Interpretation of the scenario: minimal medium + aerobic (O2 available), only carbon source allowed is 3hpppn[e]. Objective = maximize BIOMASS_Ec_iJO1366_core_53p95M (FBA).
+- iJO1366 does not include a native uptake/assimilation route that converts the extracellular metabolite named 3hpppn[e] into central carbon metabolites that feed biomass. In practice this means either (a) there is no exchange/transport reaction enabled for 3hpppn (so no uptake), or (b) even if an exchange exists, there are no internal reactions capable of metabolizing 3hpppn into precursor metabolites required for biomass. Both cases give zero biomass flux under FBA.
+- Expected numeric outcome when you run the FBA (reproducible Cobra steps):
+  1. load model:
+     model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  2. enable uptake of the test carbon source (example exchange id EX_3hpppn_e — adjust if different in your model):
+     model.reactions.EX_3hpppn_e.lower_bound = -10.0
+  3. allow aerobic respiration:
+     model.reactions.EX_o2_e.lower_bound = -20.0
+  4. close other organic carbon sources (set their EX_..._e lower_bounds to 0)
+  5. set objective and optimize:
+     model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+     sol = model.optimize()
+  6. inspect sol.objective_value — expected value: 0.0 (no growth)
+- Biological rationale: 3hpppn (3‑hydroxypropionate/related 3‑HP species) is not a standard assimilable carbon source for wild‑type E. coli; assimilation requires specific transporters and/or enzyme pathways (3‑HP dehydratase/3‑HP CoA ligase or carboxylating cycles) that are not present in the canonical iJO1366 model. Without those reactions, flux cannot reach biomass precursors.
+
+Suggested experimental/model interventions to enable growth (if you want a positive phenotype)
+- Add/enable an exchange and transporter for 3hpppn (EX_3hpppn_e and a corresponding transport reaction).
+- Add heterologous metabolic steps that convert 3hpppn into central metabolites (for example, plausible routes to propionyl‑CoA or to acetyl‑CoA via 3‑HP dehydratase / propionyl‑CoA pathway or the 3‑HP/4‑HB cycle enzymes).
+- After adding those reactions (with thermodynamically/stoichiometrically consistent stoichiometry and bounds), re-run FBA; a positive biomass flux may then be obtained.
+
+If you want, I can:
+- run the exact COBRA commands on the local iJO1366.mat you indicated and return the numeric objective_value and diagnostics (exchange presence, which reactions block flux), or
+- propose a minimal heterologous reaction set to enable growth on 3hpppn and simulate the modified model.

@@ -1,0 +1,130 @@
+# Experimental Plan — Gene Knockout Analysis (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis (primary)
+- Core purpose: Simulate the effect of gene knockouts on cell growth and metabolism.
+- Key applications relevant to this experiment:
+  - Identify whether b2281 is essential for growth on minimal glucose aerobic media.
+  - Predict growth rate change and alternative pathway activation upon deletion.
+- Typical outputs to be produced:
+  - Wild‑type (WT) growth rate (objective value).
+  - Knockout (Δb2281) growth rate.
+  - Essentiality classification (based on threshold).
+  - Flux distribution comparison (WT vs Δb2281).
+  - List of reactions with large flux changes; optionally list of blocked reactions.
+- Use cases: gene essentiality mapping, target validation, hypothesis generation for experiments.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366
+- Model validation status: iJO1366 is on the supported model list (VALID).
+- Source / file to be used: Local MATLAB model file (recommended): ./downloads/iJO1366.mat
+  - Loading instruction (COBRApy): model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  - Alternative: model = cobra.io.load_model('iJO1366') (downloads from BiGG)
+- Rationale for selection / advantages:
+  - iJO1366 is a widely used, well‑curated genome‑scale metabolic reconstruction for E. coli K‑12 MG1655.
+  - Extensive reaction and gene annotations, suitable for gene knockout and phenotype prediction.
+  - Contains biomass reactions and maintenance parameters tuned for E. coli; good balance of coverage and tractability.
+  - Compatible with COBRApy and standard analysis workflows (FBA, FVA, gene deletion functions).
+
+Section 3: Parameter Configuration (Optional — populated from user inputs)
+- Organism: Escherichia coli K‑12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (informational; not directly used by FBA unless temperature‑dependent parameters are modified)
+- Uptake constraints (user said none specified). Suggested defaults (please confirm if you want these applied):
+  - glucose exchange (EX_glc__D_e or similar) lower bound = -10 mmol/gDW/h
+  - oxygen exchange (EX_o2_e) lower bound = -20 mmol/gDW/h
+  - all other carbon source exchanges closed (0) except essential ions and water
+- Biomass objective reaction: BIOMASS_Ec_iJO1366_core_53p95M (as specified)
+- Growth-associated and non‑growth-associated maintenance: use model defaults unless user provides GAM/NGAM values.
+- Gene to knock out: b2281 (user provided; model gene id lookup will be confirmed in the protocol)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA), maximize biomass objective (BIOMASS_Ec_iJO1366_core_53p95M)
+- Gene deletion implementation options (COBRApy):
+  - Direct gene knockout: model.genes.get_by_id('b2281').knock_out()
+  - Single gene deletion batch: cobra.flux_analysis.single_gene_deletion(model, ['b2281'])
+- Optional follow‑up analyses recommended:
+  - Flux Variability Analysis (FVA) on biomass and key pathways to assess alternative flux ranges.
+  - Minimal cut set / synthetic lethality scans if Δb2281 is non‑essential or partially reducing growth.
+  - Compare flux vectors (WT vs mutant) to identify compensatory flux rerouting.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Planned report sections and corresponding code outputs:
+  - WT growth rate: model.optimize().objective_value
+  - Δb2281 growth rate: model_delta.optimize().objective_value
+  - Essentiality call: compare mutant/WT growth ratio to threshold (e.g., <10% => essential)
+  - Flux distributions: solution.fluxes (pandas Series) for WT and mutant
+  - List of reactions with >X% flux change: compute (abs(f_mut - f_wt)/max(abs(f_wt), eps)) and report top changes
+  - Blocked reactions after deletion: reactions with flux = 0 that were nonzero in WT
+  - If gene not found: code will attempt to search model.genes for matching IDs/annotations and report status.
+
+Runnable COBRApy protocol (to run locally)
+- Summary of recommended steps and a ready script snippet (to be run in your environment):
+
+1) Load model
+- model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+2) Confirm biomass objective
+- model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+3) Optionally set exchange bounds for minimal aerobic glucose (confirm with user)
+- model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+- model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+- (Close other non‑essential uptake reactions as needed)
+
+4) Check gene presence
+- try:
+    gene = model.genes.get_by_id('b2281')
+  except KeyError:
+    # search model.genes for occurrences of 'b2281' in id, name, or notes
+
+5) WT optimization
+- wt_solution = model.optimize()
+- wt_growth = wt_solution.objective_value
+
+6) Knockout and mutant optimization
+- model_del = model.copy()
+- model_del.genes.get_by_id('b2281').knock_out()
+- del_solution = model_del.optimize()
+- del_growth = del_solution.objective_value
+
+7) Essentiality classification (example threshold: 10%)
+- threshold = 0.10
+- if del_growth < threshold * wt_growth:
+    essential = True
+  else:
+    essential = False
+
+8) Additional outputs
+- wt_fluxes = wt_solution.fluxes
+- del_fluxes = del_solution.fluxes
+- flux_change = (del_fluxes - wt_fluxes).abs().sort_values(ascending=False)
+- Report top N changed reactions, blocked reactions, and any major pathway shifts.
+- Optionally run FVA on biomass and key reactions:
+  - from cobra.flux_analysis import flux_variability_analysis
+  - fva_res = flux_variability_analysis(model_del, reaction_list=[list_of_reactions], fraction_of_optimum=0.9)
+
+9) Save results
+- Write results to CSVs and a short summary text: wt_growth, del_growth, essential flag, top flux changes.
+
+Notes, checks, and edge cases
+- If model does not contain an exact gene id 'b2281', the script will search annotations and report candidates. You should confirm the correct gene id used in iJO1366 (sometimes locus tags vs gene names differ).
+- Biomass reaction ID provided is used as objective; double‑check it exists in the model. If not present, choose the model’s default biomass reaction.
+- If WT growth = 0 (model infeasible under chosen media constraints), adjust media uptake bounds (allow required ions, set glucose uptake) to obtain a positive reference growth rate before evaluating essentiality.
+- Temperature is recorded but not used in standard FBA unless you change reaction thermodynamics or kinetics.
+
+Deliverables I will produce once you confirm the items above
+- Final Markdown experimental plan (this checklist updated).
+- A runnable COBRApy script tailored to your choices (local file path included).
+- Interpretation guidelines and recommended follow‑up analyses.
+- A template results summary table layout (WT growth, Δ growth, growth ratio, essential/non‑essential).
+
+Please confirm:
+- Use local file ./downloads/iJO1366.mat (yes/no)
+- Allow the script to set glucose = -10 and O2 = -20 (yes/no), or leave exchange bounds unchanged
+- Essentiality threshold: choose one (1%, 10% [default], 0)
+- Permit automatic searching/mapping for gene id 'b2281' if not found exactly (yes/no)
+
+After you confirm, I will append the final script and produce the conclusive interpretation template and the updated checklist.

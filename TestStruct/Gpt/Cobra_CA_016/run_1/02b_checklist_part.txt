@@ -1,0 +1,121 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (selected by user):
+- Constraint-Based Analysis
+
+Core Purpose:
+- Analyze metabolic networks under defined environmental and physiological constraints to determine their effect on flux distributions and network behavior.
+
+Key aspects of requested analysis:
+- Examine the effect of phosphate availability (phosphate_high vs. phosphate_low) on E. coli core network while maximizing biomass (FBA).
+- Compare baseline and test conditions to quantify constraint_effect (changes in growth rate, flux distribution, reaction activation/blocking, pathway impacts).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Model specified by user:
+- Provided: e_coli_core
+- Mapped to supported model: E_coli_Core (confirmed mapping required)
+
+Advantages of E_coli_Core:
+- Small, well-curated core model of E. coli central metabolism — fast to simulate and easy to interpret.
+- Contains central carbon metabolism, key biosynthetic precursors, and representative biomass reaction — ideal for hypothesis-driven constraint analysis.
+- Widely used as a teaching and benchmarking model; compatible with COBRA toolboxes and example reaction IDs (exchange reactions) are well-known.
+
+Action items:
+- Please confirm you accept E_coli_Core. If your intent was a different E. coli model (e.g., iJO1366 or iML1515) indicate that now; otherwise E_coli_Core will be used.
+
+# Section 3: Parameter Configuration (Optional — partially filled)
+
+User-supplied experimental conditions:
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (informational; not directly used in FBA)
+
+Computational parameters supplied:
+- Objective: maximize biomass production
+- Objective function name (as supplied): Biomass_Ecoli_core
+- Optimization method: FBA
+- constraint_parameter: phosphate_availability
+- baseline_condition: phosphate_high
+- test_condition: phosphate_low
+
+Uptake constraints — user indicated "No specific uptake constraints specified", but phosphate_availability must be defined numerically for simulation. TODO: user confirmation required for numeric bounds.
+
+Suggested default uptake bounds (please confirm or replace):
+- Exchange reaction identifiers (suggested):
+  - phosphate exchange: EX_pi_e (please confirm exact ID)
+  - glucose: EX_glc__D_e
+  - oxygen: EX_o2_e
+- Default bounds (mmol·gDW^-1·hr^-1):
+  - Glucose (EX_glc__D_e): lower bound = -10 ; upper bound = 1000
+  - Oxygen (EX_o2_e): lower bound = -20 ; upper bound = 1000
+  - Phosphate (EX_pi_e):
+    - Suggested Option A (typical): phosphate_high = -10 ; phosphate_low = -0.1
+    - Suggested Option B (stringent/unlimited): phosphate_high = -1000 ; phosphate_low = 0
+  - Other ions (NH4, SO4, etc.): leave unconstrained (large bounds) unless specified
+
+Notes:
+- In COBRA exchange reactions, uptake is represented as a negative flux. "High" availability corresponds to a more negative lower-bound (e.g., -10 or -1000).
+- If you prefer relative (percent) phosphate reduction instead of fixed bounds, specify the baseline uptake rate (e.g., baseline = -10) and percent reduction for phosphate_low (e.g., 90% reduction -> -1).
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms requested / proposed:
+- Primary: Flux Balance Analysis (FBA) — user specified.
+- Recommended complementary analyses (please confirm if desired):
+  - Flux Variability Analysis (FVA) under each condition to identify alternative optimal flux ranges.
+  - Robustness analysis: growth sensitivity to phosphate uptake bound (flux vs. phosphate uptake).
+  - Compute dual variables (shadow price) for phosphate to quantify marginal value of phosphate to the objective.
+  - Reaction-level comparison: list reactions that change activation status (zero/non-zero) and magnitude of flux change.
+
+Planned algorithmic steps (to be included in run script):
+1. Load E_coli_Core model.
+2. Set objective to Biomass_Ecoli_core (confirm exact ID).
+3. Set background uptake bounds (glucose, oxygen, others).
+4. Baseline FBA: set phosphate uptake = phosphate_high -> solve FBA -> record objective and flux vector.
+5. Test FBA: set phosphate uptake = phosphate_low -> solve FBA -> record objective and flux vector.
+6. Compute difference vector: flux_test - flux_baseline.
+7. Identify reactions with absolute change > threshold and/or relative change > threshold.
+8. Optional: perform FVA for baseline and test; compute shadow prices/dual for phosphate; perform robustness sweep across phosphate bounds.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding code outputs:
+- Section: Experimental metadata
+  - Source: recorded model name, date, parameter values (from Section 2–3)
+- Section: Growth results
+  - Output: objective values (growth rate) from FBA baseline and test
+  - File: CSV row with condition, objective_value
+- Section: Flux distributions
+  - Output: full flux vector for baseline and test (CSV)
+  - File: flux_baseline.csv, flux_test.csv
+- Section: Constraint effect summary
+  - Output: table of reactions with delta_flux (flux_test - flux_baseline), percent change, and subsystem annotation
+  - Threshold: user to confirm (suggest absolute > 0.1 mmol/gDW/hr OR relative > 20%)
+- Section: Pathway-level impact
+  - Output: aggregated flux sums per subsystem for baseline and test (table/plot)
+- Section: Reaction activation/blocking
+  - Output: list of reactions that change from zero->non-zero or non-zero->zero
+- Section: Sensitivity / duals (optional)
+  - Output: shadow price for phosphate (from LP dual), robustness curves (growth vs. phosphate uptake)
+- Files produced: CSVs for tables, optional PNGs for plots, Jupyter notebook or script with commands used
+
+Outstanding items / Decisions required from user (action required):
+- Confirm mapping to E_coli_Core (yes/no)
+- Confirm exchange reaction IDs or allow me to use suggested IDs
+- Provide numeric phosphate_high and phosphate_low OR accept one of the suggested default pairs (Option A or B)
+- Confirm glucose and oxygen uptake bounds or provide alternatives
+- Confirm biomass reaction ID (Biomass_Ecoli_core) OR allow me to use model's default biomass
+- Confirm desired output list and significance thresholds
+- Choose any optional analyses (FVA, shadow prices, robustness sweep) and output formats
+
+Once you confirm the outstanding items (or tell me to proceed with the suggested defaults), I will finalize the plan and produce:
+- A step-by-step run protocol (COBRApy and MATLAB/COBRA Toolbox commands)
+- Exact parameter values and model edits to apply
+- The list of outputs and example table/plot formats
+- Interpretation guidelines for expected results (how to read constraint_effect measures)
+

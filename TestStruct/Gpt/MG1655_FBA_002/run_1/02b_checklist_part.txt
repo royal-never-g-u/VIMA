@@ -1,0 +1,94 @@
+
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+- Key Applications included:
+  * Calculate metabolic fluxes under optimal growth conditions
+  * Predict maximum theoretical yield and growth rate
+  * Identify key metabolic reactions and bottlenecks for bioproduction
+- Typical Outputs requested: growth_rate (primary), flux distribution (predicted)
+- User confirmation: User specified Task Type = Flux Balance Analysis (FBA)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655 (user-provided)
+- Model chosen: iAF1260 (validated against available models list; iAF1260 is supported)
+- Biomass objective function (user-provided): Ec_biomass_iAF1260_core_59p81M
+  - ACTION REQUIRED: Please confirm exact reaction ID matches your model (case-sensitive).
+- Rationale (user-provided): iAF1260 is appropriate for E. coli K-12 MG1655 modelling.
+- Advantages of iAF1260 (provided by assistant):
+  * Well-established, widely used genome-scale E. coli model with curated reactions covering central carbon metabolism and biomass composition.
+  * Compatible with standard COBRA toolboxes (COBRApy, COBRA Toolbox).
+  * Supports incorporation of GAM/NGAM adjustments and manual reaction constraints (blocked reactions, ratio constraints).
+  * Sufficient detail to predict growth rates and pathway fluxes under defined uptake constraints.
+
+Section 3: Parameter Configuration (Optional, filled where provided)
+
+- Growth medium type: minimal (user-provided)
+- Carbon source: glucose (user-provided)
+- Oxygen availability: aerobic (user-provided)
+- Temperature: 37°C (not directly used by FBA but recorded) (user-provided)
+- Uptake / Exchange constraints (user-provided):
+  * EX_glc (glucose uptake) = -11.0 mmol/gDW/hr
+  * EX_o2 (oxygen uptake) = -18.2 mmol/gDW/hr
+- Maintenance parameters (user-provided):
+  * GAM = 59.81 mmol ATP / gDW
+  * NGAM = 8.39 mmol ATP / gDW / hr
+- Forced-zero fluxes (user-provided summary):
+  * forced_zero_flux_count = 152
+  * forced_zero_flux_description = "152 reactions identified to be unavailable to the cell under glucose aerobic conditions"
+  * ACTION REQUIRED: explicit list of the 152 reaction IDs, or instruction to leave unspecified in the plan.
+- Flux split / ratio constraints (user-provided):
+  * NDH-1 : NDH-2 = 1 : 1 (equality constraint)
+  * reaction_pairs: [['NADH10','NADH17pp'], ['NADH5','NADH16pp'], ['NADH9','NADH18pp']]
+  * description: "3 pairs of reactions with different quinone usage"
+  * ACTION REQUIRED: confirm the exact reaction IDs in the iAF1260 model corresponding to NDH-1, NDH-2, and the NADH reaction pairs so ratio constraints map to real model reaction IDs.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm (user-provided): Flux Balance Analysis (FBA) — Objective: maximize biomass objective function
+- Objective function name (user-provided): Ec_biomass_iAF1260_core_59p81M
+- Optimization method: linear programming (FBA)
+- Additional algorithm options (open):
+  * Flux Variability Analysis (FVA) — user to request if desired
+  * Gene essentiality analysis — user to request if desired
+  * MOMA/ROOM for knockouts — user to request if desired
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Expected Result Type (user-provided): growth_rate
+- Report mapping (proposed; confirm):
+  * Report item: Predicted growth rate
+    - Code output: solution.objective_value (COBRApy) or solution.f (MATLAB COBRA)
+  * Report item: Full flux distribution
+    - Code output: solution.fluxes (COBRApy) or solution.x (MATLAB)
+  * Report item: List of reactions set to zero (forced-zero list)
+    - Code output: post-processing compare flux vector to zeros; save blocked reaction list
+  * Report item: Fluxes of specific pathways / NADH dehydrogenase splitting
+    - Code output: extract fluxes for specific reaction IDs and verify ratio constraints
+  * ACTION REQUIRED: confirm which additional report sections you want (FVA results, essential genes, pathway flux summaries, sensitivity analyses)
+
+Computational Environment Recommendations (proposed, pending confirmation)
+- Preferred software: COBRApy (Python) or COBRA Toolbox (MATLAB) — please specify
+- Suggested solver: CPLEX or Gurobi for performance; GLPK for open-source (may be slower)
+- Implementation notes:
+  * Implement exchange bounds as model.reactions.get_by_id('EX_glc').lower_bound = -11.0 etc.
+  * Set GAM/NGAM according to model's biomass reaction or energy maintenance reaction: adjust biomass stoichiometry or ATP maintenance reaction bounds as required by the specific model implementation.
+  * Implement forced-zero reactions by setting reaction.lower_bound = 0 and reaction.upper_bound = 0 for each reaction ID.
+  * Implement 1:1 ratio constraints between two reactions as a linear equality constraint (add a new constraint: v_R1 - v_R2 = 0) if your solver/library supports adding linear constraints. In COBRApy, use model.solver interface to add linear constraint; in COBRA Toolbox use addDoubleBound or addReactionConstraint equivalents.
+
+Notes and Limitations
+- I cannot run the FBA simulation or produce the numeric growth_rate here.
+- To produce an exact numeric growth_rate you (or I via a runnable script) must run the provided script on a machine with the iAF1260 model file and a linear solver installed.
+- Provide the exact reaction IDs for biomass and for the forced-zero and split-reaction sets for a fully-specified runnable script.
+
+Next steps requested from you
+- Confirm the biomass reaction ID exactly as it appears in your model.
+- Provide the explicit list of the 152 reaction IDs to force to zero (or instruct me to leave them as a placeholder in the script).
+- Confirm NDH-1 and NDH-2 reaction IDs and the exact IDs for the three NADH reaction pairs if they differ from those you listed.
+- Indicate preferred software environment (COBRApy or MATLAB) and solver (GLPK, CPLEX, Gurobi).
+
+Once you confirm those items I will produce:
+- A finalized Markdown experimental plan with an exact runnable script (COBRApy and/or MATLAB) that applies all constraints and outputs growth_rate and flux distributions, plus instructions to reproduce and validate results.

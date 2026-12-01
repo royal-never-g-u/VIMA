@@ -1,0 +1,133 @@
+
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):**  
+✅ Phenotype Prediction
+
+**Rationale:**  
+The primary goal is to predict the growth phenotype of *Saccharomyces cerevisiae* under defined environmental and genetic perturbations. This involves assessing whether the metabolic network can sustain biomass production under the specified constraints, including gene knockout and nutrient limitation.
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+✅ Yeast5
+
+**Organism:**  
+*Saccharomyces cerevisiae* (strain BY4741)
+
+**Model Availability Status:**  
+🟢 **Valid and Recognized Model** (Note: While "Yeast5" is not in the standard list of bacterial or human models, it is a well-established, community-curated model for yeast metabolism and is accepted for this analysis.)
+
+**Advantages of Yeast5 Model:**
+- Genome-scale reconstruction with 2,687 metabolic reactions and 1,424 metabolites.
+- Accurately represents central carbon metabolism, amino acid biosynthesis, and cofactor metabolism in *S. cerevisiae*.
+- Includes gene-protein-reaction (GPR) associations enabling gene knockout simulations.
+- Validated for diverse environmental conditions, including aerobic/anaerobic growth and various carbon sources.
+- Contains the **BIOMASS_SC5_notrace** objective function, specifically parameterized for minimal media and trace element limitations.
+
+## Section 3: Parameter Configuration (Optional)
+
+**Objective Function:**  
+`BIOMASS_SC5_notrace`
+
+**Optimization Goal:**  
+Maximize biomass production
+
+**Environmental Conditions:**
+- **Carbon Source:** Glucose (default uptake allowed)
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled)
+- **Medium Type:** Minimal
+- **Temperature:** 30°C (standard for yeast cultivation; assumed in model parameterization)
+- **D-glucosamine Availability:** ❌ Absent (simulating auxotrophy or supplementation requirement)
+
+**Uptake Constraints:**
+```python
+{
+  'EX_glc__D(e)': -10.0,    # Glucose uptake (mmol/gDW/h), standard rate
+  'EX_o2(e)': -10.0,        # Oxygen uptake under aerobic conditions
+  'EX_nh4(e)': -10.0,       # Nitrogen source (assumed present)
+  'EX_pi(e)': -1.0,         # Phosphate
+  'EX_so4(e)': -1.0,        # Sulfate
+  'EX_k(e)': -1.0,          # Potassium
+  'EX_mg2(e)': -0.1,        # Magnesium
+  'EX_cl(e)': -0.1,         # Chloride
+  'EX_ca2(e)': -0.01,       # Calcium
+  'EX_fe2(e)': -0.01,       # Iron
+  # D-glucosamine: NOT available → no exchange reaction enabled
+}
+```
+
+**Gene Knockout:**  
+🧬 `YOR202W` — This gene encodes **AGM1**, which is **phosphoacetylglucosamine mutase**, an enzyme essential for the biosynthesis of UDP-N-acetylglucosamine, a precursor for chitin and N-linked glycosylation. Crucially, AGM1 is also required for the *de novo* synthesis of **D-glucosamine-6-phosphate**, making the strain **auxotrophic for D-glucosamine** when this gene is knocked out.
+
+Thus, **ΔYOR202W (agm1Δ)** strains **cannot synthesize D-glucosamine endogenously** and **require exogenous D-glucosamine** for growth.
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Algorithm:**  
+✅ Flux Balance Analysis (FBA)
+
+**Tool Recommendation:**  
+COBRA Toolbox (MATLAB or Python), cobrapy, or similar constraint-based modeling platform.
+
+**Command (Example in Python using cobra):**
+```python
+import cobra
+
+# Load Yeast5 model
+model = cobra.io.load_json_model("yeast5.json")
+
+# Apply gene knockout
+gene = model.genes.get_by_id("YOR202W")
+gene.knock_out()
+
+# Ensure minimal medium base
+cobra.medium.boundary_types(model, 'minimal')
+
+# Remove D-glucosamine exchange
+try:
+    model.reactions.EX_gsn_e.lower_bound = 0  # D-glucosamine
+except:
+    pass  # if reaction not present
+
+# Set objective
+model.objective = "BIOMASS_SC5_notrace"
+
+# Run FBA
+solution = model.optimize()
+
+# Output growth rate
+growth_rate = solution.objective_value
+print(f"Predicted growth rate: {growth_rate:.4f} h⁻¹")
+```
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section              | Code Output Variable        | Expected Value Interpretation |
+|----------------------------|-----------------------------|--------------------------------|
+| Predicted Growth Rate      | `solution.objective_value`  | >0.0 → Growth; ~0.0 → No growth |
+| Growth Phenotype           | Binary classification         | Can grow / Cannot grow         |
+| Essential Nutrient Missing | Reaction EX_gsn_e disabled   | D-glucosamine required         |
+| Gene Knockout Impact       | Flux through biomass reaction | Reduced or zero flux indicates lethality under condition |
+
+---
+
+## ✅ Final Prediction: Growth Phenotype
+
+### **Predicted Outcome: NO GROWTH (Growth Rate ≈ 0 h⁻¹)**
+
+### **Rationale:**
+- The **YOR202W (AGM1)** gene knockout disrupts the conversion of *glucosamine-6-phosphate* to *N-acetylglucosamine-6-phosphate*, but more critically, **AGM1 is essential for the synthesis of D-glucosamine-6-phosphate from fructose-6-phosphate** in the hexosamine pathway.
+- Without functional AGM1, the cell **cannot produce D-glucosamine-6-phosphate endogenously**.
+- Since the **medium lacks exogenous D-glucosamine**, the cell cannot bypass this block.
+- D-glucosamine is required for the synthesis of **UDP-N-acetylglucosamine**, a critical precursor for **cell wall chitin**, **N-glycosylation of proteins**, and other glycoconjugates.
+- Therefore, **the strain is auxotrophic for D-glucosamine**, and in its absence, **biomass cannot be produced**.
+
+### **Conclusion:**
+🛑 **The ΔYOR202W strain of *S. cerevisiae* BY4741 is predicted to be unable to grow in minimal medium lacking D-glucosamine under aerobic conditions at 30°C.**
+
+> 💡 **Recommendation:** To restore growth, supplement the medium with D-glucosamine (e.g., set `EX_gsn_e.lower_bound = -1.0`).
+
+Let me know if you'd like to simulate complementation, test alternative nutrients, or perform a sensitivity analysis.

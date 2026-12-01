@@ -1,0 +1,88 @@
+
+
+# Experimental Plan Checklist — S. cerevisiae anaerobic FBA
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions to predict growth rate
+  - Key Applications: Calculate metabolic fluxes under optimal growth conditions; predict maximum theoretical yields; optimize pathways
+  - Typical Outputs: Flux vector, objective (predicted growth rate), reaction essentiality (if requested)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5 (dataset-expected)
+  - Status: NOT AVAILABLE in supported model list
+  - Note: Cannot proceed with Yeast5 unless you supply the model file and we accept it manually; current system only supports specific models.
+- Suggested alternative model: iMM904 (Saccharomyces cerevisiae)
+  - Rationale for alternative:
+    - iMM904 is a well-curated genome-scale reconstruction for S. cerevisiae present in the validated model list.
+    - Widely used for FBA of yeast, compatible with standard COBRA toolchains.
+    - Supports anaerobic growth simulations and commonly-used exchange reactions.
+  - Action required: Please confirm acceptance of iMM904. If you confirm, all configuration corrections below will be applied to iMM904 (with model-specific reaction IDs).
+
+Section 3: Parameter Configuration (Optional, filled according to user's corrections)
+- Environmental constraints to be applied:
+  - Oxygen uptake: set to 0 (anaerobic)
+    - Typical COBRA exchange ID: EX_o2_e (model-specific; confirm actual ID when implementing)
+  - Glucose uptake: set to glucose-limited value
+    - Specified value: -5 mmol/gDW/h
+    - Typical exchange ID: EX_glc__D_e or EX_glc__D_e (model-specific)
+  - Ergosterol and unsaturated fatty acids uptake:
+    - Enable uptake by setting EX_ergst_e and EX_uFA_e to permissive negative bounds
+    - Suggested permissive negative bound: -1 mmol/gDW/h (confirm if you prefer a different value)
+- Biomass objective:
+  - Instruction: Ensure the model's biomass reaction is detected and explicitly set as the objective before running FBA.
+  - Fallback: If biomass cannot be auto-detected, set the biomass reaction to the correct biomass reaction ID from the model.
+    - For iMM904: the model has a biomass reaction; the implementation script will attempt detection. If multiple biomass candidates exist, user must specify the correct ID.
+- Maintenance parameters (GAM/NGAM):
+  - Not provided by user. Leave model defaults unless you request explicit GAM/NGAM adjustments.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — compute optimal flux distribution maximizing biomass reaction.
+- Optional/secondary algorithms (ask user to confirm):
+  - Flux Variability Analysis (FVA) — to get alternative optima ranges for fluxes.
+  - Single gene/reaction deletion analysis — to identify essential genes/reactions for growth.
+  - Robustness analysis / sensitivity to glucose uptake (e.g., sweep glucose uptake from -0.5 to -20 mmol/gDW/h)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: Predicted growth rate
+  - Code output: Objective value from FBA (model.objective_value)
+- Report section: Flux distribution
+  - Code output: Flux vector for all reactions (model.fluxes)
+- Report section: Exchange fluxes of interest
+  - Code output: Fluxes for EX_glc__D_e, EX_o2_e, EX_ergst_e, EX_uFA_e
+- Report section: Biomass reaction confirmation
+  - Code output: model.objective (reaction id set), and objective value
+- Report section: Optional FVA / KO results
+  - Code output: FVA ranges; list of essential genes/reactions and associated growth impact metrics
+
+Implementation notes / example pseudocode (COBRApy-style, adapt IDs per model):
+- Load model (iMM904)
+- Identify/set biomass objective:
+  - Attempt automatic detection: find reaction(s) annotated as biomass or with biomass metabolites
+  - If not found, set objective to provided biomass reaction ID
+- Set exchange bounds:
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = 0
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -5
+  - model.reactions.get_by_id('EX_ergst_e').lower_bound = -1
+  - model.reactions.get_by_id('EX_uFA_e').lower_bound = -1
+- Run FBA:
+  - solution = model.optimize()
+  - growth_rate = solution.objective_value
+  - fluxes = solution.fluxes
+- Save/report outputs:
+  - growth_rate, key exchange fluxes, full flux vector, and model objective id
+- If requested, run FVA and KO analysis.
+
+Constraints / Limitations / Next steps
+- Yeast5 is unsupported in the current validated model list. If you require Yeast5 specifically, you must:
+  - Provide the Yeast5 model file (SBML or JSON), and acknowledge that I currently cannot auto-load unsupported models — manual verification required; OR
+  - If you insist on Yeast5 and cannot provide the file, I must decline to proceed.
+- Confirm whether you accept iMM904 so I can finalize the checklist with the exact reaction IDs and finalize the COBRApy pseudocode.
+
+Please reply with:
+- Confirm “use iMM904” or “insist Yeast5” (Yeast5 → I must decline)
+- Choice for EX_ergst_e and EX_uFA_e bound (suggest -1)
+- Preferred implementation framework (COBRApy recommended)
+- Whether to include FVA / KO analyses in the plan
+
+Once you confirm, I will update the checklist to include exact reaction IDs and produce the final Markdown experimental plan ready for execution.

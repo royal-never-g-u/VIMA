@@ -1,0 +1,68 @@
+Summary
+I cannot run the iND750 model in this chat instance, so I could not directly compute fluxes. Below I give a concise, reproducible procedure (COBRApy) you can run locally on the provided ./downloads/iND750.mat file that will perform the requested single-gene knockout (YLR304C) FBA test, and I explain the decision rule for essentiality and how to interpret the results relative to the provided objective.
+
+Recommended decision rule (standard)
+- Compute wild-type maximum biomass flux μWT.
+- Compute knockout maximum biomass flux μKO (with gene YLR304C removed).
+- Call the gene essential if μKO ≤ 0.01·μWT (≤1% of WT), severely growth-reducing if between 1% and 50%, and non-essential if μKO ≥ 0.5·μWT. You can tighten thresholds if desired.
+
+Exact steps to run locally (COBRApy)
+1. Install cobra if not already installed (pip install cobra).
+2. Run the following Python snippet (save as run_knockout.py and run):
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+
+# Load model (provided local file)
+model = load_matlab_model('./downloads/iND750.mat')
+
+# Set objective exactly as requested (replace names if slightly different in the model)
+# Provided objective:  1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+model.objective = model.problem.Objective(
+    model.reactions.BIOMASS_SC4_bal.flux_expression
+    - model.reactions.BIOMASS_SC4_bal_reverse_bb385.flux_expression,
+    direction='max'
+)
+
+# (Optional) Ensure aerobic minimal + glucose defaults: if you need to set bounds explicitly,
+# uncomment and adapt the following lines (example names may differ in the model):
+# model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # glucose uptake (mmol/gDW/h)
+# model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0     # oxygen uptake (aerobic)
+# model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000.0  # allow ammonium, etc.
+
+# 1) Wild-type FBA
+wt_solution = model.optimize()
+mu_wt = wt_solution.objective_value
+print("WT biomass flux:", mu_wt)
+
+# 2) Single-gene deletion for YLR304C
+# Use cobra's single_gene_deletion utility (it restores the model afterwards)
+deletion_result = single_gene_deletion(model, ['YLR304C'], method='fba')  # returns a DataFrame
+mu_ko = deletion_result.loc['YLR304C', 'growth']  # depending on cobra version column names might be 'growth' or 'flux'
+print("YLR304C knockout biomass flux:", mu_ko)
+
+# 3) Interpretation
+ratio = mu_ko / mu_wt if mu_wt != 0 else float('nan')
+print("KO / WT ratio:", ratio)
+
+# Decide essentiality
+if mu_wt == 0:
+    print("WT growth is zero — check model medium/objective.")
+elif ratio <= 0.01:
+    print("YLR304C is predicted ESSENTIAL (growth ≤ 1% of WT).")
+elif ratio < 0.5:
+    print("YLR304C is predicted to cause reduced growth (partial effect).")
+else:
+    print("YLR304C is predicted NON-ESSENTIAL (≥50% of WT growth).")
+
+Notes on objective and interpretation
+- You requested the objective 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385. The code above sets the model objective to the difference between those two reaction fluxes, maximizing that linear combination. If the model uses different internal reaction IDs or names, replace BIOMASS_SC4_bal and BIOMASS_SC4_bal_reverse_bb385 with the exact reaction IDs as they appear in the loaded model.
+- If the model’s default medium or exchange bounds are not already set to the intended minimal + glucose + aerobic conditions, set EX_glc__D_e (glucose) and EX_o2_e (oxygen) lower bounds to negative values matching desired uptake rates. Minimal medium should allow uptake for essential ions and NH4/PO4 as needed; check model documentation if in doubt.
+
+What I will report back if you run this
+- the WT biomass flux (μWT)
+- the KO biomass flux (μKO)
+- the KO/WT ratio and the essentiality call (essential / non-essential / reduced)
+- any solver warnings or blocked reactions that explain the result
+
+If you prefer, paste the three printed numbers (WT flux, KO flux, KO/WT ratio) here and I will interpret them and provide a concise mechanistic explanation (which pathways are affected) if the model contains GPR associations for reactions lost when YLR304C is removed.

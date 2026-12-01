@@ -1,0 +1,101 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Phenotype Prediction
+- Core Purpose: Predict cell phenotypes (growth) under different environmental conditions.
+- Key Applications (relevant here):
+  * Analyze effect of ethanol as sole carbon source under aerobic minimal medium
+  * Predict growth phenotype (growth/no growth, growth rate)
+  * Provide condition-specific flux distribution (if requested)
+- Typical Outputs to produce:
+  * Predicted growth rate (biomass flux, mmol/gDW/hr)
+  * Feasibility flag (growth feasible / no growth)
+  * Optional: biomass flux distribution, key active reactions
+- Confirmation: User-specified Phenotype Prediction (accepted)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iND750
+  - Validation: iND750 is in the internal Valid Models list.
+  - Local model path provided: ./downloads/iND750.mat
+  - Recommended load command for MATLAB-format .mat file: 
+    model = cobra.io.load_matlab_model('./downloads/iND750.mat') (or in COBRApy: cobra.io.load_matlab_model)
+- Rationale / Advantages of iND750 for this task:
+  - iND750 is a curated genome-scale metabolic model of S. cerevisiae S288C (suitable for yeast phenotype prediction).
+  - Contains yeast-specific biomass reactions and curated ethanol metabolism and respiratory pathways needed for ethanol aerobic growth predictions.
+  - Widely used in literature for phenotype predictions and carbon-source shift studies.
+- Action items:
+  - Verify that the model contains the specified biomass reaction IDs (BIOMASS_SC4_bal and BIOMASS_SC4_bal_reverse_bb385). If not present, fall back to the model default biomass reaction (report which was used).
+
+# Section 3: Parameter Configuration (Optional — partially filled)
+- Provided experimental conditions:
+  - Carbon source: ethanol
+  - Uptake constraint provided: EX_etoh_e lower_bound = -10.0 mmol/gDW/hr (set by user)
+  - Oxygen availability: aerobic (numeric bound not provided — user confirmation required)
+  - Medium type: minimal (details not provided; default minimal medium proposal below)
+  - Temperature: 30°C (note: not used directly in standard FBA)
+- Proposed / recommended parameter settings to complete the experiment:
+  - Oxygen uptake (suggested default): EX_o2_e lower_bound = -20.0 mmol/gDW/hr (please confirm)
+  - Minimal medium default exchange bounds (suggested):
+    * EX_nh4_e lower_bound = -1000 (allow ammonium uptake)
+    * EX_pi_e lower_bound = -1000
+    * EX_so4_e lower_bound = -1000
+    * EX_h2o_e lower_bound = -1000 (usually unconstrained)
+    * EX_k_e, EX_na1_e, EX_cl_e, EX_ca2_e, EX_mg2_e set to -1000 as needed
+    * All other organic carbon sources: set to 0 (blocked) except EX_etoh_e.
+  - Biomass objective composition: set objective vector to +1.0*BIOMASS_SC4_bal and -1.0*BIOMASS_SC4_bal_reverse_bb385 (verify reaction IDs exist).
+- Notes:
+  - If EX_etoh_e is the only carbon uptake allowed and oxygen is allowed, model should route ethanol oxidation, TCA cycle, and respiration for growth if network supports it.
+  - If user wants a constrained minimal medium with finite inorganic uptake rates, provide values to use.
+
+# Section 4: The Experimental Algorithms (Optional)
+- Algorithm specified: Flux Balance Analysis (FBA)
+- Optional additional algorithms recommended:
+  - Flux Variability Analysis (FVA) on biomass to check alternative optima (optional)
+  - Single gene/reaction knockouts for essentiality analysis under ethanol aerobic minimal medium (optional)
+- Implementation notes:
+  - Use COBRApy with an appropriate LP solver (GLPK, CPLEX, Gurobi). If not specified, COBRApy default solver will be used.
+  - Ensure that the model objective is set to the linear combination provided. If reaction IDs are absent, the plan will use the model’s primary biomass reaction.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to model outputs:
+  * "Predicted growth (yes/no)": derived from solution objective_value > growth_threshold (e.g., >1e-6). Source: model.optimize().objective_value
+  * "Predicted growth rate": objective_value (mmol/gDW/hr)
+  * "Flux distribution at optimum": solution.fluxes (flux vector)
+  * "Active pathways contributing to biomass": subset of reactions with non-zero flux in relevant subsystems (post-processing from solution.fluxes)
+  * "Assumptions and medium definitions": list of reaction bounds set before optimization
+  * "Quality checks": check for blocked biomass reaction, presence of required cofactor regenerations, infeasible model flags (e.g., infeasible solution or unbounded)
+- Expected phenotype determination rule:
+  * Growth feasible if objective_value > 1e-6 (threshold configurable)
+  * Otherwise predicted as "no growth"
+
+# Execution Plan (commands / script to run locally)
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/iND750.mat')
+- Verify biomass reaction IDs:
+  - check for 'BIOMASS_SC4_bal' and 'BIOMASS_SC4_bal_reverse_bb385' existence
+  - fallback to model.objective or other biomass reaction if missing
+- Set exchange bounds:
+  - model.reactions.get_by_id('EX_etoh_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0  # (confirm or change)
+  - block other carbon sources: set their EX_* lower_bound = 0
+  - enable minimal inorganic nutrients as suggested above
+- Set objective:
+  - model.objective = 1.0*model.reactions.get_by_id('BIOMASS_SC4_bal') - 1.0*model.reactions.get_by_id('BIOMASS_SC4_bal_reverse_bb385')
+  - If COBRApy requires a different syntax, use model.objective = model.problem.Objective(expression) or combine reaction variables accordingly.
+- Run FBA:
+  - solution = model.optimize()
+  - growth_rate = solution.objective_value
+- Decision rule:
+  - If growth_rate > 1e-6: Predict "growth feasible" and report growth_rate
+  - Else: Predict "no growth" on ethanol minimal aerobic medium with specified bounds
+- Optional further analysis:
+  - solution.fluxes to report flux distribution
+  - cobra.flux_analysis.flux_variability_analysis(model, reaction_list=['BIOMASS_SC4_bal']) for FVA
+  - single gene knockout analysis via cobra.manipulation.delete.
+
+# Open items for user confirmation (please respond)
+1) Confirm oxygen uptake bound (suggested EX_o2_e lower_bound = -20.0 mmol/gDW/hr) or provide alternative.
+2) Confirm minimal medium composition (accept suggested default or provide specific uptake bounds).
+3) Confirm that the biomass reaction IDs are correct or allow me to detect/fallback to the model's biomass reaction.
+4) Confirm whether you want additional analyses (FVA, essentiality) alongside phenotype prediction.
+5) Confirm whether you want a ready-to-run Python script for your local execution or only a conceptual plan and expected outputs.
+
+Once you confirm the items above, I will produce the final runnable script and the expected interpretation of results, and map the outputs to the report sections.

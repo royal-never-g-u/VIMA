@@ -1,0 +1,137 @@
+# Experimental Plan — Metabolic FBA on iJO1366 (regenerated)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category: Flux Balance Analysis (FBA)
+
+- Core purpose:
+  - Analyze flux distribution under steady-state and compute maximum biomass production.
+
+- Key applications (relevant to this experiment):
+  - Calculate metabolic fluxes under optimal growth (maximize biomass).
+  - Predict growth rate and flux distribution on defined minimal medium with D‑glucose as sole carbon source.
+  - Identify reaction fluxes and potential bottlenecks.
+
+- Typical outputs (to be produced by the computational run):
+  - Flux vector (mmol/gDW/h) for all model reactions (CSV).
+  - Growth rate (objective value) in 1/h.
+  - Solver status (expected: 'optimal').
+  - Optional: reaction essentiality or FVA outputs if requested later.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model selected:
+  - iJO1366 (Escherichia coli K-12 MG1655) — confirmed available in the valid-models list.
+
+- Rationale for selection:
+  - iJO1366 is a well-curated, genome-scale model of E. coli K-12 MG1655.
+  - Contains the biomass reaction requested: BIOMASS_Ec_iJO1366_core_53p95M (core biomass formulation used in many FBA studies).
+  - Broadly used in metabolic engineering and systems biology; suitable for FBA under minimal medium and aerobic conditions.
+
+- Advantages of iJO1366 for this experiment:
+  - Comprehensive central metabolism and transport network for E. coli.
+  - Compatible with COBRA frameworks (COBRApy, COBRA Toolbox).
+  - Standard reaction and metabolite IDs enabling reproducible medium setup and exchange specification.
+
+Section 3: Parameter Configuration (Optional — filled based on provided corrections)
+
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37 °C (note: FBA does not explicitly use temperature, but documented)
+- Objective:
+  - Maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Solver:
+  - glpk (recommended, open-source) or cplex (if available and licensed)
+- Exchange / uptake constraints (units: mmol/gDW/h):
+  - Carbon source:
+    - EX_glc__D_e (D‑glucose) lower bound = -10.0 (sole carbon source)
+  - Oxygen:
+    - EX_o2_e lower bound = -20.0 (represent aerobic conditions)
+  - Minimal (M9-like) medium: allow inorganic uptake (lower bound set to permissive negative value, e.g., -1000.0 or a defined physiologic value). Note: exact exchange IDs must be confirmed in the loaded model; typical IDs to open (search and confirm in model):
+    - Ammonium: EX_nh4_e or EX_nh4p_e (confirm)
+    - Phosphate: EX_pi_e
+    - Sulfate: EX_so4_e
+    - Potassium: EX_k_e
+    - Sodium: EX_na1_e or EX_na_e
+    - Chloride: EX_cl_e
+    - Magnesium: EX_mg2_e or EX_mg2s_e
+    - Calcium: EX_ca2_e
+  - Water and proton:
+    - EX_h2o_e: allow exchange (set lower bound permissive)
+    - EX_h_e: allow exchange (set lower bound permissive)
+  - Default for other uptake reactions: closed (lower bound = 0.0) unless explicitly opened.
+
+- GAM/NGAM:
+  - Growth-associated maintenance (GAM) = 59.81 (documented)
+    - Note: GAM is usually encoded in the biomass reaction stoichiometry. If the model's biomass reaction already includes GAM consistent with 59.81, no change is required. If not, the biomass reaction stoichiometry must be adjusted carefully (instructions below).
+  - Non-growth-associated maintenance (NGAM) = 8.39
+    - Typically implemented by setting the ATP maintenance reaction (often 'ATPM') lower_bound to 8.39 (confirm reaction ID in model).
+
+- Flux data handling:
+  - Cast flux vectors to numeric types before using pandas.nsmallest/nlargest and before writing CSVs to avoid dtype errors:
+    - Example: fluxes = solution.fluxes.astype(float)
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm:
+  - Flux Balance Analysis (FBA): linear programming to maximize BIOMASS_Ec_iJO1366_core_53p95M under given constraints.
+- Optional checks / additional analyses recommended:
+  - Flux Variability Analysis (FVA): to find ranges of alternate flux solutions at optimal growth.
+  - Single-gene / single-reaction knockouts: to find essential reactions/genes affecting growth.
+  - Sensitivity of growth rate to EX_glc__D_e and EX_o2_e bounds (e.g., vary glucose uptake rate).
+  - If user later requests MOMA / ROOM for knockouts, those can be added.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report items and corresponding outputs from the code:
+  - Report: Predicted growth_rate
+    - Code output: solution.objective_value (float), units 1/h. Verify solution.status == 'optimal' before use. Expected biological range: 0.3–2.0 1/h for E. coli under these conditions.
+  - Report: Full flux distribution
+    - Code output: solution.fluxes (pandas Series) — write to CSV with columns [reaction_id, flux_value].
+  - Report: Solver status and diagnostics
+    - Code output: solution.status, solver logs or possible infeasibility warnings.
+  - Report: Biomass reaction and maintenance settings
+    - Code output: reaction bounds and stoichiometric check summaries (biomass reaction composition).
+  - Report: Notes on exchange IDs used
+    - Code output: list of exchanges opened (IDs and bounds) — include in report for reproducibility.
+
+Implementation Notes (how to run this FBA locally)
+
+- Required software:
+  - Python 3.8+ with COBRApy installed (pip install cobra), solver glpk (e.g., via swiglpk) or CPLEX.
+- Key checks prior to running:
+  - Confirm exact exchange and reaction IDs in the iJO1366 model (IDs are case- and underscore-sensitive).
+  - Confirm whether biomass reaction BIOMASS_Ec_iJO1366_core_53p95M exists exactly in the model; if not, locate the closest biomass reaction and verify.
+  - Confirm ATP maintenance reaction ID (usually 'ATPM'); set lower_bound = NGAM (8.39). If ATPM sign convention is different, adjust accordingly.
+  - If you need GAM modified, apply careful stoichiometric changes to biomass reaction (advanced; I can provide exact code if you want to modify biomass ATP coefficient).
+
+Recommended runnable COBRApy skeleton (you can run this locally — replace file paths and confirm IDs):
+
+- Steps performed by the script (summary):
+  1. Load iJO1366 model (SBML/MAT file).
+  2. Verify presence of BIOMASS_Ec_iJO1366_core_53p95M; set objective to it.
+  3. Identify and set exchange bounds:
+     - EX_glc__D_e lower_bound = -10.0
+     - EX_o2_e lower_bound = -20.0
+     - Search and open inorganic exchanges (set lower_bound = -1000.0 or a physiologically chosen uptake).
+     - Allow EX_h2o_e and EX_h_e.
+  4. Set NGAM: set ATP maintenance reaction lower_bound = 8.39 (confirm ID).
+  5. (Optional) Adjust biomass ATP stoichiometry for GAM = 59.81 — only if you confirm the model’s biomass GAM differs.
+  6. Solve FBA with glpk/cplex; verify solution.status == 'optimal'.
+  7. Extract solution.objective_value (growth_rate) and solution.fluxes.astype(float) and write outputs (CSV + printed growth_rate).
+
+Example expected output format (final printed line after running):
+- growth_rate: 0.85 1/h
+
+(Replace 0.85 with the numeric objective_value returned by the solver.)
+
+Post-run validation:
+- Confirm solver status is 'optimal'.
+- Confirm growth_rate is within biological range for E. coli under these conditions: 0.3–2.0 1/h. If growth_rate is outside this range, inspect bounds, GAM/NGAM settings, and whether correct exchanges were opened.
+
+Notes about using 'cbi'/'din':
+- If you must use a carbon source referenced as 'cbi[e]' or 'din[e]', I will first scan the loaded model for exact exchange IDs matching that metabolite name (case- and underscore-sensitive). If not present, I will provide a script to:
+  - Add the extracellular metabolite and appropriate transport reaction, and
+  - Add a minimal intracellular metabolism route if required,
+  then re-run FBA. This is more intrusive than substituting with EX_glc__D_e and requires confirmation.
+
+If you want the full COBRApy script and instructions now, reply "Provide COBRApy script" (and indicate whether you want Docker instructions). Once you run the script, paste the solver output (the numeric growth_rate and solver.status) here and I will update the checklist to include the measured growth_rate value and any additional derived analyses you request.

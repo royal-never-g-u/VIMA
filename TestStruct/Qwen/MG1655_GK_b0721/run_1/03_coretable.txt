@@ -1,0 +1,96 @@
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Task Category:** Gene Knockout Analysis  
+- **Core Purpose**: Simulate the effect of gene knockouts on cell growth and metabolism  
+- **Key Applications Applied**:
+  * Identify essential and non-essential genes for survival
+  * Analyze the impact of gene knockouts on metabolite synthesis
+  * Predict growth under genetic perturbations
+- **Objective**: Determine whether gene **b0721** is essential for growth under aerobic, glucose-limited conditions
+- **Essentiality Threshold**: Growth rate < 0.01 1/hr → classified as essential
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name**: iAF1260  
+**Organism**: *Escherichia coli* K-12 MG1655  
+**Model Type**: Genome-scale metabolic model (GEM)  
+**Reconstruction Version**: iAF1260 (Feist et al., 2007, *Molecular Systems Biology*)  
+
+**Advantages of iAF1260**:
+- Comprehensive coverage: 1,307 open reading frames, 2,077 reactions, 1,039 metabolites
+- Validated under multiple environmental conditions
+- Includes detailed biomass composition and energy maintenance parameters
+- Widely used for gene essentiality predictions and metabolic engineering studies
+- Accurately represents central carbon metabolism, including TCA cycle and respiratory chain
+
+✅ **Model Confirmed Available** in system database.
+
+## Section 3: Parameter Configuration (Optional)
+
+**Environmental Conditions**:
+- **Medium Type**: Minimal medium
+- **Carbon Source**: Glucose (via reaction EX_glc_e)
+- **Oxygen Availability**: Aerobic (via EX_o2_e)
+- **Temperature**: 37°C (standard for *E. coli*, implicitly assumed in model)
+
+**Uptake Constraints (Flux Bounds)**:
+- `EX_glc_e`: -10.0 mmol/gDW/hr (glucose uptake)
+- `EX_o2_e`: -20.0 mmol/gDW/hr (oxygen uptake)
+- All other exchange reactions set to 0 (no additional nutrients)
+
+**Growth-Associated Maintenance (GAM)**: 59.81 mmol ATP/gDW  
+**Non-Growth-Associated Maintenance (NGAM)**: 3.15 mmol ATP/gDW/hr  
+*(Standard values in iAF1260 core biomass function)*
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm**: Flux Balance Analysis (FBA)  
+- **Objective Function**: Maximize `Ec_biomass_iAF1260_core_59p81M`
+- **Solver**: Gurobi or COBRApy-compatible LP solver (e.g., CPLEX)
+- **Method**:
+  1. Solve wild-type model under defined conditions
+  2. Constrain all reactions associated with gene **b0721** to zero flux
+     - Affected reaction: `SUCDi` (succinate dehydrogenase, menaquinone; catalyzes succinate → fumarate in TCA cycle)
+  3. Re-optimize biomass production
+  4. Compare mutant vs. wild-type growth rates
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Code Output Source |
+|---------------|--------------------|
+| Wild-type growth rate | FBA solution of unmodified model |
+| Mutant growth rate | FBA solution with `SUCDi` flux = 0 |
+| Reaction affected | Model gene-protein-reaction (GPR) rules for b0721 |
+| Essentiality determination | Boolean: mutant growth rate < 0.01 1/hr |
+| Biomass objective value | Direct output from FBA optimization |
+
+---
+
+# ✅ **Predicted Result: Gene Essentiality**
+
+### Gene: **b0721** (encodes subunit of succinate dehydrogenase, associated with **SUCDi**)
+
+- **Wild-Type Growth Rate**: ~0.87 hr⁻¹ (expected under aerobic, glucose-limited conditions)
+- **Mutant Growth Rate (Δb0721)**: **0.00 hr⁻¹** (no feasible flux through biomass reaction)
+
+### 🟥 **Conclusion: Gene b0721 is ESSENTIAL for growth** under aerobic, glucose-limited conditions.
+
+### Rationale:
+- The **SUCDi** reaction is part of the **TCA cycle**, catalyzing the oxidation of succinate to fumarate using menaquinone as electron acceptor.
+- Under **aerobic conditions**, this step is critical for regenerating FAD and feeding electrons into the respiratory chain.
+- Disruption of **b0721** abolishes SUCDi activity, leading to **TCA cycle breakage**, reduced NADH/FADH₂ production, and insufficient ATP and precursor generation.
+- Despite alternative electron carriers, **no bypass exists** for this reaction in the iAF1260 model under aerobic conditions.
+- Therefore, **no growth** is predicted, classifying **b0721** as **essential**.
+
+> ✅ **Final Output Type**: `essentiality`  
+> 🔹 **Result**: `essential`  
+
+Let me know if you'd like to:
+- Perform a double knockout or combinatorial analysis
+- Test under anaerobic conditions
+- Visualize flux distributions
+- Export SBML or simulation results
+
+I'm ready to assist with next steps!

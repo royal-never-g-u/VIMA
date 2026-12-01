@@ -1,0 +1,98 @@
+Short answer / next step
+- I cannot run the e_coli_core model from here. To determine essentiality I will need you to run the small COBRApy script below (or I can run it if you enable execution). The script will (a) load ./downloads/e_coli_core.mat, (b) set a minimal aerobic glucose medium, (c) compute wild-type growth, (d) delete gene b2276 (constraining associated reactions to zero), (e) compute mutant growth and list disabled reactions, and (f) report essentiality using the threshold 0.01 1/hr.
+
+What I will check and report
+1. Wild-type growth rate (h⁻¹) under aerobic glucose minimal medium.
+2. Whether gene b2276 exists in the model and the list of reactions associated with it.
+3. Mutant growth rate after deleting b2276 (with associated reactions constrained to zero).
+4. Which reactions were disabled by the deletion.
+5. Essentiality decision: essential if mutant_growth < 0.01 h⁻¹, otherwise non-essential.
+6. Percent reduction in growth and short interpretation (pathway(s) impacted).
+
+COBRApy script to run (copy/paste)
+- This is ready to run locally with COBRApy installed.
+
+from cobra import io, Model
+from cobra.manipulation import delete_model_genes
+import cobra
+
+# Load model (adjust path if necessary)
+model = io.load_matlab_model('./downloads/e_coli_core.mat')
+
+# 1) Set medium -> minimal aerobic glucose (suggested bounds)
+# Block all uptake by default, then open required exchanges
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# Allow glucose and O2 uptake (standard values)
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+if 'EX_o2_e' in model.reactions:
+    model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# Open typical minimal inorganic nutrients if present (NH4, Pi, SO4, H2O, CO2, H)
+for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e','EX_h_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# 2) Wild-type FBA
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+
+# 3) Check gene and associated reactions
+gene_id = 'b2276'
+if gene_id in [g.id for g in model.genes]:
+    gene = model.genes.get_by_id(gene_id)
+    associated_rxns = [r.id for r in gene.reactions]
+else:
+    associated_rxns = []
+    print(f"Gene {gene_id} not found in model.")
+
+# 4) Delete gene and constrain associated reactions to zero (on a copy)
+mutant = model.copy()
+# Use delete_model_genes which removes reactions that become orphaned by the deletion
+try:
+    delete_model_genes(mutant, [gene_id])
+except Exception as e:
+    # fallback: set bounds to zero for reactions that list the gene
+    for rxn in mutant.reactions:
+        if gene_id in [g.id for g in rxn.genes]:
+            rxn.lower_bound = 0.0
+            rxn.upper_bound = 0.0
+
+mut_solution = mutant.optimize()
+mut_growth = float(mut_solution.objective_value)
+
+# 5) Identify reactions disabled by the deletion (compare WT->mutant flux or gene.reactions)
+disabled_reactions = []
+for rxn in associated_rxns:
+    if rxn in [r.id for r in mutant.reactions]:
+        r = mutant.reactions.get_by_id(rxn)
+        if abs(r.flux) < 1e-9 and (rxn not in [rx.id for rx in model.reactions if abs(model.reactions.get_by_id(rx.id).flux) < 1e-9]):
+            disabled_reactions.append(rxn)
+    else:
+        disabled_reactions.append(rxn)
+
+# 6) Essentiality decision
+threshold = 0.01
+is_essential = mut_growth < threshold
+
+# Print summary
+print("Wild-type growth (h^-1):", wt_growth)
+print("Mutant growth (b2276 deleted) (h^-1):", mut_growth)
+print("Essentiality threshold (h^-1):", threshold)
+print("Essential?" , is_essential)
+print("Associated reactions for b2276:", associated_rxns)
+print("Reactions disabled by deletion:", disabled_reactions)
+print("Percent growth retained:", (mut_growth/wt_growth*100.0) if wt_growth>0 else 'NA')
+
+How to interpret the outputs
+- If mutant growth < 0.01 h⁻¹ => b2276 is essential under the tested conditions (glucose aerobic minimal).
+- If mutant growth ≥ 0.01 h⁻¹ => b2276 is non-essential.
+- Look at associated reactions to understand which metabolic step is lost and why growth drops (e.g., central carbon, respiration, biosynthesis).
+
+If you’d like, I can:
+- Run this for you if you enable model execution here or paste the output (wild-type and mutant growth rates and reaction list).
+- Or interpret the printed results you get from running the script and give a short mechanistic explanation (which pathway and why deletion is lethal/non-lethal).
+
+Which do you prefer? Run it for you (if allowed) or run it on your machine and paste the results for interpretation?

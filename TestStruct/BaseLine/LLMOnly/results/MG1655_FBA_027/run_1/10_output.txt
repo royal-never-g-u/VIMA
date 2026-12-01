@@ -1,0 +1,52 @@
+I don’t have the ability to load and run the local Matlab model file here, so I cannot run the FBA and return a measured numeric growth_rate from your local iAF1260.mat. I can, however, give the exact, ready-to-run Python/CobraPy steps you should run (including safe checks), explain how to set the exchange for EX_f6p and oxygen, and describe the expected behavior and interpretation. If you run the commands below in your environment they will return the growth_rate (solution.objective_value) and flux distribution.
+
+Recommended script (CobraPy; run in the same working directory as ./downloads/iAF1260.mat):
+
+- Exact code to load the .mat and run FBA:
+  1) Load model and set objective:
+     model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+     model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  2) Identify the EX reaction id for external fructose-6-phosphate (models sometimes name it EX_f6p_e or EX_f6p(e)):
+     for r in model.reactions:
+         if 'f6p' in r.id.lower() or 'f6p' in r.name.lower():
+             print(r.id, r.name, r.lower_bound, r.upper_bound)
+  3) Enable carbon uptake for EX_f6p: (choose a realistic uptake bound; typical convention is negative flux = uptake)
+     # Example: bound = -10 mmol/gDW/h (common convention for minimal medium simulations)
+     ex_id = 'EX_f6p_e'   # or 'EX_f6P_e' or 'EX_f6p(e)' — use the id printed above
+     model.reactions.get_by_id(ex_id).lower_bound = -10.0
+  4) Ensure oxygen is available (aerobic). Typical oxygen uptake bound = -20 (or unlimited if you prefer):
+     model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+     # If EX_o2_e not present, find it like step (2).
+  5) Ensure minimal salts are allowed (usually default in iAF1260) — check that essential inorganic exchanges (NH4, PO4, SO4, etc.) are not blocked.
+     # e.g. set NH4 uptake:
+     # model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000
+  6) Run FBA:
+     solution = model.optimize()
+     print('growth_rate =', solution.objective_value)
+     # To inspect fluxes:
+     # for rxn in model.reactions:
+     #     if abs(solution.fluxes[rxn.id]) > 1e-6:
+     #         print(rxn.id, rxn.reaction, solution.fluxes[rxn.id])
+
+Notes and checks (important):
+- Many BiGG models have all exchange uptake bounds set to 0 by default; you must explicitly permit uptake on the carbon source (EX_f6p) and on essential ions/nitrogen/phosphate/sulfate. If you do not open EX_f6p, biomass will be zero.
+- If you leave EX_f6p unconstrained (e.g. lower_bound = -1000) the solver may import arbitrarily large carbon and predict an unrealistically large growth rate. It’s standard to bound the carbon uptake to a physiologically plausible value (commonly -10 mmol/gDW/h).
+- If you want the tightest biological prediction use typical aerobic bounds:
+  - Carbon (EX_f6p): lower_bound = -10
+  - O2 (EX_o2_e): lower_bound = -20 (or -15 to -20)
+  - Inorg. ions: allow uptake as needed (NH4, Pi, SO4)...
+
+Interpretation guidance / expected behavior:
+- If EX_f6p uptake is allowed at a physiological bound (e.g. -10 mmol/gDW/h) and oxygen is available (e.g. -20), the model will route F6P into central carbon metabolism at or upstream of glycolysis, enabling biomass synthesis.
+- Compared to glucose as carbon source, using F6P bypasses transport/phosphorylation (PTS) costs, so the predicted growth_rate may be similar or slightly higher than glucose-limited simulations at the same molar uptake rate.
+- For iAF1260-type E. coli models under aerobic minimal medium with glucose uptake = -10 and O2 uptake = -20, reported optimal growth rates are typically in the ~0.6–1.0 1/h range depending on the exact biomass definition and uptake bounds. Thus, for F6P at the same uptake bound you can expect a growth_rate on the same order (roughly 0.7–1.0 1/h). This is an estimate — the exact value depends on the biomass reaction used, maintenance ATP parameters, transport ATP costs in the model, and the exact exchange bounds you set.
+
+If you want, I can:
+- Provide a single one-shot command sequence that prints the full solution (fluxes and growth_rate).
+- Suggest additional analyses (pFBA, FVA, knockout tests) and code for those.
+- If you paste the printed solution.objective_value you obtain, I will interpret it and relate it back to the biological reasoning above.
+
+Summary (what to run and what you will get):
+- Run the provided CobraPy script with EX_f6p lower_bound set to a physiologically realistic uptake (e.g. -10) and EX_o2_e negative uptake (e.g. -20). The script prints:
+  growth_rate = <numeric value in 1/h>
+- Expect a growth_rate on the order of ~0.7–1.0 1/h for typical uptake bounds; exact value returned by model.optimize() will be the definitive answer you asked for.

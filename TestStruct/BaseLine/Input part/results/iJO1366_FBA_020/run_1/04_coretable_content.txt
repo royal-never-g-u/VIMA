@@ -1,0 +1,77 @@
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Preliminary classification (user-specified): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions and maximize biomass production
+- Confirm with user: Is this accurate and exclusive? (Yes/no)
+- Notes: Task matches the FBA category from the provided list.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen by user: iJO1366
+- Model validity check: iJO1366 is in the allowed Valid Models list (valid).
+- Local model file path provided by user: ./downloads/iJO1366.mat
+- Advantages of iJO1366 (to be included in the plan):
+  * Well-curated genome-scale model for E. coli K‑12 MG1655 with comprehensive metabolic coverage
+  * Widely used benchmark for FBA and metabolic engineering
+  * Contains curated biomass reactions and exchange reactions for standard media
+  * Compatible with COBRApy/Matlab model loading (MAT file provided)
+- Rationale requested from user: please state why you chose iJO1366 (optional confirmation).
+
+Section 3: Parameter Configuration (Optional; pending user confirmation)
+- Experimental conditions provided by user:
+  * Organism: Escherichia coli K‑12 MG1655
+  * Medium: minimal (user-specified)
+  * Oxygen availability: aerobic (user-specified)
+  * Temperature: 37°C (not normally used directly in FBA; noted)
+- Carbon source (ambiguous — needs user confirmation):
+  * User text: "Carbon source: all-D[e]" and "Uptake Constraints: EX_all-D(e): cit[e] as sole carbon source"
+  * Action required: user must confirm exact exchange ID (EX_all-D(e) vs EX_cit(e) / EX_cit_e). Marked as TBD.
+- Uptake flux bounds (TBD unless user confirms defaults):
+  * Suggested defaults (if user allows):
+    - Carbon source uptake lower bound = -10 mmol·gDW⁻¹·h⁻¹ (i.e., uptake 10)
+    - Oxygen uptake lower bound = -20 mmol·gDW⁻¹·h⁻¹ (aerobic)
+    - Close all other organic carbon uptake reactions to 0
+    - Keep inorganic salts/exchanges open per model minimal medium
+  * Please confirm or provide numeric bounds.
+
+Section 4: The Experimental Algorithms (Optional)
+- User-specified algorithm: Flux Balance Analysis (FBA) — Objective: maximize biomass production
+- Objective reaction (user-specified): BIOMASS_Ec_iJO1366_core_53p95M (please confirm exact presence in model)
+- Optimization method: standard linear programming solver via COBRA (model.optimize())
+- Optional additions (user can request):
+  * Flux Variability Analysis (FVA)
+  * Reaction/gene essentiality analysis
+  * Sensitivity sweeps on uptake bounds
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Requested final report components (user requested growth_rate)
+- Mapping to model outputs:
+  * growth_rate -> solution.objective_value (scalar)
+  * predicted metabolic flux distribution -> solution.fluxes (pandas Series or vector)
+  * uptake/secretion rates -> values of exchange reaction fluxes in solution.fluxes (e.g., EX_o2_e, EX_<carbon>_e)
+- Output format: user asked "Please provide the growth_rate value and ensure it matches the expected output format." Please specify exact output format desired (e.g., JSON {"growth_rate": 0.42}, plain numeric with units).
+
+Suggested runnable protocol (COBRApy pseudocode; to run locally once bounds are confirmed):
+- Python / COBRApy (for a MATLAB .mat file):
+  from cobra.io import load_matlab_model
+  model = load_matlab_model('./downloads/iJO1366.mat')
+  # set minimal medium (example)
+  # close all external carbon sources except the chosen exchange
+  for rxn in model.exchanges:
+      if rxn.id != '<chosen_exchange_id>' and rxn.id.startswith('EX_') and is_organic(rxn):
+          rxn.lower_bound = 0
+  # set carbon uptake and O2 uptake bounds (example defaults)
+  model.reactions.get_by_id('<chosen_exchange_id>').lower_bound = -10
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  solution = model.optimize()
+  growth_rate = solution.objective_value
+  fluxes = solution.fluxes
+
+Notes and next steps (actions for the user)
+- Please confirm the precise exchange reaction for the carbon source and the numeric uptake bounds for carbon and oxygen (or reply "Proceed with defaults" to accept the suggested values).
+- Confirm whether to close all other organic carbon sources and which minimal medium definition to use.
+- Confirm the exact biomass reaction ID if the model contains multiple biomass variants.
+- Confirm desired output format for the growth rate (plain number, table, or JSON).
+
+--- End of checklist ---

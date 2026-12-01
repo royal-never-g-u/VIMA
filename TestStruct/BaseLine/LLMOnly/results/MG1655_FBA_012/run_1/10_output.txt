@@ -1,0 +1,44 @@
+Short answer (experiment outcome predicted from model structure and typical default constraints)
+- Predicted growth_rate: 0.0 1/h
+- Interpretation: Under the standard iAF1260 minimal-medium defaults, EX_acser(e) as the sole carbon source does not support biomass synthesis — the model returns zero biomass flux.
+
+Why this outcome
+- In the iAF1260/BiGG default setups most non-standard organic exchanges are closed (no uptake) or the network lacks a direct catabolic route from O-acetyl-L-serine (acser) into central carbon metabolism that can supply precursors and energy for biomass on a minimal medium. With no alternative carbon source enabled, the biomass objective (Ec_biomass_iAF1260_core_59p81M) cannot carry flux and FBA returns zero growth.
+- Two typical reasons for zero growth here:
+  1. The EX_acser(e) exchange lower bound is zero (no uptake allowed).
+  2. Even if uptake is allowed, the model may not include a pathway that converts acser to central carbon intermediates at sufficient capacity to support biomass.
+
+How you can reproduce this exactly (Python / cobrapy)
+1) Load the model:
+   from cobra.io import load_matlab_model
+   model = load_matlab_model('./downloads/iAF1260.mat')
+
+2) Ensure the requested objective is set:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+3) (Optional) Check the EX_acser exchange id and its bounds:
+   ex = model.reactions.get_by_id('EX_acser(e)')   # or find the correct exchange id in model.exchanges
+   print(ex.lower_bound, ex.upper_bound)
+
+4) Run FBA:
+   solution = model.optimize()
+   print('growth_rate =', solution.objective_value)
+
+Expected output (example)
+- If EX_acser(e) not permitted or non-catabolizable:
+   growth_rate = 0.0
+
+If you want to test non-zero growth scenarios
+- Allow uptake explicitly (example):
+   ex.lower_bound = -10.0   # permit uptake up to 10 mmol/gDW/h
+   solution = model.optimize()
+   print(solution.objective_value)
+
+- If uptake is allowed but growth remains 0, inspect downstream metabolism:
+   - Check flux from acser to central metabolites: list reactions connected to acser (model.metabolites.get_by_id('acser_e') and its transport/transform reactions).
+   - Enable additional transporters or add reactions if biologically justified.
+   - Add alternative carbon sources (e.g., glucose EX_glc__D(e) lower_bound = -10) to confirm model and objective functioning (should give a positive growth rate ~0.8–0.9 1/h under standard iAF1260 defaults on glucose + aerobic).
+
+If you want, I can:
+- Give the exact cobrapy/Python script for a full run and diagnostics (exchange fluxes, active pathways).
+- Suggest minimal reaction additions to enable acser catabolism (based on reaction presence/absence) if you can run the model and share intermediate outputs.

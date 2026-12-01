@@ -1,0 +1,59 @@
+Summary
+- Goal: compare aerobic E. coli iJO1366 growth (objective BIOMASS_Ec_iJO1366_core_53p95M) under two glucose uptake constraints: glucose_high (baseline) vs glucose_low (test).
+- Approach: FBA with the iJO1366 model, minimal medium, oxygen available (aerobic). Vary only the glucose exchange lower bound to impose uptake limits; maximize biomass in each condition and compare growth rate and major flux changes.
+- Main qualitative conclusion (constraint_effect): reducing the glucose uptake rate decreases maximal biomass flux roughly in proportion to the glucose limit while reallocating flux from overflow metabolism (acetate secretion) toward more complete oxidation (TCA + respiration), lowering oxygen uptake and ATP production requirements; below a threshold the cell cannot satisfy maintenance and growth stops.
+
+Recommended concrete setup (exact steps to reproduce)
+1. Load model iJO1366 and set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+2. Ensure the medium is minimal: allow essential inorganic uptake (NH4, SO4, PO4, H2O, H+, K+, Na+, Fe2+/Fe3+ etc.) according to the model’s default minimal-media exchange bounds.
+3. Oxygen: allow uptake (aerobic) — keep EX_o2_e lower bound large negative (e.g., -20 to -1000 mmol/gDW/hr) so O2 is not limiting.
+4. Identify the glucose exchange reaction in the model (typical id: EX_glc__D_e).
+5. Impose two conditions on EX_glc__D_e (negative flux for uptake):
+   - glucose_high (baseline): set lower bound = -10 mmol/gDW/hr (example “high” uptake).
+   - glucose_low (test): set lower bound = -2 mmol/gDW/hr (example “low” uptake).
+   (If you prefer other numeric thresholds, replace -10 and -2 with the chosen values.)
+6. For each condition run FBA (maximize BIOMASS_Ec_iJO1366_core_53p95M) and record:
+   - objective value (growth rate, 1/hr or biomass flux units in model),
+   - key exchange fluxes: EX_glc__D_e, EX_o2_e, EX_ac_e (acetate), EX_co2_e,
+   - ATP maintenance demand flux (ATPM) and any infeasibility.
+7. Optionally do flux variability or single-reaction knockouts to inspect routing changes.
+
+Expected numeric behavior (typical approximate values and rationale)
+- Biomass (growth) scaling:
+  - Under aerobic minimal conditions iJO1366 behaves approximately glucose-limited at moderate uptake rates. Growth rate tends to scale roughly with glucose uptake until reaching an oxygen/proteome/stoichiometric ceiling.
+  - With glucose_high = -10 mmol/gDW/hr you can expect a high growth flux on the order of ~0.6–1.0 1/hr (model-dependent). Many published iJO1366/Petri-dish FBA runs give ≈0.8–0.9 1/hr at similar uptake rates.
+  - With glucose_low = -2 mmol/gDW/hr the maximal biomass flux typically drops roughly proportionally; expect ≈0.15–0.25 1/hr.
+  - So the constraint effect: biomass_high >> biomass_low (roughly 4–5× difference if uptake decreases from 10 to 2 mmol/gDW/hr).
+- Oxygen uptake and respiration:
+  - At high glucose uptake you will see high O2 consumption to support respiration; EX_o2_e will be large negative (e.g., -15 to -20 mmol/gDW/hr) in order to maximize ATP yield.
+  - At low glucose uptake O2 uptake magnitude decreases in proportion (less substrate to oxidize).
+- Overflow metabolism (acetate secretion):
+  - At glucose_high many models predict acetate secretion (EX_ac_e > 0) due to overflow metabolism when glycolytic flux exceeds respiratory capacity.
+  - At glucose_low acetate secretion is typically reduced or abolished (EX_ac_e ≈ 0) because carbon is fully oxidized via TCA/ETC to maximize ATP per glucose under limiting carbon.
+- CO2 and ATPM:
+  - EX_co2_e increases with higher glucose uptake due to higher oxidation; ATPM (non-growth-associated maintenance) is met in both conditions if uptake provides enough ATP; at very low glucose uptake ATPM can be the limiting constraint, causing zero growth if uptake < maintenance threshold.
+- Flux redistribution inside central metabolism:
+  - High glucose: increased glycolytic flux (upper/lower glycolysis), partial decoupling of TCA (reduced per-carbon TCA flux fraction), more flux through pyruvate-formate lyase/acetate pathway depending on constraints.
+  - Low glucose: higher fractional flux through TCA per glucose, higher P/O ratio usage, reduced glycolytic overflow.
+
+Interpretation mapped to “constraint_effect”
+- Direct effect: tightening the glucose uptake constraint (making available carbon smaller) reduces the maximum achievable biomass flux. The change is typically monotonic: smaller allowed glucose uptake → smaller max biomass.
+- Indirect metabolic effects:
+  - Energy allocation shifts: the network shifts from fast growth + overflow (carbon-waste) to efficient oxidation to extract more ATP per glucose.
+  - By-product secretion (acetate) is sensitive to glucose constraint and diminishes as glucose uptake is reduced.
+  - Oxygen demand follows glucose; if oxygen is not limiting the constraint effect is dominated by glucose availability.
+- Threshold behavior: below some minimal glucose uptake the model may be unable to satisfy maintenance ATP demand and growth becomes zero (feasible solution yields biomass = 0 while ATPM is met only if possible). That threshold depends on ATPM reaction bound and P/O stoichiometry in the model.
+
+Suggested additional analyses (to quantify the constraint effect)
+- Run a sweep of glucose uptake bounds (e.g., from -0.1 to -20 mmol/gDW/hr) and plot biomass vs glucose uptake. This reveals linear vs saturating regimes and the threshold where biomass becomes zero.
+- Monitor EX_ac_e, EX_o2_e, EX_co2_e vs glucose uptake to show how overflow and respiration change.
+- Compute biomass yield per glucose (biomass flux / |EX_glc|) to quantify efficiency changes.
+- Perform flux variability analysis (FVA) on central pathways to see alternative routing under low vs high glucose.
+
+If you want exact numeric outputs for this model (iJO1366) with the chosen numeric bounds (e.g., -10 and -2 mmol/gDW/hr), I can run the FBA and return:
+- precise biomass objective values (growth rates),
+- exchange fluxes (glucose, oxygen, acetate, CO2),
+- ATPM and key internal flux changes,
+- sweep plot data (biomass vs glucose uptake) and a short table of flux differences.
+
+Which of these would you like me to produce next (and do you want me to use the example numeric bounds glucose_high = -10 and glucose_low = -2 mmol/gDW/hr or other values)?

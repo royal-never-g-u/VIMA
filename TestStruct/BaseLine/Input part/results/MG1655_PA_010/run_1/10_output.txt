@@ -1,0 +1,60 @@
+Short answer (summary)
+- Under aerobic minimal-glucose growth with biomass maximization, iAF1260 is expected to route essentially all glucose catabolism through canonical glycolysis (EMP) plus the oxidative pentose phosphate pathway (for NADPH) and onward to pyruvate → TCA → respiration. The Entner–Doudoroff (ED) pathway (edd / eda) is expected to carry little or no flux in the FBA solution (i.e., inactive or negligible contribution to biomass flux) unless specifically forced or unless model constraints/uptake rates are changed.
+- Consequence: ED contributes ≈ 0% of glucose-derived carbon to biomass in the default aerobic minimal-glucose FBA optimum; EMP + PPP + TCA/respiration supply ATP and reducing power.
+
+Reasoning / biological and model-based justification
+- E. coli K‑12 metabolic behavior: experimentally and in genome‑scale reconstructions, under typical aerobic minimal-glucose conditions E. coli primarily uses Embden–Meyerhof–Parnas (EMP) glycolysis for converting glucose to pyruvate. The oxidative pentose phosphate pathway (oxPPP) supplies NADPH for biosynthesis. The ED route is present in some bacteria and E. coli has genes for ED in some strains, but expression and flux through ED are generally low in wild‑type K‑12 under glucose/aerobic conditions.
+- FBA with objective = biomass maximization will select the pathway set that maximizes ATP / precursor availability subject to stoichiometry and constraints. EMP is ATP‑efficient for ATP production per glucose compared with ED; ED yields less ATP per glucose and so is not favored unless there are other constraints (e.g., enzyme cost, regulatory objectives, or genetic changes) that make ED advantageous.
+- Therefore, in a standard FBA run on iAF1260 (glucose + O2 open), ED reactions (6‑phosphogluconate dehydratase, KDPG aldolase; commonly encoded by edd/eda) will typically have flux ≈ 0 and EMP reactions will carry the bulk of glycolytic flux. The oxPPP will carry a nonzero flux to meet NADPH demands.
+
+How to compute exact pathway activities in your copy of iAF1260 (recommended steps)
+1. Load model and set objective:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (confirm exact reaction id present)
+2. Set medium / exchange bounds for minimal glucose aerobic:
+   - Allow glucose uptake: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10 (or your preferred glucose uptake)
+   - Allow O2 uptake: model.reactions.get_by_id('EX_o2_e').lower_bound = -20 (or leave as model default)
+   - Close other carbon source exchanges (set lower_bound = 0) if you want single carbon-source condition.
+3. Optimize:
+   - solution = model.optimize()
+   - biomass_rate = solution.objective_value
+4. Identify pathway reaction sets (examples of reaction ids to search for in model):
+   - ED: reactions encoding 6‑phosphogluconate dehydratase and KDPG aldolase (commonly named 'EDD', 'EDA', or annotated with “Entner–Doudoroff”)
+   - EMP (core glycolysis): PGI, PFK, FBA, TPI, GAPD, PGK, PGM, ENO, PYK (names/IDs vary)
+   - PPP (oxidative branch): G6PDH (glucose‑6‑phosphate dehydrogenase), PGL (6‑phosphogluconolactonase), GND (6‑phosphogluconate dehydrogenase)
+   - TCA and respiratory reactions for downstream fate
+5. Compute pathway flux metrics:
+   - pathway_flux = sum(solution.fluxes[reaction_ids]) (use absolute or directional sum per your method; for routing of carbon from glucose use fluxes in the forward direction)
+   - glucose_uptake = -solution.fluxes['EX_glc__D_e'] (positive number)
+   - fraction_routed = pathway_flux / glucose_uptake
+   - Classify ED as "active" if pathway_flux > threshold (e.g., 0.01 mmol/gDW/h)
+6. Optional: run flux variability analysis (FVA) near optimum (e.g., fraction_of_optimum = 0.99) to see whether ED could carry flux in alternative optima.
+
+Expected numeric patterns (what you will likely observe)
+- Biomass growth rate: typical iAF1260 FBA biomass under aerobic minimal glucose (glc uptake ≈ 10 mmol/gDW/h) is in the ballpark of ~0.6–1.0 h^-1 depending on exact uptake bounds and maintenance costs. (I do not assert a precise value—compute it from your model.)
+- ED pathway flux: solution.fluxes for edd/eda ≈ 0 (below typical activity thresholds such as 0.01 mmol/gDW/h).
+- EMP flux: majority of glucose flux (≈ ~80–100% of carbon flow to pyruvate via glycolysis).
+- PPP flux: a substantial fraction of glucose carbon diverted into oxPPP (to satisfy NADPH demand); commonly on the order of 5–20% of glucose flux but depends on biomass/NADPH stoichiometry in the model.
+- TCA/respiration: high flux through pyruvate dehydrogenase → TCA cycle and oxidative phosphorylation, consistent with aerobic energy production.
+
+Interpretation tied back to the provided experimental plan
+- The plan’s goals (identify ED activity; compare ED vs EMP vs PPP; compute pathway fractions) map directly to the computations above. Under the stated conditions, the conclusion should be:
+  - Entner–Doudoroff pathway activity: negligible (inactive) in the FBA-optimized growth state.
+  - EMP glycolysis: dominant route for glucose catabolism.
+  - Pentose phosphate pathway: actively used for NADPH and contributes a nontrivial fraction.
+  - Rank of pathways by contribution to glucose catabolism: EMP > PPP > ED (ED last / effectively zero).
+- If you want to change outcomes (e.g., increase ED flux), you can:
+  - Force flux through edd/eda (add bounds or lower_bound > 0),
+  - Remove key EMP reactions (knock out pfkA/pfkB or pgi) to force flux redistribution,
+  - Add an objective term penalizing ATP/flux to emulate enzyme cost where ED can be favored in some resource-allocation frameworks.
+
+Suggested next actions I can provide or run for you
+- If you want exact, quantitative pathway activity numbers from your local iAF1260.mat, tell me to run the FBA with specific uptake bounds (or confirm that I should use standard bounds, e.g., EX_glc__D_e = -10, EX_o2_e = -20). I will:
+  - load the model, set the objective reaction you specified, run model.optimize(),
+  - return: biomass rate, glucose uptake flux, ED reaction fluxes (edd/eda), EMP and PPP pathway flux sums, and the computed fractions and classification (active/inactive).
+- Alternatively, I can provide a ready-to-run Python snippet (cobra) that performs the full analysis and outputs CSVs with reaction-level fluxes and pathway summaries.
+
+If you want me to proceed to compute exact numbers now, confirm:
+- that I should use the local file ./downloads/iAF1260.mat,
+- the exchange bounds you want for glucose and O2 (or accept defaults such as glucose = -10, O2 = -20),
+- and confirm the exact biomass reaction id (Ec_biomass_iAF1260_core_59p81M) is present and should be used.

@@ -1,0 +1,63 @@
+# Experimental Plan Form (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Constraint-Based Analysis
+- Rationale / mapping:
+  - Core Purpose: Analyze metabolic networks under environmental/physiological constraints and compare constrained flux solutions.
+  - Key Objectives for this experiment:
+    - Compare biomass production (objective BIOMASS_Ec_iJO1366_core_53p95M) under two nitrogen-availability conditions.
+    - Determine how nitrogen limitation affects overall flux distribution (constraint_effect).
+  - Confirmation required from user: none (user specified Constraint-Based Analysis).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: iJO1366
+- Model validity check: iJO1366 is in the supported model list (valid).
+- Local file available: ./downloads/iJO1366.mat (user-supplied path)
+- Suggested load method: cobra.io.load_matlab_model('./downloads/iJO1366.mat') or cobra.io.load_model('iJO1366') if using BiGG.
+- Advantages of iJO1366:
+  - Well-established, genome-scale E. coli K-12 MG1655 model with broad reaction/gene coverage suitable for predicting growth and metabolism in minimal media.
+  - Includes curated biomass reaction (BIOMASS_Ec_iJO1366_core_53p95M), compatible with common COBRA analyses (FBA, FVA, knockout).
+  - Widely used for constraint-based studies and metabolic engineering predictions; many reaction/gene IDs map to experimental data.
+
+Section 3: Parameter Configuration (Optional — proposed defaults, awaiting confirmation)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose (exchange: EX_glc__D_e)
+- Oxygen availability: aerobic (exchange: EX_o2_e)
+- Medium type: minimal
+- Temperature: 37°C (note: temperature not explicitly used by stoichiometric FBA; recorded for metadata)
+- Uptake constraints — proposed numeric defaults:
+  - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/h (default suggestion)
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/h (aerobic)
+  - EX_nh4_e (ammonium / nitrogen): to be set per condition:
+    - baseline_condition (nitrogen_moderate): EX_nh4_e LB = -5 mmol/gDW/h (proposed)
+    - test_condition (nitrogen_minimal): EX_nh4_e LB = -0.5 mmol/gDW/h (proposed)
+- Other exchange reactions: leave at model defaults (closed except standard minimal medium components) unless user requests a defined minimal medium composition.
+- Maintenance parameters: GAM/NGAM left as in model (use model defaults). If you want to adjust GAM/NGAM, specify numeric values.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA), objective maximize BIOMASS_Ec_iJO1366_core_53p95M (as requested)
+- Additional recommended analyses (optional; choose to include):
+  - Flux Variability Analysis (FVA) on reactions with large changes to quantify alternative flux ranges.
+  - Reaction/gene knockout screens to find condition-specific essential genes.
+  - Delta-flux ranking (identify top N reactions with largest absolute change between conditions).
+- Optimization solver: use model.solver defaults in COBRApy (user can specify e.g., glpk/cplex/gurobi).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Recommended report sections and corresponding code outputs:
+  1. Methods: description of model, medium, objective, and nitrogen constraint mappings (text).
+  2. Biomass results: table with objective value (growth rate) for baseline and test — code output: model.optimize().objective_value.
+  3. Flux change summary: CSV with all reaction fluxes per condition and delta_flux = flux_test - flux_baseline — code output: pd.DataFrame from model.solution.fluxes.
+  4. Top affected reactions: ranked list of reactions with largest absolute delta — code output: sorted DataFrame.
+  5. FVA results (optional): min/max flux ranges for selected reactions — code output: cobra.flux_analysis.flux_variability_analysis().
+  6. Condition-specific essential genes (optional): list + growth impact — code output: single_gene_deletion results or model.knockout analyses.
+  7. Interpretation: narrative linking changes (e.g., reduced amino-acid biosynthetic flux, reduced biomass) to nitrogen limitation.
+- File outputs (recommended): CSV flux vectors (baseline/test), CSV delta_flux, optional CSV FVA, optional KO results; figures: bar plots or heatmaps showing flux changes.
+
+Notes / Next steps required from user
+- Confirm use of local file path ./downloads/iJO1366.mat or prefer BiGG download.
+- Confirm uptake numeric defaults (glucose, oxygen) and the numeric mapping for nitrogen_moderate and nitrogen_minimal, or provide alternative numbers.
+- Indicate whether to include optional analyses (FVA, KO, visualizations) and preferred output formats.
+
+Once you confirm the items above I will:
+- Provide the finalized COBRApy script (ready to run), plus a concise interpretation template that maps code outputs to biological conclusions.
+- Explain expected model behavior under nitrogen reduction and how to interpret flux changes in central carbon and amino acid biosynthesis pathways.

@@ -1,0 +1,51 @@
+Summary
+- I cannot execute the model here, so I cannot directly report the numerical growth rate after the b0574 knockout. Below I give the exact, minimal reproducible steps (Python / COBRApy) you can run locally on ./downloads/iJO1366.mat to determine essentiality, the interpretation rule, and how to report the result.
+
+Decision rule (interpretation)
+- Compute WT growth rate (v_WT) and knockout growth rate (v_KO).
+- Call the gene essential if v_KO ≤ 0.01 * v_WT (i.e., ≤1% of WT) or if v_KO is effectively zero (e.g., <1e-6 h^-1).
+- Otherwise call it non-essential.
+
+Exact steps to run (copy-paste)
+- Python / COBRApy script (assumes COBRApy installed and local file ./downloads/iJO1366.mat):
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+
+# Load model (local .mat file)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective explicitly (name provided)
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Ensure minimal aerobic glucose medium (these bounds are typical; adjust if your model uses different reaction IDs)
+# Allow uptake of glucose and oxygen; block other carbon sources
+# Common BiGG IDs: EX_glc__D_e, EX_o2_e; if your model uses different IDs, adapt accordingly.
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # mmol/gDW/h (typical)
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # unlimited aerobic
+# Close other uptake EX_... if needed (optional)
+
+# WT optimization
+wt_solution = model.optimize()
+v_WT = wt_solution.objective_value
+print('WT growth rate:', v_WT)
+
+# Gene knockout for b0574
+# single_gene_deletion returns a dataframe with growth for each gene
+result = single_gene_deletion(model, ['b0574'], method='fba')
+v_KO = result.loc['b0574','growth']
+print('b0574 knockout growth rate:', v_KO)
+
+# Interpret essentiality
+if v_KO <= 1e-6 or v_KO <= 0.01 * v_WT:
+    print('Interpretation: b0574 is ESSENTIAL under the specified conditions.')
+else:
+    print('Interpretation: b0574 is NON-ESSENTIAL under the specified conditions.')
+
+Notes and tips
+- Reaction IDs for glucose and oxygen exchange may differ between models; check model.reactions and use the correct EX reaction IDs in your model.
+- If you prefer batch deletion for many genes, use single_gene_deletion on a list.
+- If you want a stricter cutoff use 5% or 10%; 1% is commonly used for in-silico essentiality.
+- If you want me to run this and return the numeric results, allow me to execute the model file or paste the WT and KO growth rates here and I will interpret them.
+
+If you run the script and paste the WT and KO growth rates here, I'll state the final essential/non-essential call and relate it to the decision rule.

@@ -1,0 +1,126 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task classification: Constraint-Based Analysis
+
+- Core Purpose:
+  - Analyze metabolic network under specified environmental and physiological constraints and determine effects on flux distributions and objective function (biomass) under nitrogen availability changes.
+- Rationale for classification:
+  - User explicitly requested "Constraint-Based Analysis" and provided environmental conditions and a constraint parameter (nitrogen_availability) with baseline and test conditions.
+- Planned high-level outputs:
+  - Growth rates (biomass flux) for baseline and test conditions
+  - Flux vectors (solution from FBA) for each condition
+  - Differential analysis: per-reaction flux change between baseline and test
+  - Optional: Flux Variability Analysis (FVA) ranges, sensitivity sweep across nitrogen uptake, dual values for nitrogen exchange
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Selected model:
+- Model name requested: e_coli_core
+- Validated against internal list: match found as E_coli_Core — confirmed.
+
+Advantages of using E_coli_Core for this analysis:
+- Small, well-curated core model capturing central carbon and nitrogen metabolism: fast to solve and easy to interpret.
+- Ideal for rapid hypothesis testing and pedagogical purposes.
+- Contains a canonical biomass reaction (Biomass_Ecoli_core) appropriate for growth-rate maximization.
+- Low computational overhead allows exhaustive sensitivity sweeps and FVA.
+
+User-provided organism details (copied):
+- Organism: Escherichia coli K-12 MG1655
+
+# Section 3: Parameter Configuration (Optional) — current status / requested specifics
+
+Experimental setup (as provided by user):
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C
+- Uptake constraints: No specific uptake constraints specified by user
+- Computational parameters:
+  - Objective: maximize biomass production
+  - Objective function: Biomass_Ecoli_core
+  - Optimization method: FBA
+  - constraint_parameter: nitrogen_availability
+  - baseline_condition: nitrogen_moderate
+  - test_condition: nitrogen_minimal
+
+Items requiring user confirmation or numeric specification:
+1. Representation of nitrogen_availability:
+   - Default assumption: NH4+ (ammonium) exchange reaction (EX_nh4_e or model-specific ID)
+   - User to confirm nitrogen source and exchange reaction identifier (if they have a different preference, e.g., nitrate).
+
+2. Numeric uptake flux bounds (units: mmol·gDW^-1·h^-1), COBRA sign convention (negative for uptake):
+   - Proposed defaults (to be used unless user specifies otherwise):
+     - Glucose uptake: -10 mmol/gDW/h
+     - O2 uptake (aerobic): -20 mmol/gDW/h
+     - Nitrogen (NH4+) baseline (nitrogen_moderate): -5 mmol/gDW/h
+     - Nitrogen (NH4+) test (nitrogen_minimal): -0.5 mmol/gDW/h
+   - Note: If left unspecified, these defaults will be applied and documented in the experimental plan and scripts.
+
+3. GAM / NGAM:
+   - Default: use E_coli_Core model defaults. User may provide experimental values if needed.
+
+4. Other exchange reactions:
+   - Default behavior: leave other inorganic exchanges open according to model defaults (unless user requests explicit constraints).
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms to be used (user requested FBA):
+- Primary: Flux Balance Analysis (FBA), maximizing Biomass_Ecoli_core.
+- Recommended optional analyses (user confirmation required):
+  - Flux Variability Analysis (FVA) on baseline and test conditions (to quantify alternative flux ranges).
+  - Sensitivity sweep of NH4+ uptake (e.g., from -0.5 to -10 mmol/gDW/h in defined steps) to map growth curve vs nitrogen supply.
+  - Reaction-level differential ranking (top N reactions by absolute flux change).
+  - Calculation of dual variables / shadow price for nitrogen exchange reaction to quantify marginal benefit.
+  - Optional: elementary mode/envelope analysis not recommended for large sweeps in core model but available if requested.
+
+Default analysis pipeline (to run if user chooses defaults):
+1. Load E_coli_Core model (SBML or model file).
+2. Set medium: minimal with glucose and O2 uptake bounds as above.
+3. Set nitrogen uptake to baseline value; run FBA (maximize Biomass_Ecoli_core) -> record biomass flux and flux vector.
+4. Set nitrogen uptake to test value; run FBA -> record biomass flux and flux vector.
+5. Compute per-reaction absolute and relative flux changes; identify top 20 reactions with largest changes.
+6. Run FVA for both conditions for reactions in top-20 and biomass reaction.
+7. Optionally run sensitivity sweep and compute dual values.
+8. Save outputs (CSV), generate plots: growth vs nitrogen uptake, heatmap of flux changes, barplot top reactions.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections mapped to expected code outputs:
+
+- Executive summary:
+  - Source: computed biomass flux (FBA) baseline vs test; short interpretation.
+
+- Growth table:
+  - Source: FBA solution.objective_value for baseline and test.
+
+- Full flux tables:
+  - Source: FBA solution.fluxes — saved as CSV (one file per condition).
+
+- Differential flux table:
+  - Source: flux_baseline, flux_test, flux_change_abs, flux_change_rel — CSV sorted by abs change.
+
+- FVA report:
+  - Source: FVA min/max ranges for selected reactions — table + plots.
+
+- Sensitivity plot:
+  - Source: biomass flux vs nitrogen uptake sweep result.
+
+- Shadow price / duals:
+  - Source: solver dual for nitrogen exchange reaction; reported numeric value and interpretation.
+
+- Methods and parameters:
+  - Source: documented code header with exact model file name, all flux bounds, solver used, tolerances.
+
+- Files produced:
+  - CSV: flux_baseline.csv, flux_test.csv, flux_diff.csv, fva_baseline.csv, fva_test.csv, sensitivity.csv
+  - Figures: growth_vs_nitrogen.png, flux_change_heatmap.png, top_reactions_bar.png
+  - Script: run_constraint_analysis.py (COBRApy) or Jupyter notebook
+
+Next actions required from user (choose one):
+- Confirm use of E_coli_Core and accept suggested numeric uptake bounds (glucose -10, O2 -20, NH4+ baseline -5, NH4+ test -0.5) and request me to produce COBRApy scripts and expected output files; OR
+- Provide preferred numeric uptake bounds for glucose, O2, NH4+ baseline and test; OR
+- Indicate additional analyses to include (FVA / sensitivity / duals / plotting preferences).
+
+Once you reply with one of the above, I will update this checklist and produce the detailed experimental plan and ready-to-run code (or a Jupyter notebook) and the exact expected outputs.

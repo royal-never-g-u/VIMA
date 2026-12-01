@@ -1,0 +1,130 @@
+# Experimental Plan Checklist (draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications: Identify essential/non-essential genes; predict impact on metabolite synthesis; synthetic lethality; minimal genome design
+  - Typical Outputs: Essential gene lists; growth impact scores; alternative pathway identification
+  - Use Case here: Determine essentiality of gene b4122 in iJO1366 under minimal glucose aerobic conditions by comparing WT vs. knockout growth rates.
+
+Notes / Actions pending user confirmation:
+- Confirm classification as Gene Knockout Analysis.
+- Confirm essentiality decision rule (strict zero, 1% relative, or 10% relative).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model(s) specified: iJO1366
+  - Validated against internal list: iJO1366 is an allowed model.
+  - Source / file: Local .mat path provided: ./downloads/iJO1366.mat (user-supplied). Plan will use this file path unless user requests the BiGG download alternative.
+- Rationale & Advantages of iJO1366:
+  - iJO1366 is a comprehensive, well-curated genome-scale model of Escherichia coli K-12 MG1655 with extensive reaction coverage and curated gene-reaction associations (good for gene essentiality predictions).
+  - Advantages:
+    - High coverage of central metabolism and biomass reaction tailored to E. coli K-12 physiology.
+    - Widely used and benchmarked for knockout and flux analysis studies.
+    - Compatible with COBRApy and MATLAB .mat exchange formats.
+
+Notes / Actions pending user confirmation:
+- Confirm objective reaction ID exists in the model: BIOMASS_Ec_iJO1366_core_53p95M
+- Confirm using local .mat file or download from BiGG.
+
+Section 3: Parameter Configuration (Optional — fill if user confirms)
+
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; not used directly in FBA)
+- Medium / Environment (user-provided: minimal; glucose; aerobic)
+  - Proposed concrete uptake bounds (please confirm or supply alternatives):
+    - EX_glc__D_e (glucose): lower_bound = -10 mmol/gDW/h (uptake)
+    - EX_o2_e (oxygen): lower_bound = -20 mmol/gDW/h (aerobic)
+    - Other exchange reactions: default model bounds (closed for organics except essential salts)
+- Growth-associated maintenance (GAM) / NGAM:
+  - Use model defaults embedded in iJO1366 unless user provides custom values.
+- Gene deletion:
+  - gene_knockout: b4122 (single gene)
+  - Method to simulate deletion: COBRApy single_gene_deletion (or set gene rule to knockout and optimize)
+- Essentiality threshold (user selection required):
+  - Options: strict zero (<=1e-6), 1% of WT, 10% of WT
+  - Default recommendation: 10% of WT growth for conservative essential calls (unless user requests strict lethality).
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA)
+  - Objective: maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Gene deletion procedure:
+  - Use COBRApy's single_gene_deletion or manual knockout by removing gene-associated reactions via gene-reaction rules and re-optimizing.
+- Optional/Additional analyses (offer if user requests):
+  - Flux Variability Analysis (FVA) to assess alternative flux ranges after knockout
+  - Reaction essentiality mapping (translate essential reactions to genes)
+  - Minimization of Metabolic Adjustment (MOMA) for non-optimal adaptation scenarios
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Final report sections and their corresponding outputs:
+  - Wild-type baseline:
+    - Code output: model.optimize() result.objective_value (WT growth rate)
+    - Report: WT growth rate (mmol/gDW/h), flux vector (optional)
+  - Knockout result:
+    - Code output: deletion result growth rate (from single_gene_deletion or re-optimization)
+    - Report: KO growth rate, % of WT growth, interpretation (essential/non-essential per threshold)
+  - Essentiality call:
+    - Code-derived metric: KO_growth / WT_growth
+    - Decision rule applied and reported explicitly
+  - Additional outputs (if requested):
+    - Reaction fluxes for WT vs KO (flux vector)
+    - FVA ranges for key reactions
+    - If KO lethal, list of reactions/paths disrupted (mapping by GPRs)
+
+Implementation notes and suggested COBRApy command sequence (to run locally)
+
+1. Load model (MATLAB .mat)
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+2. Confirm/Set objective
+   - Check available objective reaction IDs and set:
+     - if 'BIOMASS_Ec_iJO1366_core_53p95M' in model.reactions: model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+     - else: select model.objective or highest-confidence biomass reaction (report mismatch).
+
+3. Set medium constraints (example defaults — confirm with user)
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   - Close uptake for other external organics as needed (set lower_bound = 0)
+
+4. WT optimization
+   - wt_solution = model.optimize()
+   - WT_growth = wt_solution.objective_value
+
+5. Gene knockout simulation (single gene b4122)
+   - from cobra.flux_analysis import single_gene_deletion
+   - deletion_results = single_gene_deletion(model, ['b4122'], method='fba')
+   - KO_growth = deletion_results.loc['b4122','growth']
+
+   Alternative manual approach:
+   - with model:
+       model.genes.get_by_id('b4122').knock_out()
+       ko_solution = model.optimize()
+       ko_growth = ko_solution.objective_value
+       model.genes.get_by_id('b4122').knock_in()
+
+6. Essentiality decision
+   - relative_growth = KO_growth / WT_growth (handle WT_growth ~0)
+   - If relative_growth <= threshold (e.g., 0.10 for 10%) => call essential
+   - Record numeric values and call.
+
+7. Optional: FVA or reaction-level analysis
+   - from cobra.flux_analysis import flux_variability_analysis
+   - fva_wt = flux_variability_analysis(model, reaction_list=..., fraction_of_optimum=1.0)
+
+Expected report content (deliverables)
+- Short summary: WT growth rate, KO growth rate, % of WT, essentiality call, interpretation.
+- Methods: exact model file used, objective, uptake bounds, essentiality threshold, algorithm.
+- Code appendix: the exact COBRApy commands for reproducibility.
+- Optional figures/tables: flux change table, FVA ranges, if requested.
+
+Status: Waiting for user confirmations on:
+- Using local file ./downloads/iJO1366.mat (yes/no)
+- Confirm objective ID exists or allow automatic check
+- Numeric uptake bounds (use defaults or keep model defaults)
+- Essentiality threshold: strict zero / 1% / 10% (recommend 10%)
+- Whether to include additional analyses (FVA, MOMA, reaction mapping)
+
+Once you confirm, I will produce the final plan including a single-file runnable Python/COBRApy script (with the checks and result reporting) and an interpretation template for the final experimental report.

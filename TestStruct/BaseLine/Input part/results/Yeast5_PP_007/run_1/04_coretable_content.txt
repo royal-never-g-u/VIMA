@@ -1,0 +1,68 @@
+# Experimental Plan Checklist (Draft — updated after each reply)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (preliminary): Phenotype Prediction
+  - Core Purpose: Predict cell phenotype (growth vs. no-growth) under specified environmental and genetic constraints.
+  - Provided in request: Determine whether Saccharomyces cerevisiae BY4741 can grow on minimal glucose medium (aerobic, 30°C) lacking L-threonine with gene knockout YLR320W, maximizing biomass (objective: BIOMASS_SC5_notrace) using FBA.
+  - Confirmation required: Please confirm Phenotype Prediction is the intended classification (already matches your request).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: Yeast5 NOT available in supported models list.
+  - Action required: Select alternative or provide model file/ID.
+- Proposed substitute model: iMM904 (Saccharomyces cerevisiae genome-scale model)
+  - Advantages of iMM904:
+    - Well-established genome-scale reconstruction for S. cerevisiae used widely in the literature.
+    - Available in BiGG/COBRApy-compatible formats for easy loading.
+    - Includes metabolic reactions and gene–reaction associations required for phenotype prediction and single-gene knockout simulations.
+  - Confirmation required: Please approve use of iMM904 or provide an alternative supported model from the list:
+    - Valid models list (examples for yeast & others): iMM904 (yeast), iND750 (may be yeast), iYL1228, etc. (iMM904 recommended).
+
+Section 3: Parameter Configuration (Optional — fill after confirmation)
+- Organism: Saccharomyces cerevisiae BY4741 (confirmed from request)
+- Temperature: 30°C (informational; not directly used in FBA)
+- Medium type: Minimal medium (requested)
+- Carbon source: glucose (requested)
+- Oxygen: aerobic (requested)
+- L-threonine: unavailable (set threonine uptake = 0)
+- Uptake bounds (proposed defaults; confirm or provide numeric values):
+  - Glucose exchange lower bound = -10 mmol/gDW/h (uptake), upper = 1000
+  - Oxygen exchange lower bound = -20 mmol/gDW/h (uptake), upper = 1000
+  - Other inorganic nutrients (NH4, Pi, SO4, etc.): default permissive uptake (e.g., -1000) unless specified
+- Biomass objective:
+  - Requested objective name: BIOMASS_SC5_notrace
+  - Status: model-specific; likely not present in substitute model. Plan: detect and set the model's canonical biomass reaction (confirm).
+- Growth threshold for "growth" call: default 1e-6 mmol/gDW/h (confirm)
+- Gene knockout:
+  - Gene requested: YLR320W (single gene knockout)
+  - Status: will attempt to map to model gene ID; confirm mapping method.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: FBA (requested)
+- Secondary analyses available if requested later: Flux Variability Analysis (FVA), single-gene essentiality batch analysis, MOMA for non-optimal knockouts, etc.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / Recommended)
+- Expected report content and corresponding outputs:
+  - Growth phenotype (Yes/No): determined from optimized biomass flux (COBRApy solution.objective_value)
+  - Biomass flux numeric value: solution.objective_value
+  - Flux distribution (if requested): solution.fluxes (pandas Series)
+  - Reaction/gene status after knockout: gene knockout simulation results; report whether biomass decreased to zero or to reduced value
+  - If growth prevented, identify missing precursors (optional): perform shadow price / FVA / metabolite demand analysis
+
+Planned COBRApy workflow (will be included in final plan once you confirm model & parameters):
+1. Load model (e.g., cobra.io.load_model('iMM904')) or load provided SBML file.
+2. Identify biomass reaction (map BIOMASS_SC5_notrace to model's biomass or set canonical biomass).
+3. Set exchange bounds: set glucose and oxygen to specified lower bounds; set threonine exchange lower bound = 0.
+4. Apply gene knockout: model.genes.get_by_id('YLR320W') (or search) then apply knockout (gene.knockout()).
+5. Optimize with FBA (model.optimize()) and read solution.objective_value.
+6. Compare biomass flux to threshold to call growth vs. no-growth.
+7. Optional: if no growth, run FVA or identify blocked biosynthetic precursors.
+
+Notes / Required confirmations from you before I finalize the plan and produce runnable code:
+- Approve substitute model iMM904 (or provide Yeast5 model file/ID).
+- Confirm uptake bound defaults or supply specific values for glucose and oxygen.
+- Confirm whether to auto-map biomass reaction or specify alternative.
+- Confirm gene knockout mapping approach (exact name match vs. manual mapping).
+- Confirm whether you want me to just produce the plan and code, or also attempt execution now.
+
+Please reply with these confirmations and any numeric bounds or files; I'll update the checklist and produce the final Markdown experimental plan and (if requested) the COBRApy script to run the phenotype prediction and interpret results.

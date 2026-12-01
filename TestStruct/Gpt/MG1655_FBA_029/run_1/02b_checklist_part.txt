@@ -1,0 +1,124 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (user-specified):
+- Flux Balance Analysis (FBA)
+
+Core Purpose:
+- Analyze flux distribution in a metabolic network under steady-state conditions to maximize biomass.
+
+Key Applications (relevant to this task):
+- Calculate metabolic fluxes under optimal growth conditions
+- Predict maximum theoretical growth rate on fucose under aerobic minimal medium
+- Identify flux distribution associated with optimal biomass production
+
+Typical Outputs (expected):
+- Flux vectors (reaction fluxes)
+- Growth rate (objective value)
+- Reaction essentiality (optional)
+
+Common Use Case:
+- Metabolic phenotype prediction and optimization for E. coli
+
+Status: confirmed by user as FBA. No conflict with categories.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Model(s) specified by user:
+- iAF1260
+
+Model validation:
+- iAF1260 is present in the system's Valid Models list: CONFIRMED.
+
+Organism:
+- Escherichia coli K‑12 MG1655
+
+Rationale / advantages of iAF1260 (recommended text):
+- iAF1260 is a well-curated genome-scale metabolic reconstruction for E. coli K‑12, widely used for FBA and metabolic engineering tasks.
+- Advantage: good coverage of core and peripheral metabolism, well‑tested biomass reaction sets, compatibility with COBRApy and other constraint-based tools.
+- Advantage: community familiarity and benchmarking against experimental growth data.
+
+Notes:
+- User-provided biomass reaction: Ec_biomass_iAF1260_core_59p81M (user must confirm exact reaction ID exists in provided model file).
+
+# Section 3: Parameter Configuration (Optional — partially specified)
+
+User-provided experimental parameters:
+- Carbon source (exchange): EX_fuc_L(e)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (not used directly in steady-state FBA)
+- Uptake constraints: No specific uptake constraints specified by user
+- Computational objective: maximize biomass production
+- Objective function: Ec_biomass_iAF1260_core_59p81M
+- Optimization method: FBA
+
+Parameters needing confirmation / recommended defaults:
+- Biomass reaction ID: Confirm that Ec_biomass_iAF1260_core_59p81M exists in model. If different, script will search for matching biomass reaction names (keywords: biomass, BIOMASS, Ec_biomass).
+- EX_fuc_L(e) uptake bound: user did not specify. Suggested default: lower bound = -10 mmol·gDW^-1·h^-1 (uptake). Please confirm or provide alternative.
+- EX_o2(e) (oxygen) bound for aerobic:
+  - Option A (oxygen non-limiting): lower bound = -1000
+  - Option B (oxygen-limited aerobic): lower bound = -20 (recommended typical)
+  Please confirm choice.
+- Minimal medium composition: suggested approach:
+  - Allow inorganic and ion uptake with large negative bounds (e.g., -1000) for EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_cl(e), EX_fe2(e) if present, etc.
+  - Block other organic carbon sources (set lower bound = 0) except EX_fuc_L(e).
+  Please confirm or provide explicit medium list.
+- GAM / NGAM: not provided; use model defaults (iAF1260 includes maintenance reactions/parameters in biomass or separate ATP maintenance reaction). If you want explicit GAM/NGAM values set, please provide.
+
+Units and conventions:
+- Exchange uptake fluxes: negative value indicates uptake (mmol·gDW^-1·h^-1).
+- Growth rate: objective value typically reported as 1/h (but represented as mmol·gDW^-1·h^-1 in some conventions). Script will print the numeric objective value and label it as growth_rate.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms to be used:
+- Primary: Flux Balance Analysis (FBA), linear programming maximize biomass reaction.
+- Solver: default solver (GLPK) unless user specifies (CPLEX, GUROBI).
+- Optional additions (if requested by user): Flux Variability Analysis (FVA), parsimonious FBA (pFBA), single gene deletion analysis, reaction knockout scans.
+
+Planned algorithmic steps (to be encoded in script):
+1. Load iAF1260 model (SBML / JSON / MAT)
+2. Validate biomass reaction presence (Ec_biomass_iAF1260_core_59p81M)
+3. Set exchange bounds:
+   - Set EX_fuc_L(e) uptake (lower bound) to user-specified or default (-10)
+   - Set EX_o2(e) lower bound according to aerobic choice (-20 or -1000)
+   - Configure minimal medium (allow inorganic uptakes, block other organics)
+4. Set objective = biomass reaction
+5. Run FBA (LP maximize)
+6. Extract objective value and flux vector
+7. Print growth_rate in requested format and optionally save fluxes to file
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Mapping report sections to computational outputs:
+- Report section "growth_rate" -> model.solution.objective_value (single numeric)
+  - Output formatting: "growth_rate: <value>"
+- Report section "flux_distribution" -> pandas Series or dict of reaction IDs to flux values (model.solution.fluxes or solution.x)
+- Report section "optimal_biomass_formula" -> biomass reaction flux and contributing precursors (optional analysis)
+- Report section "essential_genes" (if requested) -> result of single gene deletion analysis (list of genes with growth_rate < threshold)
+- Report section "FVA_ranges" -> flux lower/upper bounds computed by FVA for reactions of interest
+
+Suggested output files:
+- growth_rate.txt (one-line: growth_rate: <value>)
+- fluxes.tsv (reaction_id\tflux)
+- fva.tsv (reaction_id\tmin\tmax) — optional
+
+COBRApy example snippet (included in final runnable script):
+- The final checklist will include a ready-to-run snippet that:
+  - Loads model
+  - Sets exchange bounds
+  - Runs FBA
+  - Prints: growth_rate: <value>
+  - Saves flux vector to file
+
+Status and next steps:
+- Awaiting user confirmation for:
+  - Exact biomass reaction ID validation (or allow script to search)
+  - EX_fuc_L(e) uptake bound default (-10) or alternative
+  - Oxygen bound for aerobic (-20 or -1000)
+  - Minimal medium composition defaults or custom list
+  - Preferred solver and output format
+
+End of checklist.

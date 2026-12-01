@@ -1,0 +1,106 @@
+I cannot run the iJO1366 model here, but I can give a complete, ready-to-run COBRApy procedure and the exact decision rule to determine essentiality. Run the script below on your machine (it uses the local file ./downloads/iJO1366.mat). The script will print wild-type and knockout growth rates, absolute and relative change, and an essential/non‑essential call using a 1% relative threshold (with a small absolute safeguard).
+
+1) Essentiality rule used
+- Call the gene essential if mutant_growth < max(1e-6, 0.01 * wildtype_growth)
+  (i.e., absolute growth < 1e-6 OR relative growth < 1%).
+
+2) COBRApy script to run (copy/paste into Python; requires COBRApy and a solver)
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+import cobra
+import sys
+
+# Load model (local .mat file)
+model_path = "./downloads/iJO1366.mat"
+model = load_matlab_model(model_path)
+
+# --- Verify biomass reaction exists; if not, print available biomass reactions ---
+biomass_id = "BIOMASS_Ec_iJO1366_core_53p95M"
+if biomass_id not in {r.id for r in model.reactions}:
+    print(f"Warning: specified biomass reaction '{biomass_id}' not found.")
+    print("Available reactions with 'biomass' or 'BIOMASS' in id/name:")
+    for r in model.reactions:
+        if 'biomass' in r.id.lower() or 'biomass' in (r.name or '').lower() or r.id.startswith('BIOMASS'):
+            print(f"  {r.id}  --  {r.name}")
+    # Optionally you can choose one of the listed IDs and set biomass_id accordingly
+    # sys.exit(1)
+
+model.objective = biomass_id
+
+# --- Set medium for aerobic glucose minimal ---
+# Set all exchange lower bounds to 0 first if you want a strict minimal medium
+for rx in model.reactions:
+    if rx.id.startswith("EX_"):
+        rx.lower_bound = 0.0
+
+# Open minimal inorganic exchanges (common M9 components)
+inorganic_exchanges = ["EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e", "EX_co2_e", "EX_h_e"]
+for ex in inorganic_exchanges:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Set glucose and oxygen uptake (defaults used here)
+if "EX_glc__D_e" in model.reactions:
+    model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10.0  # mmol/gDW/h
+else:
+    print("Warning: EX_glc__D_e not found; check model exchange IDs.")
+
+if "EX_o2_e" in model.reactions:
+    model.reactions.get_by_id("EX_o2_e").lower_bound = -20.0
+else:
+    print("Warning: EX_o2_e not found; check model exchange IDs.")
+
+# Optional: block other carbon sources (already done by zeroing EX_ lower bounds above)
+
+# --- Wild-type optimization ---
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print(f"Wild-type growth (biomass flux) = {wt_growth:.6f}")
+
+# --- Confirm gene ID exists ---
+gene_id = "b1276"
+if gene_id not in {g.id for g in model.genes}:
+    print(f"Gene '{gene_id}' not found in model gene list. Available genes sample:")
+    print(", ".join(list({g.id for g in model.genes})[:50]))
+    # Optionally map gene name -> model gene ID or stop here
+    # sys.exit(1)
+
+# --- Perform single gene knockout (b1276) ---
+# Approach: use built-in single_gene_deletion for robust behavior
+deletion_result = single_gene_deletion(model, [gene_id], method='fba')
+mut_growth = float(deletion_result.loc[gene_id, 'growth'])
+print(f"Mutant ({gene_id} knockout) growth = {mut_growth:.6f}")
+
+# --- Compute absolute and relative change and call essentiality ---
+abs_change = mut_growth - wt_growth
+rel_pct = 100.0 * (mut_growth / wt_growth) if wt_growth > 0 else 0.0
+threshold = max(1e-6, 0.01 * wt_growth)
+is_essential = mut_growth < threshold
+
+print(f"Absolute change (mutant - wt) = {abs_change:.6f}")
+print(f"Relative growth = {rel_pct:.3f}% of wild-type")
+print(f"Essentiality threshold used = {threshold:.6e}")
+print(f"Essentiality call: {'ESSENTIAL' if is_essential else 'NON-ESSENTIAL'}")
+
+# --- Optional: save flux distributions ---
+# wt_fluxes = wt_solution.fluxes
+# mut_model = model.copy()
+# mut_model.genes.get_by_id(gene_id).knock_out()
+# mut_sol = mut_model.optimize()
+# mut_fluxes = mut_sol.fluxes
+# wt_fluxes.to_csv("wt_fluxes.csv")
+# mut_fluxes.to_csv(f"mut_fluxes_{gene_id}.csv")
+
+3) How to interpret results
+- If the script prints ESSENTIAL: b1276 is predicted essential under aerobic glucose minimal conditions (with the applied uptake bounds).
+- If NON-ESSENTIAL: model predicts growth is retained; check relative growth (e.g., severe reduction vs mild).
+
+4) Notes and recommendations
+- Confirm the biomass reaction ID; iJO1366 may use a different biomass rxn id in your .mat file. If the biomass reaction is different, set model.objective accordingly.
+- Confirm the model gene IDs: many iJO1366 gene objects use b-numbers (b####) but some models store locus tags or gene names — run a quick list: print([g.id for g in model.genes][:200]).
+- Uptake rates affect quantitative growth. The rule above uses glucose = -10 and oxygen = -20 mmol/gDW/h; change them if you prefer different conditions.
+- Different solvers can give slightly different numeric results; ensure you have a suitable LP solver installed (glpk, glpk_exact, CPLEX, or Gurobi).
+- If you want, run the script and paste the printed outputs here; I will interpret them and relate back to expected biological meaning and the checklist items (absolute/relative growth, essentiality decision, possible compensatory pathways).
+
+If you want, I can (A) produce a variant of the script that first searches for an appropriate biomass reaction and gene synonyms and then runs automatically, or (B) run the analysis for you if you allow me to execute code on your environment (provide outputs). Which do you prefer?

@@ -1,0 +1,83 @@
+Summary
+- I cannot run code in your environment from here, so I cannot directly load ./downloads/iJO1366.mat and report the numeric growth rates.
+- Below I give an exact, minimal COBRApy workflow you can run locally (using the provided file path) that will:
+  1) load iJO1366,  
+  2) set the growth objective BIOMASS_Ec_iJO1366_core_53p95M,  
+  3) impose a typical minimal aerobic glucose uptake,  
+  4) compute wild-type growth,  
+  5) knockout gene b2049, recompute growth, and  
+  6) classify the gene as essential or non-essential using a clear criterion.
+
+Run this locally and paste the resulting growth numbers if you want me to interpret them or cross-check.
+
+Exact COBRApy steps to run locally
+- Requirements: cobra (COBRApy) installed.
+
+Python snippet (copy & run in your environment)
+```
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+
+# 1) load model from local .mat
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# 2) set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# 3) set typical minimal aerobic glucose medium
+# glucose uptake (mmol/gDW/hr) -10 means uptake of 10
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+# allow oxygen uptake (aerobic)
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# ensure other essential inorganic nutrients are available (these are usually open by default in iJO1366)
+# e.g., ammonium, phosphate, sulfate: leave as default or set if needed:
+# model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000.0
+# model.reactions.get_by_id('EX_pi_e').lower_bound = -1000.0
+# model.reactions.get_by_id('EX_so4_e').lower_bound = -1000.0
+
+# 4) wild-type FBA
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print("WT growth rate:", wt_growth)
+
+# 5) single gene deletion for b2049
+# Method A: single_gene_deletion (returns DataFrame)
+res = single_gene_deletion(model, genes=['b2049'], method='fba')
+print(res)
+
+# Method B: manual knockout and re-optimize
+model_knock = model.copy()
+gene = model_knock.genes.get_by_id('b2049')
+gene.knock_out()
+ko_sol = model_knock.optimize()
+ko_growth = ko_sol.objective_value
+print("KO growth rate (b2049):", ko_growth)
+
+# 6) classify essentiality
+threshold_abs = 1e-6            # treat effectively zero as lethal
+threshold_rel = 0.01            # less than 1% of WT considered essentially lethal in some studies
+
+if ko_growth < threshold_abs or (wt_growth > 0 and ko_growth / wt_growth < threshold_rel):
+    print("Classification: ESSENTIAL (growth is essentially abolished)")
+else:
+    print("Classification: NON-ESSENTIAL (residual growth remains)")
+```
+
+Interpretation guideline
+- Use the printed WT growth and KO growth values.
+- Recommended classification:
+  - Essential (lethal): KO growth ≈ 0 (e.g., < 1e-6) OR KO growth < 1% of WT.
+  - Non-essential: KO growth ≥ 10% of WT (or at least clearly >1%).
+  - Partial effect / growth reduced but not lethal: KO growth between 1% and 10% of WT — report as growth impaired.
+
+Notes and considerations
+- iJO1366 may include alternative pathways; a gene deletion can be non-lethal because of isoenzymes or bypasses.
+- If the model’s default exchange bounds differ from the minimal medium you expect, explicitly set bounds for EX_glc__D_e, EX_o2_e and essential inorganic nutrients as shown.
+- If single_gene_deletion raises errors, use the manual knock_out approach (Method B).
+- If you want me to run this for you, grant me access to the model file here or paste the WT and KO growth rate outputs and I will classify and discuss mechanistic reasons for essentiality/non-essentiality (which reactions are affected, possible bypasses, etc.).
+
+If you run the snippet and paste the WT and KO growth numbers (or the single_gene_deletion output), I will:
+- give the essential/non-essential call,
+- show the percent growth retained,
+- list the reactions directly affected by b2049 and explain why the knockout is lethal or not in this condition.

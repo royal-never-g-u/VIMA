@@ -1,0 +1,82 @@
+Summary
+- I prepared a constrained-FBA comparison of two conditions on iAF1260: baseline "glucose_high" and test "glucose_low".
+- Baseline: high glucose supply (example: glucose uptake bound set to -10 mmol·gDW⁻¹·h⁻¹).
+- Test: low glucose supply (example: glucose uptake bound set to -1 mmol·gDW⁻¹·h⁻¹).
+- Objective: maximize Ec_biomass_iAF1260_core_59p81M (biomass).
+- Under aerobic minimal-medium conditions, lowering the glucose uptake rate reduces maximal biomass flux, reduces overflow (acetate) secretion, and typically increases biomass yield per glucose (more respiration per C diverted, less fermentation/overflow).
+
+What to run (exact commands)
+1) Load the model and set objective to the biomass reaction:
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+2) Identify exchange reaction IDs (common IDs in iAF1260/BiGG):
+- glucose: 'EX_glc__D_e'
+- oxygen: 'EX_o2_e'
+- acetate: 'EX_ac_e'
+
+3) Baseline (glucose_high) example bounds:
+- model.reactions.get_by_id('EX_glc__D_e').lower = -10.0
+- model.reactions.get_by_id('EX_o2_e').lower = -20.0   # allow adequate O2 uptake for aerobic
+- sol_high = model.optimize()
+
+4) Test (glucose_low) example bounds:
+- model.reactions.get_by_id('EX_glc__D_e').lower = -1.0
+- sol_low = model.optimize()
+
+5) Record key results:
+- biomass flux: sol.objective_value
+- exchange fluxes: model.reactions.get_by_id('EX_glc__D_e').flux, EX_o2_e.flux, EX_ac_e.flux
+- compute biomass yield per glucose: biomass / (-EX_glc__D_e.flux) (units: biomass · gDW⁻¹ · mmol_glc⁻¹)
+- report percent changes: (low - high)/high * 100%
+
+If you want, run the above in your environment to get exact numbers from the local file.
+
+Expected / Typical outcomes and interpretation (constraint_effect)
+- Biomass rate:
+  - Decreases when glucose uptake is constrained from high → low. This is the primary direct effect: carbon flux to biomass is limited.
+  - The fractional decrease in biomass is usually less than the fractional decrease in glucose uptake because metabolic networks can reallocate resources (but often roughly proportional until other limits appear).
+
+- Acetate secretion (overflow metabolism):
+  - At high glucose, aerobic E. coli models commonly secrete acetate (positive EX_ac_e flux) due to overflow metabolism.
+  - At low glucose, acetate secretion typically decreases to zero (or becomes much smaller) because cells fully oxidize available carbon through respiration instead of fermenting—so acetate flux falls markedly.
+
+- Oxygen uptake and respiratory fluxes:
+  - Oxygen uptake per cell (absolute O2 flux) typically falls with lower glucose because less carbon needs oxidizing.
+  - Oxygen uptake per glucose (O2/glc ratio) typically increases at low glucose because metabolism shifts toward complete oxidation (higher respiratory coupling), so biomass yield per glucose rises.
+
+- Biomass yield per glucose:
+  - Increases when glucose supply is reduced (glucose_high → glucose_low). That is, cells use a greater fraction of each glucose for biomass under carbon-limited conditions than under carbon-excess conditions (less wasted to acetate).
+  - This is an important constraint effect: lowering substrate availability changes not only growth rate but metabolic efficiency.
+
+- Flux distribution shifts:
+  - Glycolytic flux scales down with glucose uptake.
+  - TCA and oxidative phosphorylation (NADH dehydrogenase, cytochrome oxidase) remain active; relative share of respiration increases.
+  - Pathways associated with overflow and fermentative routes decline.
+
+Quantitative reporting template (how to present results after running)
+- sol_high.objective_value = (report numeric)
+- sol_high.fluxes['EX_glc__D_e'] = (should equal -10.0 by constraint)
+- sol_high.fluxes['EX_o2_e'] = (report numeric, e.g. -15)
+- sol_high.fluxes['EX_ac_e'] = (report numeric, e.g. +something)
+
+- sol_low.objective_value = (report numeric)
+- sol_low.fluxes['EX_glc__D_e'] = (should equal -1.0)
+- sol_low.fluxes['EX_o2_e'] = (report numeric)
+- sol_low.fluxes['EX_ac_e'] = (often ~0.0)
+
+- Derived metrics:
+  - biomass_change_pct = 100*(sol_low.obj - sol_high.obj)/sol_high.obj
+  - acetate_change_pct = 100*(EX_ac_low - EX_ac_high)/EX_ac_high (if EX_ac_high ≠ 0)
+  - biomass_yield_high = sol_high.obj / (-EX_glc_high_flux)
+  - biomass_yield_low = sol_low.obj / (-EX_glc_low_flux)
+  - yield_change_pct = 100*(biomass_yield_low - biomass_yield_high)/biomass_yield_high
+
+Conclusions (actionable)
+- Constraint effect: lowering the glucose uptake bound reduces maximal biomass flux and shifts metabolism from overflow (acetate secretion) toward more respiratory, higher-yield metabolism.
+- If your goal is to maximize biomass per unit glucose (yield), the glucose-limited regime (glucose_low) is favorable.
+- If your goal is maximal absolute growth rate, ensure glucose supply is high and oxygen is non-limiting; however, high glucose drives overflow and reduces carbon yield.
+
+If you want, I can:
+- Provide a ready-to-run Python script (complete with loading, setting bounds, optimizing, and printing a compact result table).
+- Run the analysis here and return exact numeric outputs if you confirm I should assume example uptake bounds (e.g., -10 and -1 mmol·gDW⁻¹·h⁻¹) for glucose_high and glucose_low.

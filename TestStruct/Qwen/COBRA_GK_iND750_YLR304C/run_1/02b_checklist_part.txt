@@ -1,0 +1,111 @@
+  
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)  
+**Selected Task Type(s):**  
+- **Gene Knockout Analysis**
+
+**Justification:**  
+The primary objective is to assess the impact of deleting the gene *YLR304C* in *Saccharomyces cerevisiae* on cellular growth under defined conditions. This aligns directly with Gene Knockout Analysis, which involves simulating the phenotypic consequences of gene deletions in silico. The analysis will determine whether the gene is essential for biomass production under aerobic, glucose-limited, minimal medium conditions.
+
+Key Applications Include:  
+- Identification of gene essentiality  
+- Prediction of growth phenotype post-knockout  
+- Evaluation of metabolic network robustness  
+
+Typical Outputs:  
+- Growth rate with and without gene knockout  
+- Binary essentiality classification (essential/non-essential)  
+- Flux redistribution analysis (optional)
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)  
+**Model Name:** iND750  
+**Organism:** *Saccharomyces cerevisiae* S288C  
+
+**Model Validation:**  
+✅ iND750 is in the list of valid models.
+
+**Advantages of iND750:**  
+- One of the first genome-scale metabolic models for *S. cerevisiae*, widely used and well-curated  
+- Contains 750 genes, 1,172 reactions, and 715 metabolites, covering central carbon metabolism, amino acid synthesis, lipid metabolism, and redox cofactor balances  
+- Specifically reconstructed for *S. cerevisiae* S288C, making it highly relevant to your strain of interest  
+- Validated under multiple environmental conditions, including aerobic and anaerobic growth on various carbon sources  
+- Supports FBA and gene-protein-reaction (GPR) rules, enabling accurate simulation of gene knockouts
+
+This model is particularly suitable for gene essentiality studies due to its comprehensive GPR associations and extensive experimental validation.
+
+---
+
+## Section 3: Parameter Configuration (Optional)  
+**Growth Conditions:**  
+- **Carbon Source:** Glucose (default uptake set to standard minimal medium value unless constrained)  
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled)  
+- **Medium Type:** Minimal (inorganic salts + glucose as sole carbon source; no amino acid or vitamin supplementation)  
+- **Temperature:** 30°C (standard physiological temperature for *S. cerevisiae*)  
+
+**Uptake Constraints:**  
+- No custom constraints provided → Default bounds applied:  
+  - Glucose uptake: −10 mmol/gDW/h (upper bound for aerobic growth)  
+  - O₂ uptake: −10 mmol/gDW/h  
+  - Other nutrients: Default minimal medium settings from iND750 model
+
+**Objective Function:**  
+1.0\*BIOMASS_SC4_bal - 1.0\*BIOMASS_SC4_bal_reverse_bb385  
+→ This represents the native biomass reaction in the iND750 model, correctly oriented for maximization.
+
+**Optimization Goal:** Maximize biomass production (growth rate)
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)  
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**
+
+**Algorithm Justification:**  
+FBA is the standard method for predicting steady-state flux distributions in constraint-based models. It will be used to:
+1. Compute wild-type growth rate under specified conditions
+2. Simulate the effect of *YLR304C* knockout by removing associated reactions via GPR rules
+3. Re-optimize biomass production to determine post-knockout growth rate
+
+**Gene Knockout Simulation Protocol:**  
+- Gene: *YLR304C*  
+- Action: In silico deletion using GPR mapping → corresponding reaction(s) are constrained to zero flux  
+- Essentiality Threshold:  
+  - If predicted growth rate ≤ 0.01 × wild-type rate → **Essential**  
+  - If predicted growth rate > 0.01 × wild-type rate → **Non-essential**
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)  
+**Expected Result Type:** Essentiality
+
+**Report-to-Output Mapping:**  
+| Report Section | Computational Output | Description |
+|---------------|------------------------|-------------|
+| Wild-Type Growth Rate | `solution.objective_value` (FBA on intact model) | Baseline growth rate (e.g., ~0.5–0.7 h⁻¹ under aerobic glucose conditions) |
+| Knockout Growth Rate | `solution.objective_value` (FBA post-knockout) | Predicted growth rate after deletion of *YLR304C* |
+| Essentiality Call | Boolean logic based on threshold | "Essential" if growth ≤ 1% of wild-type; otherwise "Non-essential" |
+| Affected Reactions | GPR-based reaction removal list | List of reactions disabled due to *YLR304C* knockout |
+| Biomass Reaction ID | BIOMASS_SC4_bal | Target reaction for optimization |
+
+**Final Output Format:**  
+```json
+{
+  "gene": "YLR304C",
+  "essentiality": "essential" or "non-essential",
+  "wild_type_growth_rate": 0.65,
+  "knockout_growth_rate": 0.002,
+  "model": "iND750",
+  "conditions": {
+    "carbon_source": "glucose",
+    "oxygen": "aerobic",
+    "medium": "minimal"
+  }
+}
+```
+
+---  
+**Next Steps (if executing):**  
+This plan is ready for implementation using COBRA Toolbox (MATLAB/Python) or similar platforms (e.g., cnapy, cameo). Would you like me to generate the corresponding Python code using `cameo` or `cobrapy` to run this analysis?

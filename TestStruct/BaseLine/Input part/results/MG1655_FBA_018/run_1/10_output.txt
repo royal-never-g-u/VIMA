@@ -1,0 +1,81 @@
+I cannot run the model in this chat environment, but I will (1) give you a short, ready-to-run COBRApy script that loads the local iAF1260 .mat, applies minimal-aerobic settings with EX_5dglcn(e) as the sole carbon source, runs FBA maximizing the specified biomass reaction, and prints the growth rate; (2) explain exactly which bounds I set and why; and (3) give a short interpretation template and a plausible expected growth-rate range (marked as an estimate only). Run the script locally (it uses the path you provided) and paste the reported objective value back here if you want me to interpret results in detail.
+
+1) Ready-to-run COBRApy script
+- Save as run_iAF1260_EX_5dglcn.py and run with Python (with cobra installed).
+
+from cobra.io import load_matlab_model
+import cobra
+
+# Load model (local .mat file provided by you)
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# Ensure objective is the requested biomass reaction
+biomass_rxn_id = "Ec_biomass_iAF1260_core_59p81M"
+if biomass_rxn_id not in model.reactions:
+    raise ValueError(f"Biomass reaction {biomass_rxn_id} not found in model.")
+model.objective = biomass_rxn_id
+
+# Exchange IDs (COBRA-style)
+carbon_ex = "EX_5dglcn_e"   # user-specified carbon source
+oxygen_ex  = "EX_o2_e"
+
+# 1) Set default: close all organic carbon exchanges (minimal medium)
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0  # disallow uptake by default
+
+# 2) Allow essential inorganic ions/water/CO2/NH4/PO4/SO4 as typical minimal medium:
+for ex in ["EX_h2o_e","EX_h_e","EX_co2_e","EX_nh4_e","EX_pi_e","EX_so4_e","EX_k_e","EX_na1_e"]:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# 3) Enable carbon source uptake (import): set to -10 mmol/gDW/h (typical default)
+if carbon_ex not in model.reactions:
+    raise ValueError(f"Carbon exchange {carbon_ex} not present in model.")
+model.reactions.get_by_id(carbon_ex).lower_bound = -10.0
+
+# 4) Enable oxygen for aerobic conditions (import): set to -20 mmol/gDW/h (typical aerobic)
+if oxygen_ex not in model.reactions:
+    raise ValueError(f"Oxygen exchange {oxygen_ex} not present in model.")
+model.reactions.get_by_id(oxygen_ex).lower_bound = -20.0
+
+# Run FBA
+solution = model.optimize()
+
+# Output: growth rate and a few useful fluxes
+print("status:", solution.status)
+print("growth_rate (1/h):", solution.objective_value)
+print("\nExchange fluxes (negative = uptake):")
+for ex in [carbon_ex, oxygen_ex, "EX_co2_e"]:
+    if ex in model.reactions:
+        print(f" {ex}: {solution.fluxes[ex]:.6f}")
+
+# Optional: print top fluxes by absolute value
+top = solution.fluxes.abs().sort_values(ascending=False).head(15)
+print("\nTop 15 flux magnitudes:")
+print(top)
+
+2) Bounds and rationale (what the script does)
+- Minimal medium: closes all organic carbon uptakes by default so EX_5dglcn(e) is the sole organic carbon source.
+- Carbon uptake chosen = 10 mmol·gDW^-1·h^-1 (set as -10 lower bound) — a common default for sugar-like carbon sources in FBA exercises.
+- Aerobic oxygen uptake chosen = 20 mmol·gDW^-1·h^-1 (set as -20 lower bound) — typical aerobic allowance; you can lower or raise this if you have measured O2 uptake.
+- Inorganic salts, water, CO2, NH4, phosphate, sulfate are allowed (large negative lower bounds) so biomass synthesis is not limited by inorganic nutrients.
+- The biomass reaction is set to Ec_biomass_iAF1260_core_59p81M (as you requested).
+- Objective: maximize biomass flux (FBA).
+
+3) How to read the output
+- solution.objective_value is the growth rate in per-hour units (1/h) for the biomass reaction.
+- Exchange fluxes: negative numbers = uptake, positive = secretion. Check EX_5dglcn_e (should be near -10 if fully used) and EX_o2_e (oxygen uptake).
+- status should be "optimal" for a valid solution.
+
+4) Expected / plausible growth-rate range (estimate only)
+- I cannot run the model here, so I cannot give the exact objective_value. For sugar-like carbon substrates with uptake ≈10 mmol/gDW/h in iAF1260, typical predicted growth rates often fall in the ~0.4–1.0 h^-1 range; many sugar substrates with full aerobic respiration give ~0.6–0.9 h^-1. Use the script above to get the exact number for EX_5dglcn(e).
+
+5) Next steps you can ask me to do once you have the result
+- Paste the printed "growth_rate (1/h)" here and I will:
+  - interpret the flux distribution (which pathways carry flux, respiration vs fermentation),
+  - compute uptake/secretion stoichiometries (e.g., C balance),
+  - run flux variability analysis or pFBA,
+  - run sensitivity to carbon uptake (growth vs uptake curve).
+- If you want different uptake bounds (e.g., different EX_5dglcn or O2 rates), tell me and I’ll give the modified script.
+
+If you want, I can also provide a one-shot shell command (or an IPython notebook cell) that runs the same process and saves results to CSV. Which would you prefer?

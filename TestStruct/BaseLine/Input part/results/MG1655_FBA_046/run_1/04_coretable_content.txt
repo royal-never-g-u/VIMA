@@ -1,0 +1,128 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production.
+- Key Applications (relevant): 
+  * Calculate metabolic fluxes under optimal growth conditions
+  * Predict maximum theoretical yield (growth) on maltotriose as carbon source
+  * Identify flux distribution and bottlenecks under aerobic, minimal medium
+- Typical Outputs expected for this experiment:
+  * Growth rate (objective value)
+  * Flux vector (reaction flux distribution)
+  * Potential reaction shadow prices / reduced costs (if requested)
+- User-provided objective: maximize Ec_biomass_iAF1260_core_59p81M
+- Confirmation required: Verify that the model contains the exact objective reaction ID.
+
+Notes / Actions pending from user:
+- Confirm local model path usage (./downloads/iAF1260.mat) — recommended: Yes.
+- Confirm the exact biomass reaction ID exists in model (I will provide code to list biomass-like reactions if needed).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260 (Escherichia coli K-12 MG1655) — validated as present in the internal Valid Models list.
+- Source file (user-provided): ./downloads/iAF1260.mat
+- Rationale for choosing iAF1260 (advantages):
+  * iAF1260 is a genome-scale metabolic reconstruction of E. coli K-12 with broad coverage of metabolic reactions and gene associations, suitable for FBA.
+  * It includes curated biomass objective functions appropriate for predicting growth phenotypes.
+  * Widely used and validated vs. experimental phenotypes; compatible with COBRApy and MATLAB COBRA toolbox.
+- Confirmed compatibility: model is supported and available in the valid models list.
+
+# Section 3: Parameter Configuration (Optional — partial)
+
+User-provided experimental conditions:
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: EX_malttr(e) (maltotriose exchange)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (informational; standard FBA does not directly use temperature unless adjusting rates/constraints)
+- Uptake constraints: No specific uptake constraints specified (user must confirm or accept recommended defaults)
+
+Recommended default parameterization (please confirm or change):
+- EX_malttr_e lower_bound (uptake) = -10 mmol/gDW/hr (recommended default)
+- EX_o2_e lower_bound (uptake) = -20 mmol/gDW/hr (aerobic)
+- Set other exchange uptakes for minimal medium:
+  * Allow inorganic nutrients uptake with large bounds (e.g., -1000) for: EX_nh4_e, EX_pi_e (or EX_pi_e ID variant), EX_so4_e, EX_k_e, EX_na1_e, EX_h2o_e, EX_h_e, EX_co2_e
+  * Set all other EX_... lower_bounds = 0 (no uptake)
+- Growth-associated maintenance (GAM) / NGAM: Use model defaults present in iAF1260 (do not change unless user provides new values).
+
+Notes:
+- If you want a different uptake rate (e.g., -5 or -20 for maltotriose), specify numeric values.
+- If you prefer to allow unlimited uptake (e.g., -1000) for maltotriose, state so — but be aware of unrealistic growth.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithm(s) to be used (user-specified / selected):
+  * Flux Balance Analysis (FBA) — primary (maximize biomass)
+- Optional additional analyses you might want (I can include code):
+  * Flux Variability Analysis (FVA) to determine min/max flux ranges for important reactions
+  * Single-gene / single-reaction knockouts to find essential genes for growth on maltotriose
+  * Parsimonious FBA (pFBA) to find minimal flux solutions
+  * MOMA or ROOM if simulating knockouts with minimal adjustment (not requested)
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding model outputs:
+- Predicted growth rate — map to: solution.objective_value (COBRApy) / sol.f (MATLAB)
+- Flux distribution table — map to: solution.fluxes (COBRApy) / sol.x (MATLAB)
+- Active pathways summary — map to: filtered solution.fluxes with threshold (e.g., |flux|>1e-6)
+- Reaction essentiality / single-gene knockout results — map to: solve each knockout and record objective_value
+- Warnings & checks — map to: detect solution.status (optimal/infeasible/unbounded); check for unbounded objective or unrealistic uptake.
+
+# Ready-to-run code (COBRApy) — use this locally to run the experiment
+
+(Short instructions — run in Python environment with cobra installed)
+
+1) Load model and inspect biomass reactions:
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- [print(r.id, r.name) for r in model.reactions if 'biomass' in r.id.lower() or 'biomass' in (r.name or '').lower()]
+- If you do not find "Ec_biomass_iAF1260_core_59p81M", list possible biomass reactions and confirm which to use.
+
+2) Example medium setup (recommended defaults — confirm or modify):
+- # set all exchange uptake to 0 first
+- for rx in model.exchanges:
+-     rx.lower_bound = 0
+- # allow uptake of required inorganics (IDs may differ in the model; verify present)
+- for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_h2o_e','EX_h_e','EX_co2_e']:
+-     if ex in model.reactions:
+-         model.reactions.get_by_id(ex).lower_bound = -1000
+- # set carbon source uptake (maltotriose)
+- model.reactions.get_by_id('EX_malttr_e').lower_bound = -10.0
+- # set oxygen uptake (aerobic)
+- model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+3) Set objective and run FBA:
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # or the biomass ID you confirmed
+- solution = model.optimize()
+- print('status:', solution.status)
+- print('growth_rate (objective):', solution.objective_value)
+- # To print top fluxes
+- top = solution.fluxes.abs().sort_values(ascending=False).head(50)
+- print(top)
+
+4) Troubleshooting:
+- If solution.status != 'optimal', report status and solver message.
+- If objective_value is unbounded or extremely large, consider tightening uptake bounds (use finite -10 or -20) or check for positive cycles.
+- If biomass reaction id not found, list reactions with "biomass" in name and choose correct one.
+
+# MATLAB / COBRA toolbox snippet (if you prefer MATLAB)
+- model = readCbModel('./downloads/iAF1260.mat');  % or load as provided
+- % List biomass candidates
+- biomass_ids = find(contains({model.rxns}, 'biomass') | contains({model.rxnNames}, 'biomass'));
+- % Set exchanges to zero, then enable required ones (example)
+- exRxns = findExcRxns(model);
+- model.lb(exRxns) = 0;
+- model = changeRxnBounds(model,'EX_malttr_e',-10,'l');
+- model = changeRxnBounds(model,'EX_o2_e',-20,'l');
+- model = changeRxnBounds(model,'EX_nh4_e',-1000,'l'); % etc
+- model = changeObjective(model,'Ec_biomass_iAF1260_core_59p81M');
+- FBAsolution = optimizeCbModel(model,'max');
+- FBAsolution.f  % growth rate
+
+# Final notes and next steps
+- I cannot run the model here. Please confirm answers to Q1–Q5 above. If you confirm default uptake bounds (EX_malttr_e=-10, EX_o2_e=-20, allow inorganics), run the COBRApy snippet locally and paste the output (solution.status and solution.objective_value). I will then interpret the predicted growth_rate, discuss key fluxes, and map results to the final report.
+
+If you want, I can also prepare:
+- A minimal script to run and save fluxes to CSV.
+- Commands to run FVA or gene essentiality next.
+
+Please confirm how you want to proceed (use defaults or specify uptake rates), and whether you want COBRApy or MATLAB code.

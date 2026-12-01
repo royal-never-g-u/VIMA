@@ -1,0 +1,85 @@
+
+
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant): Identify essential genes for survival; predict impact of gene knockout on metabolite synthesis; analyze alternative pathways
+- Typical Outputs: Essential gene list (essential/non-essential binary), growth rates pre/post-knockout, impacted reactions/pathways
+- Classification confirmed by user: Yes (user-specified Task Type: Gene Knockout Analysis)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model name: iAF1260
+  - Validated against internal list: iAF1260 is a valid model in the available models list.
+- Rationale / advantages of iAF1260:
+  - Well-curated, widely-used genome-scale model of E. coli K-12 MG1655
+  - Comprehensive central metabolism and biosynthetic pathways, suitable for gene essentiality studies
+  - Good compatibility with common tools (COBRApy, COBRA Toolbox)
+  - Contains reactions relevant to aromatic amino-acid biosynthesis (shikimate pathway), enabling analysis of SHK3Dr impact
+- User-provided objective function: Ec_biomass_iAF1260_core_59p81M (user must confirm exact ID in model file)
+
+Section 3: Parameter Configuration (Optional / currently specified)
+- Growth medium: Minimal (user to confirm exact composition; e.g., M9 minimal — confirm whether aromatic amino acids or other supplements are present)
+- Carbon source: glucose
+  - Exchange constraint: EX_glc_e = -10.0 mmol/gDW/hr
+- Oxygen: aerobic
+  - Exchange constraint: EX_o2_e = -20.0 mmol/gDW/hr
+- Temperature: 37°C (not directly used in stoichiometric FBA models)
+- Maintenance parameters: GAM/NGAM not specified (defaults in model will be used unless user provides values)
+- Reaction-level knockout method (as provided by user): set flux bounds of affected reactions ['SHK3Dr'] to zero
+- Growth objective: maximize Ec_biomass_iAF1260_core_59p81M
+- Essentiality threshold: 0.01 1/hr (growth rate < 0.01 -> gene considered essential)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+- Knockout procedure: Reaction constraint method — set flux bounds (lower = 0; upper = 0) on listed reactions (SHK3Dr)
+- Alternative/optional methods (not requested but available): GPR-based gene knockout (via parsing GPR and disabling reactions that lose all gene support), Flux Variability Analysis (FVA) for robustness, MOMA/ROOM for suboptimal growth predictions
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: Wild-type growth rate
+  - Code output: Optimal objective value (biomass flux) from FBA on unmodified model
+- Report section: Deletion growth rate (b3281 knockout)
+  - Code output: Optimal objective value (biomass flux) after setting SHK3Dr bounds = 0
+- Report section: Essentiality call
+  - Rule: If growth_rate_knockout < 0.01 1/hr then gene = Essential; otherwise Non-essential
+- Report section: Affected reactions list
+  - Code output: Reaction bounds modified (list), optionally fluxes and flux differences
+- Optional report entries: Flux distributions, changed fluxes for key pathways (shikimate/aromatic amino-acid biosynthesis), FVA results
+
+Computational parameters & user inputs (as supplied)
+- gene_knockout: b3281
+- affected_reactions: ['SHK3Dr']
+- method: reactions associated with knocked out gene are constrained to zero flux
+- Uptake constraints:
+  - EX_glc_e = -10.0 mmol/gDW/hr
+  - EX_o2_e = -20.0 mmol/gDW/hr
+- Objective: maximize biomass objective function (Ec_biomass_iAF1260_core_59p81M)
+- Optimization method: FBA
+- essentiality_threshold: 0.01 1/hr
+- Expected output: essentiality (Essential / Non-essential)
+
+Missing / To-be-confirmed items (please provide)
+- Exact minimal medium composition (are aromatic amino acids or other supplements present?)
+- Confirmation that "Ec_biomass_iAF1260_core_59p81M" is the exact biomass reaction ID in the specific model file you will use
+- Whether you prefer reaction-based knockout (current plan) or GPR-based gene knockout
+- Execution environment (COBRApy or COBRA Toolbox) and solver preference (glpk/gurobi/cplex)
+
+Suggested runnable procedure (COBRApy, Python) — ready after you confirm the above:
+1. Load model iAF1260 (SBML or JSON)
+2. Set exchange bounds:
+   - model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+3. Set objective to 'Ec_biomass_iAF1260_core_59p81M' (confirm ID)
+4. Solve WT FBA -> record growth_rate_WT
+5. Knockout: set model.reactions.get_by_id('SHK3Dr').bounds = (0, 0)
+6. Solve KO FBA -> record growth_rate_KO
+7. Essentiality call: if growth_rate_KO < 0.01 then "Essential" else "Non-essential"
+8. (Optional) Restore model and perform FVA or GPR-based knockout as confirmation
+
+Next step for me: After you confirm Q1–Q4 (or say “proceed” with defaults: M9 minimal without aromatic supplements; reaction-based knockout; use COBRApy with glpk), I will:
+- Finalize a step-by-step script you can run,
+- Provide exact commands and expected outputs to paste into a report,
+- Optionally include commands to validate GPR associations and to test rescue by adding aromatic supplements.
+

@@ -1,0 +1,131 @@
+# Experimental Plan Checklist — Gene Knockout Analysis (iJO1366, b4025)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose:
+  - Simulate the effect of gene knockout(s) on cell growth and metabolism
+- Key Applications (relevant to this experiment):
+  - Identify essential genes for survival under specified conditions
+  - Analyze impact of single-gene knockout on biomass production
+- Typical Outputs:
+  - WT and KO biomass fluxes (growth rates)
+  - Essentiality classification (essential/non-essential)
+- Essentiality criterion (as provided):
+  - A gene is classified as essential if KO_biomass <= 0.01 * WT_biomass (i.e., KO biomass ≤ 1% of WT biomass)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism:
+  - Escherichia coli K-12 MG1655 (user provided; duplicated in input — taken as E. coli K‑12 MG1655)
+- Metabolic model selected:
+  - iJO1366 (confirmed valid)
+- Rationale / Advantages of iJO1366:
+  - Well-curated genome-scale model for E. coli K-12 MG1655 with extensive reaction and gene-protein-reaction (GPR) annotations.
+  - Widely used and supported in COBRApy and other toolkits; compatible with standard biomass functions.
+  - Provides comprehensive coverage for central metabolism and many biosynthetic pathways, making it appropriate for gene essentiality analyses.
+
+Section 3: Parameter Configuration (Optional — filled per Review Corrections)
+- Growth medium and exchange constraints:
+  - Medium type: M9 minimal + glucose
+  - Carbon source: D-glucose (EX_glc__D_e)
+    - Set EX_glc__D_e lower bound = -10 (mmol/gDW/hr) (uptake flux negative convention)
+  - Oxygen availability: aerobic (EX_o2_e)
+    - Set EX_o2_e lower bound = -20 (mmol/gDW/hr)
+  - Typical inorganic exchanges to open (example list; bounds to be set as specified below):
+    - EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_cl_e, EX_mg2_e, EX_ca2_e, EX_h_e, EX_h2o_e, EX_co2_e
+  - Inorganic exchange bounds (default to open/unconstrained unless you request otherwise):
+    - Lower bound = -1000, Upper bound = 1000 (allows uptake and secretion)
+  - Other uptake constraints:
+    - No additional uptake constraints specified by user
+- Biomass objective:
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M (set as model objective)
+- Maintenance parameters:
+  - GAM/NGAM: leave as model defaults (not overridden) unless user requests explicit values
+- Units & conventions:
+  - Flux units: mmol/gDW/hr (standard)
+  - Exchange uptake convention: negative flux = uptake
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm:
+  - Flux Balance Analysis (FBA) — maximize biomass reaction BIOMASS_Ec_iJO1366_core_53p95M
+- Knockout implementation:
+  - Single-gene knockout targeting gene id 'b4025' via COBRApy:
+    - model.genes.get_by_id('b4025').knock_out()
+  - Alternatively, set GENE_KNOCKOUT_LIST = ['b4025'] and run batch knockout utility
+- WT and KO evaluations:
+  - Run FBA on the wild-type model (with exchange bounds set) to obtain WT_biomass
+  - Run FBA on the KO model (after gene knockout) to obtain KO_biomass
+- Decision rule:
+  - essential = True if KO_biomass <= 0.01 * WT_biomass; else essential = False
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections and corresponding outputs:
+  - Pre-checks:
+    - Model load success (COBRApy load_model('iJO1366')) — textual confirmation
+    - Gene presence check: model.genes.get_by_id('b4025') — existence boolean / exception handling
+  - WT evaluation:
+    - Output: WT_biomass (scalar flux value for BIOMASS_Ec_iJO1366_core_53p95M)
+  - KO evaluation:
+    - Output: KO_biomass (scalar flux value after gene knockout)
+  - Essentiality verdict:
+    - Output: essential (True/False) based on threshold 0.01 * WT_biomass
+  - CSV output:
+    - File: gene_knockout_results.csv
+    - Required row for gene 'b4025' with columns:
+      - gene (string) — 'b4025'
+      - WT_biomass (float, mmol/gDW/hr)
+      - KO_biomass (float, mmol/gDW/hr)
+      - WT_vs_KO_ratio (float, KO_biomass / WT_biomass)
+      - essential (boolean)
+- Logging:
+  - Save detailed solver status and flux vectors optionally for reproducibility (optional columns/files);
+
+Exact COBRApy workflow (step-by-step commands to run this experiment)
+1. Load model:
+   - model = cobra.io.read_sbml_model('iJO1366.xml')  # or use the provided iJO1366 file
+2. Verify biomass objective exists and set it:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+3. Set exchange bounds for M9 minimal + glucose:
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   - For each inorganic exchange to open (example list):
+     - for rxn_id in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_mg2_e','EX_ca2_e','EX_h_e','EX_h2o_e','EX_co2_e']:
+         model.reactions.get_by_id(rxn_id).lower_bound = -1000
+         model.reactions.get_by_id(rxn_id).upper_bound = 1000
+4. Pre-check presence of gene:
+   - try:
+       gene = model.genes.get_by_id('b4025')
+     except KeyError:
+       raise ValueError("Gene 'b4025' not found in loaded iJO1366 model. Verify identifier.")
+5. Wild-type FBA:
+   - solution_wt = model.optimize()
+   - WT_biomass = solution_wt.fluxes['BIOMASS_Ec_iJO1366_core_53p95M'] (or solution_wt.objective_value)
+6. Knockout:
+   - ko_model = model.copy()
+   - ko_model.genes.get_by_id('b4025').knock_out()
+   - solution_ko = ko_model.optimize()
+   - KO_biomass = solution_ko.fluxes['BIOMASS_Ec_iJO1366_core_53p95M'] (or solution_ko.objective_value)
+7. Essentiality classification:
+   - essential = (KO_biomass <= 0.01 * WT_biomass)
+8. Save CSV row (example):
+   - import csv
+     with open('gene_knockout_results.csv','w',newline='') as f:
+         writer = csv.DictWriter(f, fieldnames=['gene','WT_biomass','KO_biomass','WT_vs_KO_ratio','essential'])
+         writer.writeheader()
+         writer.writerow({
+            'gene':'b4025',
+            'WT_biomass':WT_biomass,
+            'KO_biomass':KO_biomass,
+            'WT_vs_KO_ratio': (KO_biomass / WT_biomass) if WT_biomass != 0 else None,
+            'essential': essential
+         })
+9. Additional outputs (recommended):
+   - Save solver status (solution.status), full flux vector to file for reproducibility
+   - Save model versions and timestamps
+
+Notes / Unresolved items (awaiting your confirmation from questions in Part 1)
+- Inorganic exchange bounds: currently set to [-1000,1000] (please confirm or provide alternate values)
+- Solver selection: left as environment default (please specify if you require a particular solver)
+- GAM/NGAM: left as model defaults
+- CSV format: as specified above — confirm if any other columns required
+
+End of checklist.

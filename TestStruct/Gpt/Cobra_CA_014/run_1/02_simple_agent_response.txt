@@ -1,0 +1,123 @@
+Part 1 — User-facing dialogue (questions and guidance)
+
+Hello — I’m here to help you turn your request into a reproducible constraint-based analysis plan for the E. coli core model. I cannot run simulations from here, but I will produce a complete experimental plan (including recommended parameter values, analysis steps, and reproducible code snippets) you can run locally (COBRApy or COBRA Toolbox). Before I prepare the full plan, I need a few quick confirmations so I match your intentions exactly.
+
+Quick confirmations and clarifying questions:
+1. Model name: you wrote "e_coli_core". I have E_coli_Core available in the system list. Confirm you want E_coli_Core (the small core E. coli model) — yes/no?
+2. Biomass reaction: you specified Objective function: Biomass_Ecoli_core. Please confirm that this is the exact biomass reaction ID present in your model (common IDs differ between models). If you're unsure, I will assume "Biomass_Ecoli_core" is correct but will add a verification step in the plan.
+3. Nitrogen source: Which nitrogen metabolite should be constrained to represent nitrogen_availability?
+   - Common choice: ammonia (NH4+), model reaction often "EX_nh4_e" or "NH4t". Do you want NH4+? If you prefer nitrate or amino acids instead, tell me.
+4. Numeric uptake constraints: you indicated baseline = nitrogen_excess and test = nitrogen_limited but did not give numbers. Do you want me to:
+   - Propose typical numeric bounds (recommended): baseline (excess) — unconstrained or very permissive uptake (e.g., -100 mmol/gDW/h), test (limited) — a low uptake like -1 or -0.1 mmol/gDW/h; or
+   - Use a stepwise sweep of nitrogen uptake (e.g., from -100 to 0 in steps) to generate a dose–response curve?
+5. Other uptake bounds: You left "No specific uptake constraints specified". For a reproducible run I suggest standard minimal-medium bounds:
+   - Glucose uptake: -10 mmol/gDW/h (typical)
+   - Oxygen uptake: -20 mmol/gDW/h (aerobic)
+   - Other ions: allow defaults or set to 0 for minimal medium
+   Confirm if these are acceptable or give your preferred values.
+6. Maintenance parameters / model defaults: Do you want to use the model’s default GAM/NGAM and maintenance reactions, or do you want explicit values? (I recommend using model defaults for E_coli_Core unless you have measured maintenance values.)
+7. Solver / software preference: Do you want COBRApy (Python) or the MATLAB COBRA Toolbox? Also, which solver (glpk, cplex, gurobi)?
+8. Desired outputs and analyses: you asked for constraint_effect results. Besides the effect on biomass flux, do you want:
+   - Flux Variability Analysis (FVA) for key reactions?
+   - Flux sampling or robustness/sensitivity across N uptake?
+   - A ranked list of reactions whose fluxes change most between conditions?
+   - Visualization (flux difference heatmap, flux maps)?
+9. File / output format: Any preference for result formats (CSV of fluxes, plots as PNG, Jupyter notebook)? 
+
+Please answer (or confirm defaults for) questions 1–9. Once you confirm, I will produce the full system checklist in Markdown and a step-by-step experimental plan and reproducible code snippets that you can run to obtain the requested constraint-based analysis.
+
+------------------------------
+
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected category (from user): Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic networks based on constraints and limitations.
+  - Key Applications: Consider environmental and physiological constraints; optimize network performance under limitations; analyze trade-offs between objectives; model regulatory constraints.
+  - Typical Outputs: Constrained flux solutions, trade-off analyses, regulatory impact assessments.
+  - Common Use Cases: Metabolic modeling, systems biology, bioprocess optimization.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen by user: e_coli_core
+- Model validated against available list: E_coli_Core — CONFIRMED (model present in valid models list)
+- Biomass objective given by user: Biomass_Ecoli_core (user-provided; to be verified when loading model)
+- Rationale for model selection (from user): user requested E. coli core model for constraint-based analysis
+- Advantages of using E_coli_Core (recommended notes):
+  - Small, well-curated core metabolic network; fast to simulate and analyze.
+  - Appropriate for teaching, quick constraint sweeps, and mechanistic interpretation.
+  - Easier to interpret flux rerouting and bottlenecks compared to large genome-scale models.
+  - Limitation: less complete coverage of peripheral and isozyme pathways vs. genome-scale models (iJO1366, iML1515), so be careful if you need full genome coverage.
+
+Section 3: Parameter Configuration (Optional — populated with user's inputs + recommended defaults / placeholders)
+
+- Environmental setup (user-provided):
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (not directly used in COBRA constraints unless temperature-dependent parameters are included)
+- Uptake constraints (user: "No specific uptake constraints specified")
+  - Recommended default uptake bounds to make analysis reproducible (proposed — please confirm):
+    - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/h (uptake), upper bound = 0
+    - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/h (aerobic), upper bound = 0
+    - All other carbon sources: closed (0) unless explicitly opened
+  - Nitrogen availability (user-specified parameter: nitrogen_availability):
+    - Nitrogen source (to be confirmed by user): NH4+ (ammonium) as EX_nh4_e (default assumption)
+    - Baseline condition: nitrogen_excess — proposed numeric bound = -100 mmol/gDW/h (effectively unconstrained on the physiological timescale)
+    - Test condition: nitrogen_limited — proposed numeric bound = -1 mmol/gDW/h (or -0.1 if a stronger limitation is desired)
+    - Option: sweep nitrogen uptake from -100 to 0 in steps (e.g., [-100, -10, -5, -2, -1, -0.5, -0.1, 0]) for a dose–response analysis
+  - Maintenance parameters:
+    - Recommendation: use E_coli_Core model defaults for GAM/NGAM; if you have measured values, specify them now.
+- Notes:
+  - Reaction IDs and exchange reaction names differ between models. The plan includes a verification step to map biomass and exchange reaction IDs when loading the model.
+
+Section 4: The Experimental Algorithms (Optional — user specified and recommended additional analyses)
+
+- Primary optimization method: FBA (user-specified) — objective: maximize biomass flux (Biomass_Ecoli_core)
+- Additional recommended analyses (optional, but strongly recommended to characterize constraint effects):
+  - Flux Variability Analysis (FVA) for key reactions and pathways (to assess alternative feasible fluxes)
+  - Single-parameter sensitivity sweep (vary nitrogen uptake and record biomass flux)
+  - Flux difference ranking (identify reactions with largest absolute or relative flux changes between baseline and limited conditions)
+  - Robustness analysis (compute growth vs. nitrogen uptake curve)
+  - Optional: Flux sampling (e.g., optGpSampler or ACHR) to estimate distribution of feasible fluxes under each condition
+  - Optional: Single gene/reaction knockout essentiality under each nitrogen condition (to find condition-specific essential genes)
+  - Optional: compute duals/shadow prices to identify binding constraints affecting biomass
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Suggested report sections and corresponding code outputs:
+  1. Methods and model description
+     - Output: model file used (SBML/JSON), model metadata, reaction/gene counts
+  2. Baseline FBA result (nitrogen_excess)
+     - Output: biomass flux value, full flux vector (CSV), list of active reactions
+  3. Test FBA result (nitrogen_limited)
+     - Output: biomass flux value, full flux vector (CSV)
+  4. Constraint effect summary
+     - Output: delta biomass (numerical), fractional growth reduction, table of reactions with largest flux changes (CSV)
+  5. FVA results
+     - Output: min/max flux ranges for selected reactions (CSV or table)
+  6. Sensitivity / dose–response analysis
+     - Output: plot of biomass flux vs. nitrogen uptake; CSV with points
+  7. Interpretation
+     - Output: narrative linking flux changes to metabolic pathways (e.g., reduced amino-acid biosynthesis fluxes under N-limit)
+  8. Supplementary analyses (optional)
+     - Outputs: sampling distributions, essential gene lists per condition, shadow prices
+- File outputs recommended:
+  - CSV tables for fluxes and FVA ranges
+  - PNG/PDF plots for dose–response and heatmaps
+  - Jupyter notebook (COBRApy) or MATLAB script for reproducibility
+
+Next steps I need from you (confirm or update):
+- Confirm model: E_coli_Core — yes/no?
+- Confirm biomass reaction ID: Biomass_Ecoli_core is correct — yes/no? If unsure, I will include an automatic check step.
+- Confirm nitrogen source: NH4+ exchange (EX_nh4_e) — yes/no? Or specify alternative (nitrate, amino acid).
+- Choose numeric nitrogen uptake bounds or approve the proposed baseline = -100 and test = -1 (or request a sweep).
+- Confirm other uptake bounds (glucose -10, O2 -20) or provide alternatives.
+- Tell me which software you prefer (COBRApy or MATLAB) and whether you want the runnable code included.
+
+Once you confirm these items I will generate:
+- A fully detailed, step-by-step experimental protocol including exact code snippets (COBRApy and optional MATLAB), exact command sequence, expected outputs, and plotting instructions.
+- A results interpretation template and what to look for in the outputs.
+

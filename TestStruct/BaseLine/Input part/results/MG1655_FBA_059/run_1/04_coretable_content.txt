@@ -1,0 +1,104 @@
+# Experimental Plan Checklist for Metabolic Modeling
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category: Flux Balance Analysis (FBA)
+- Core Purpose:
+  - Analyze flux distribution under steady-state conditions and maximize biomass production.
+- Key Applications (selected):
+  - Calculate metabolic fluxes under optimal growth conditions
+  - Predict maximum theoretical growth rate on L-histidine as sole carbon source
+  - Identify flux distribution and bottlenecks under specified medium/constraints
+- Typical Outputs:
+  - Flux vectors, growth rate (objective value), reaction fluxes, potentially reaction essentiality under given constraints
+- Confirmation required from user: Confirm classification as FBA.
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260
+  - Validated against allowed model list: YES (iAF1260 is available)
+- Rationale (user provided): E. coli K-12 MG1655 metabolic reconstruction for constraint-based analysis.
+- Advantages of iAF1260 for this task:
+  - Well-curated genome-scale model for E. coli K-12 MG1655
+  - Includes comprehensive central metabolism, amino acid metabolism — relevant when using amino acid (L-histidine) as carbon source
+  - Widely used and compatible with COBRApy and BiGG model IDs
+  - Includes biomass reaction(s) suitable for growth predictions under different media
+- Action item: User to confirm objective reaction ID "Ec_biomass_iAF1260_core_59p81M" exists and is desired.
+
+## Section 3: Parameter Configuration (Optional — awaiting confirmation)
+
+- Temperature: 37°C (informational; not directly used by FBA unless kinetic/thermodynamic constraints are included)
+- Carbon source:
+  - Exchange: EX_his_L(e)
+  - Uptake bound: [PENDING — user to select or supply]
+    - Suggested options: -10 mmol/gDW/h (default suggestion) or -20 mmol/gDW/h
+- Oxygen availability (aerobic):
+  - Exchange: EX_o2(e)
+  - Uptake bound options: -1000 (unconstrained aerobic) or -20 mmol/gDW/h (physiological). [PENDING — user selection]
+- Minimal medium composition:
+  - Default proposal: M9-like minimal medium (allow inorganic ions and NH4+, PO4^3-, SO4^2-, H2O, CO2, H+, etc.)
+  - Specific allowed exchanges and bounds: [PENDING — user confirmation to use standard list]
+- Other carbon sources:
+  - Default proposal: close all other organic carbon exchanges to ensure histidine is the sole carbon source.
+  - User confirmation required.
+- Maintenance parameters (GAM/NGAM):
+  - Default: use model-provided values (unless user specifies).
+- Notes:
+  - Uptake flux conventions: in COBRA/COBRApy, uptake is set as negative lower bound (e.g., model.reactions.get_by_id('EX_his_L(e)').lower_bound = -10).
+  - If user wants absolute flux limits different from typical values, provide them.
+
+## Section 4: The Experimental Algorithms (Optional)
+
+- Main algorithm: Flux Balance Analysis (FBA) — maximize objective (biomass reaction).
+- Solver: COBRApy default solver (user environment dependent; recommend GLPK or CPLEX/Gurobi if available).
+- Optional follow-ups (user may request):
+  - Flux Variability Analysis (FVA) to determine alternative fluxes
+  - Single gene/reaction deletion analysis to find essential reactions under this medium
+  - Parsimonious FBA (pFBA) to find minimal flux solution
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report section -> code output mapping:
+  - Predicted growth rate (growth_rate) -> solution.objective_value (model.optimize().objective_value)
+  - Flux distribution -> solution.fluxes (model.optimize().fluxes); can be saved to CSV
+  - Exchange fluxes summary -> subset of fluxes for EX_ reactions
+  - Reaction essentiality (if run) -> gene/reaction knockout results (growth impact)
+- Output format:
+  - growth_rate: numeric value (units: 1/h)
+  - Flux distribution: table of reaction IDs and flux values (mmol/gDW/h)
+  - Suggest saving outputs:
+    - growth_rate to console and to results/growth_rate.txt
+    - fluxes to results/fluxes.csv
+
+## Minimal COBRApy execution plan (to run locally — sample steps)
+
+1. Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'  (confirm ID)
+3. Set exchange bounds (examples — replace with confirmed values):
+   - model.reactions.EX_his_L_e.lower_bound = -10   # or user-specified
+   - model.reactions.EX_o2_e.lower_bound = -20      # or -1000 for unconstrained
+   - Close other carbon sources (set their lower_bound = 0)
+   - Allow M9 ions (set lower_bound to -1000 or appropriate values)
+4. Run FBA:
+   - solution = model.optimize()
+   - growth_rate = solution.objective_value
+   - fluxes = solution.fluxes
+5. Save outputs:
+   - fluxes.to_csv('results/fluxes.csv')
+   - with open('results/growth_rate.txt', 'w') as f: f.write(str(growth_rate))
+
+## Outstanding user decisions required to finalize the plan
+- Confirm task classification (FBA)
+- Confirm objective reaction name
+- Provide or choose numerical uptake bounds:
+  - EX_his_L(e) lower bound (suggest -10 or -20)
+  - EX_o2(e) lower bound (-20 or -1000)
+- Confirm minimal medium composition (use standard M9-like or provide exact list)
+- Confirm whether to close all other organic carbon-source exchange reactions
+- Confirm whether you want the runnable COBRApy script and/or additional analyses (FVA, gene deletion)
+
+--- End of checklist ---
+
+Please reply with your choices for items 1–8 from the questions in Part 1. Once you confirm, I'll finalize the Markdown experimental plan (including the exact exchange bounds and a ready-to-run COBRApy script).

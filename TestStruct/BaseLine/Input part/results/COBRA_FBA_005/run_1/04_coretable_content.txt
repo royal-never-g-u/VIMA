@@ -1,0 +1,93 @@
+# Experimental Plan Checklist (filled)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions and maximize biomass.
+- Confirmed by user request: maximize biomass production (objective: Biomass_Ecoli_core).
+- Remarks: The experiment is explicitly FBA under anaerobic, minimal-glucose conditions.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: e_coli_core
+- Validated against internal list: Yes — corresponds to E_coli_Core (valid model in internal list).
+- Model source / local file: ./downloads/e_coli_core.mat (user-provided local .mat)
+- Rationale for choice (articulated advantages):
+  - E_coli_Core is a compact, well-curated core model of E. coli K‑12. Advantages:
+    - Small and computationally cheap: ideal for quick FBA experiments and teaching.
+    - Contains central carbon metabolism, biomass reaction, and standard exchange reactions.
+    - Well-tested objective (Biomass_Ecoli_core) for growth-rate prediction.
+  - Use-case fit: Good for initial anaerobic glucose-growth FBA and flux distribution exploration.
+- Action items:
+  - Confirm the objective reaction ID (Biomass_Ecoli_core) exactly matches the model.
+  - Confirm exchange reaction IDs for oxygen and glucose in the model (EX_o2_e, EX_glc__D_e).
+
+Section 3: Parameter Configuration (Optional — partial)
+- Environment:
+  - Organism: Escherichia coli K-12
+  - Medium: minimal
+  - Carbon source: glucose
+  - Oxygen availability: anaerobic
+  - Temperature: 37°C (informational; not directly used by FBA numeric parameters)
+- Explicit constraints provided by user:
+  - EX_o2_e lower_bound = 0 mmol/gDW/hr (no oxygen)
+- Pending / to confirm:
+  - EX_glc__D_e lower_bound (glucose uptake rate). Default assumption (pending confirmation): -10 mmol/gDW/hr.
+  - Other exchange bounds for minimal medium (NH4, Pi, SO4, H2O, CO2): use default model bounds unless you specify otherwise.
+  - GAM / NGAM: keep model defaults unless you want to change maintenance parameters.
+- Proposed default numeric settings (will be applied if you confirm):
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = 0
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  - Leave other exchange reactions at model defaults (or set typical minimal-medium allowances).
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) to use: Flux Balance Analysis (FBA)
+- Solver: default cobrapy solver (GLPK/CBC) unless user specifies Gurobi/CPLEX.
+- Steps:
+  - Load model (cobra.io.load_matlab_model('./downloads/e_coli_core.mat'))
+  - Set exchange bounds per Section 3
+  - Set objective to 'Biomass_Ecoli_core' (or correct model ID)
+  - Run model.optimize()
+  - Extract solution.objective_value and solution.fluxes
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Requested report item: growth_rate
+  - Mapped code output: solution.objective_value (scalar)
+  - Expected report format: growth_rate = <value> (mmol/gDW/hr or 1/hr depending on model convention; typically 1/hr)
+- Flux distribution:
+  - Mapped code output: solution.fluxes (pandas Series)
+  - Recommended exports: solution.fluxes.to_csv('fluxes.csv') and/or solution.fluxes[solution.fluxes != 0].to_csv('nonzero_fluxes.csv')
+- Additional useful outputs:
+  - Objective reaction flux (flux of Biomass_Ecoli_core): solution.fluxes['Biomass_Ecoli_core']
+  - Reaction bounds summary: list of reactions with changed bounds for reproducibility.
+
+Reproducible cobrapy snippet (ready to run locally — will be adjusted if you confirm glucose uptake and solver):
+- Python (cobrapy) steps to run locally:
+  1) from cobra.io import load_matlab_model
+  2) model = load_matlab_model('./downloads/e_coli_core.mat')
+  3) # Confirm IDs
+     print([r.id for r in model.reactions if r.id.startswith('EX_')])  # list exchange reactions
+  4) # Set constraints
+     model.reactions.EX_o2_e.lower_bound = 0
+     model.reactions.EX_glc__D_e.lower_bound = -10   # confirm or change as needed
+  5) # Set objective (if needed)
+     model.objective = 'Biomass_Ecoli_core'
+  6) # Optimize
+     solution = model.optimize()
+     print('growth_rate =', solution.objective_value)
+  7) # Save fluxes
+     solution.fluxes.to_csv('fluxes_full.csv')
+     solution.fluxes[solution.fluxes != 0].to_csv('fluxes_nonzero.csv')
+
+Notes on interpretation:
+- growth_rate (solution.objective_value) is the primary scalar you requested.
+- Check solution.status (should be 'optimal') to ensure solver success.
+- If growth_rate = 0 or infeasible, consider:
+  - relaxing glucose uptake bound (more negative)
+  - ensuring minimal medium exchange nutrients are available (NH4, Pi, etc.)
+  - checking model reaction IDs and default bounds
+
+Status / Next steps for you:
+- Confirm glucose uptake lower bound to use (or tell me to proceed with -10).
+- Confirm solver preference (default is fine).
+- Confirm you want the ready-to-run script as-is; I will then finalize the script and provide exact commands and expected files to inspect locally.
+
+If you run the provided script locally and paste the printed growth_rate and first lines of fluxes here, I will update the checklist with actual numeric results and provide interpretation tied to the flux distribution.

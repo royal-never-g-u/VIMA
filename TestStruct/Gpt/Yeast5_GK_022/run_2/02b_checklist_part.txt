@@ -1,0 +1,68 @@
+
+
+# Experimental Plan — Metabolic Modeling Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications: Identify essential genes, predict growth impact of single-gene deletion, determine synthetic lethality potential
+  - Typical Outputs expected: Essential gene call (essential / non-essential), KO growth rate, WT growth rate, percent of WT, optionally flux distributions and affected pathways
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5 (Saccharomyces cerevisiae) — NOT AVAILABLE in supported list
+  - Status: Unavailable (Yeast5 not in valid models list)
+- Suggested alternative (recommended): iMM904
+  - Rationale for recommendation: iMM904 is a widely used, curated genome-scale model for S. cerevisiae present in the validated model list. It is suitable for gene essentiality analysis and compatible with COBRApy workflows.
+  - Advantages of iMM904:
+    * Well-curated yeast metabolic content and gene–reaction associations
+    * Commonly used in literature for single-gene deletion and phenotype prediction
+    * Compatible with standard COBRApy functions (FBA, single_gene_deletion)
+- Other supported yeast model alternative: iND750 (older model; less comprehensive than iMM904)
+- User decision required: Confirm whether to proceed with iMM904 as substitute. If user insists on Yeast5, task cannot proceed.
+
+Section 3: Parameter Configuration (Provided / Applied)
+- Organism: Saccharomyces cerevisiae BY4741
+- Environment and uptake constraints to apply (as per user corrections):
+  - EX_glc__D_e (glucose exchange): lower bound = -10 mmol/gDW/h (uptake), upper bound = 0
+  - EX_o2_e (oxygen exchange): lower bound = -10 mmol/gDW/h, upper bound = 0 (aerobic)
+  - Open ammonium and essential inorganic exchanges: plan will include opening at least EX_nh4_e, EX_pi_e (phosphate), EX_so4_e (sulfate), EX_k_e (potassium), EX_na1_e (sodium), EX_cl_e (chloride), EX_h2o_e, EX_co2_e as model contains them — user may specify exact list if desired
+- Medium type: minimal (glucose minimal, aerobiosis)
+- Temperature: 30°C (not directly applied to stoichiometric constraints; recorded for metadata)
+- Growth-Associated Maintenance (GAM) / Non-Growth Associated Maintenance (NGAM): Not specified by user; left as model defaults unless user provides values
+- Uptake constraints note: User initially stated "No specific uptake constraints specified" but review corrections specify glucose and oxygen uptake to -10; the plan applies these corrections explicitly
+- Gene knockout list: ["YDL055C"]
+
+Section 4: The Experimental Algorithms (Optional / Applied)
+- Optimization method: Flux Balance Analysis (FBA) to maximize biomass
+  - Objective reaction: User specified BIOMASS_SC5_notrace (from Yeast5). If switching to iMM904, plan will:
+    * either map BIOMASS_SC5_notrace to the model’s biomass reaction identifier, or
+    * set the model’s canonical biomass reaction as objective (to be confirmed by user)
+- Single-gene deletion approach: single-gene deletion (COBRApy single_gene_deletion or single_gene_deletion with method='fba')
+  - Procedure:
+    1. Run WT FBA with the specified exchange bounds to obtain WT_growth (max biomass flux).
+    2. Confirm model gene identifiers include YDL055C. If not, perform mapping.
+    3. Run single-gene deletion: set associated GPR(s) to knocked-out (or use built-in knockout function) for YDL055C and compute KO_growth.
+    4. Essentiality threshold: KO gene is essential if KO_growth <= 0.05 * WT_growth (i.e., ≤ 5% of WT).
+- Additional analyses (optional): flux variability analysis (FVA) or flux comparison to identify compensatory pathways (user can request)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / Planned)
+- Report sections and expected code outputs:
+  - WT FBA result: report WT_growth (biomass flux in mmol/gDW/h) — code output: solution.objective_value or solution.fluxes[biomass_rxn]
+  - KO FBA result for YDL055C: report KO_growth — code output: knockout solution objective_value
+  - Essentiality call: "essential" if KO_growth <= 0.05 * WT_growth; else "non-essential"
+  - Optional: include percent reduction = (KO_growth / WT_growth) * 100
+  - Optional flux table: list of reactions with largest absolute flux changes between WT and KO (code output: flux vectors)
+  - Gene ID mapping check: log whether YDL055C matched model gene IDs; if not, include mapping table and instructions
+
+Execution notes & checks to include in the plan
+- Confirm model gene ID namespace: ensure gene IDs use yeast systematic names (YDL055C format). If not, abort or map prior to deletion.
+- Confirm biomass reaction identifier in chosen model matches the desired objective; if not, map accordingly.
+- Ensure exchange reaction IDs correspond to model naming (e.g., EX_glc__D_e and EX_o2_e). If model uses different IDs, include mapping instructions.
+- Recommended software: COBRApy (version noted in final plan), solver: e.g., glpk or gurobi (user to provide license if using commercial solver)
+- Deliverables of the run: small table with WT_growth, KO_growth, KO/WT fraction, essentiality call, and optionally flux lists.
+
+Next steps for me (please confirm)
+- Confirm acceptance of iMM904 as substitute for Yeast5 (or select iND750).
+- Confirm whether to include COBRApy code snippets in the final plan.
+- Confirm exact list of inorganic exchanges to open if you want custom list (otherwise I will use a standard minimal set).
+

@@ -1,0 +1,25 @@
+Short answer
+- Prediction: iJO1366 (wild-type) will not grow on 23cgmp[e] as the sole carbon source in minimal aerobic medium (growth phenotype = no growth), unless transport and specific catabolic reactions for 23cgmp are added/unblocked.
+
+Reasoning (concise)
+1. Availability of uptake: For the model to use 23cgmp[e] as a carbon source there must be an exchange (uptake) reaction (commonly named EX_23cgmp_e or similar) and a transporter bringing it into the cytosol. iJO1366 typically does not include uptake/transport reactions for many extracellular cyclic nucleotides by default. If EX_23cgmp_e is absent or its lower bound is 0, the model cannot import 23cgmp and therefore cannot use it for biomass.
+
+2. Catabolic connectivity to central metabolism: Even if 23cgmp is imported, the model needs intracellular reactions that convert 23cgmp → metabolites that feed central carbon metabolism (e.g., ribose/ribose-5-phosphate, nucleobases that can be degraded to C-skeletons). Genome-scale E. coli reconstructions are generally rich in nucleotide biosynthesis and salvage, but explicit catabolism of extracellular cyclic nucleotides to central metabolites is often missing. Without a pathway to convert 23cgmp into glycolytic / pentose phosphate intermediates, carbon cannot be routed to the biomass reaction.
+
+3. Minimal medium and oxygen: Under aerobic minimal medium, inorganic nutrients (NH4, Pi, SO4, Fe, etc.) and O2 are typically available in iJO1366 by default. The only missing piece for growth on a single carbon source is a usable carbon input. If 23cgmp cannot be imported or catabolized, biomass flux will remain at (near) zero when maximizing BIOMASS_Ec_iJO1366_core_53p95M.
+
+How you (or I) can confirm this computationally
+- Load iJO1366 and inspect for EX_23cgmp_e in model.exchanges (or model.reactions).
+- If present, set EX_23cgmp_e lower bound to a negative uptake value (e.g., -10 mmol/gDW/h), set O2 uptake for aerobic conditions (e.g., -20), block other carbon sources, then run FBA (model.optimize()) and check objective_value. Biomass ≈ 0 → no growth.
+- If EX_23cgmp_e is absent or biomass is zero, examine intracellular reactions connected to 23cgmp (search metabolites named 23cgmp, cgmp, cGMP, etc.) to see if there is any conversion to GMP → guanine + ribose-5-phosphate or direct phosphodiesterase activity. Absence of such pathways explains no-growth.
+
+Practical suggestions to enable growth (if desired)
+- Add or enable an uptake reaction EX_23cgmp_e and a transport reaction to bring 23cgmp into cytosol.
+- Add enzymatic steps that catabolize 23cgmp to GMP (or guanine + ribose), then to ribose-5-phosphate or other central metabolites (phosphodiesterase, nucleotidase, nucleoside phosphorylase, etc.). Use literature enzyme assignments or gap-filling.
+- Alternatively, supply a readily utilizable constituent (e.g., D-ribose or glucose) or extracellular nucleoside/nucleobase exchange reactions known to be usable by E. coli.
+
+Interpretation relative to the provided plan
+- The CoreTable and configuration correctly flagged that you must (a) identify the exchange reaction EX_23cgmp_e and (b) either set a realistic uptake bound or confirm oxygen/minimal medium settings. Based on typical iJO1366 content and the biochemical plausibility above, the expected phenotype is “no growth” for wild‑type on 23cgmp[e] as sole carbon source unless you modify the model to permit import and degradation of 23cgmp.
+
+If you want, I can:
+- Inspect the local iJO1366 model file and report whether EX_23cgmp_e and relevant intracellular reactions exist, then run the FBA under the exact bounds you choose and return the numeric biomass flux and exchange fluxes.

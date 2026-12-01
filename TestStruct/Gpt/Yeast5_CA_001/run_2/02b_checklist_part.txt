@@ -1,0 +1,146 @@
+
+
+# Experimental Plan: Constraint-Based Analysis (Yeast / iMM904 substitute)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network performance under environmental/physiological constraints; compare network flux distributions across aerobic vs anaerobic conditions.
+  - Key Applications: Consider environmental constraints (oxygen availability), optimize objective (biomass), analyze trade-offs and metabolic shifts.
+  - Typical Outputs: Constrained flux solutions, trade-off analyses, regulatory impact assessments.
+  - User-specified Objective: maximize biomass production (objective function BIOMASS_SC5_notrace) using FBA.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model file used (explicit substitute for Yeast5): iMM904.mat
+- Model name (from Valid Models list): iMM904 (valid)
+- Organism / Strain: Saccharomyces cerevisiae CEN.PK
+- Rationale / Advantages for choosing iMM904:
+  - iMM904 is a well-documented genome-scale model for S. cerevisiae with curated metabolic content suitable for central carbon and lipid/sterol biosynthesis pathways relevant to aerobic vs anaerobic growth.
+  - It contains biomass formulations representative of S. cerevisiae (BIOMASS_SC5_notrace available in Yeast model families) and includes exchange reactions for sterols and unsaturated fatty acids important for anaerobic viability.
+  - MAT-file (iMM904.mat) is compatible with COBRA Toolbox (MATLAB) for reproducible FBA/FVA/pFBA workflows.
+
+Section 3: Parameter Configuration (Required / from your instructions)
+- Temperature: 30°C (informational; transcription/regulatory effects not modeled directly in FBA).
+- Medium: Minimal medium (defined by opening essential inorganic exchanges and glucose ± oxygen as below).
+- Exchange reaction bounds / uptake constraints to be set:
+
+  Common configuration notes:
+  - Uptake fluxes are negative in COBRA convention (flux < 0 = uptake).
+  - Default bounds for all other exchanges remain as in iMM904 unless specified.
+
+  Aerobic condition (Run A):
+  - EX_glc__D_e lower bound (uptake) = -10 mmol/gDW/h
+  - EX_o2_e lower bound (uptake) = -20 mmol/gDW/h
+  - Minimal inorganic exchange lower bounds (open for uptake): set to allow uptake (e.g., -1000 or a physiologically small bound like -10). I recommend -1000 for unconstrained inorganic uptake unless you prefer stricter limits. Specific exchange IDs and recommended bounds:
+    - EX_nh4_e (NH4+): lower bound = -1000
+    - EX_pi_e (Pi or EX_pi_e naming): lower bound = -1000
+    - EX_so4_e (SO4): lower bound = -1000
+    - EX_h2o_e (H2O): lower bound = -1000
+    - EX_h_e (H+): lower bound = -1000
+    - EX_k_e (K+): lower bound = -1000
+    - EX_na1_e (Na+ or EX_na_e depending on model): lower bound = -1000
+    - EX_co2_e (CO2): lower bound = -1000 (allow secretion/uptake as needed)
+  - Sterol uptake (EX_ergst_e): default CLOSED (0) unless user requests opening (see below).
+
+  Anaerobic condition (Run B):
+  - EX_glc__D_e lower bound = -10 mmol/gDW/h
+  - EX_o2_e lower bound = 0 mmol/gDW/h
+  - Same minimal inorganic exchanges as aerobic (as above).
+  - Sterol uptake EX_ergst_e: two possibilities (user choice — see Q5 in dialogue):
+    - If sterols remain closed: EX_ergst_e = 0 (expect zero growth due to oxygen-dependent biosynthesis).
+    - If sterols opened (to test whether anaerobic growth becomes possible): EX_ergst_e lower bound = -0.1 mmol/gDW/h (small supply). Optionally also open uptake of unsaturated fatty acids analogously.
+
+- Objective function:
+  - Set objective reaction to BIOMASS_SC5_notrace.
+  - Verify existence in model: check model.rxnNames / model.rxns for 'BIOMASS_SC5_notrace' or similar. If missing, fallback options: search for biomass reactions containing 'BIOMASS' and pick the most appropriate (documented) biomass reaction; record chosen reaction in results.
+
+- Optimization method:
+  - Primary solver: Flux Balance Analysis (FBA) to maximize biomass.
+  - Additional analyses (Section 4).
+
+Section 4: The Experimental Algorithms (Optional / included)
+- Primary analyses to run:
+  1. FBA (maximize BIOMASS_SC5_notrace) — two scenarios:
+     - Aerobic (EX_o2_e LB = -20; EX_glc__D_e LB = -10)
+     - Anaerobic (EX_o2_e LB = 0; EX_glc__D_e LB = -10)
+     - Optional anaerobic with sterol uptake (EX_ergst_e LB = -0.1) if user requests non-zero anaerobic growth test.
+  2. Flux Variability Analysis (FVA)
+     - Run FVA at 100% of optimum (i.e., constrain biomass ≥ optimal value) or at 99% if you want to allow near-optimal alternative flux patterns.
+     - Perform FVA for selected reactions: BIOMASS_SC5_notrace (to confirm unique optimum), EX_glc__D_e, EX_o2_e, EX_co2_e, EX_etoh_e (ethanol), EX_ac_e (acetate), EX_glyc_e (glycerol), EX_ergst_e.
+  3. Parsimonious FBA (pFBA)
+     - Run pFBA for each scenario to obtain a parsimonious flux distribution and compare flux shifts between aerobic and anaerobic runs.
+  4. (Optional) Single gene/reaction knockout analysis on top changed reactions — can be added later.
+
+- Solver & numerical settings:
+  - Recommended solvers: Gurobi or CPLEX (if available) for speed and robustness. Alternative: glpk (open-source) but slower.
+  - Tolerances: default COBRA tolerances are acceptable; for FVA use solver feasibility tolerance 1e-6.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Files to save per run (recommended filenames):
+  - iMM904_aerobic_FBA.mat (or JSON/CSV) — store solution structure: objective value, flux vector, status, solver output.
+  - iMM904_anaerobic_FBA.mat
+  - iMM904_anaerobic_with_sterols_FBA.mat (only if sterols opened)
+  - iMM904_aerobic_pFBA.mat
+  - iMM904_anaerobic_pFBA.mat
+  - iMM904_aerobic_FVA.mat
+  - iMM904_anaerobic_FVA.mat
+- Report sections mapped to outputs:
+  - Predicted biomass flux (report value and units): from FBA solution.f (objective value).
+  - Exchange fluxes (glucose, oxygen, CO2, ethanol, glycerol, acetate, sterols): from solution.v for matching EX_ reaction IDs.
+  - Flux variability ranges: from FVA output (min, max per reaction).
+  - Parsimonious flux distribution: from pFBA solution flux vector.
+  - Comparison tables and plots: Δflux (aerobic vs anaerobic) for selected reactions; barplots for exchange fluxes; pathway-level changes summarized.
+
+Reproducible run plan (MATLAB / COBRA Toolbox snippet and notes)
+- Preliminary steps (MATLAB + COBRA Toolbox):
+  1. load('iMM904.mat') -> model
+  2. Verify biomass reaction exists:
+     - if any(strcmp(model.rxns,'BIOMASS_SC5_notrace')) -> OK
+     - else -> search: biomassIdx = find(contains(model.rxns,'BIOMASS')); list candidates and choose the appropriate one; document replacement.
+  3. Define a helper to set exchange bounds, e.g.:
+     - model = changeRxnBounds(model,'EX_glc__D_e',-10,'l');
+     - model = changeRxnBounds(model,'EX_o2_e',-20,'l');  % for aerobic
+     - ... set inorganic exchanges to -1000 using their rxn IDs (EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_h_e, EX_k_e, EX_na1_e, EX_co2_e)
+  4. Run FBA:
+     - FBAsolution = optimizeCbModel(model,'max');
+     - Save FBAsolution and model to file, e.g., save('iMM904_aerobic_FBA.mat','FBAsolution','model')
+  5. Run pFBA:
+     - pFBA_solution = optimizeCbModel(model,'max','one');  % or use pfba function
+     - save outputs.
+  6. Run FVA:
+     - [minFlux,maxFlux] = fluxVariability(model,100,'max',selectedRxns);
+     - Save results.
+
+- Notes for Python / COBRApy (if preferred):
+  - Load iMM904 via scipy.io.loadmat or SBML.
+  - Use model.objective = 'BIOMASS_SC5_notrace'; model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10; etc.
+  - Use cobra.flux_analysis.pfba, cobra.flux_analysis.flux_variability_analysis.
+
+Expected qualitative results and interpretation
+- Aerobic run: expect non-zero biomass flux > 0. Glucose uptake leads to CO2 production and likely limited ethanol secretion depending on overflow metabolism settings (with limited glucose, yeast may respire).
+- Anaerobic run (sterols closed): expectation is zero biomass growth (objective = 0) because synthesis of sterols and unsaturated fatty acids requires oxygen in yeast; model will report infeasible/zero-growth or growth = 0.
+- Anaerobic run (sterols opened, e.g., EX_ergst_e = -0.1): possible non-zero biomass depending on whether model contains other oxygen-dependent steps. If growth becomes non-zero, examine exchange fluxes: increased ethanol secretion, decreased CO2 per carbon, and altered redox balancing (e.g., increased glycerol formation) typical of anaerobic fermentation.
+- FVA: will reveal alternate feasible flux ranges. For example, under anaerobic with sterol supply, certain internal pathway fluxes may have large variability indicating alternative routes; under aerobic, some fluxes may be tightly constrained by respiration.
+- pFBA: will provide one parsimonious flux solution enabling clearer comparison of flux redistribution.
+
+Data to collect and report (per run)
+- Solver status and objective value (biomass flux).
+- Full flux vector (solution.v) saved.
+- Exchange fluxes of: EX_glc__D_e, EX_o2_e, EX_co2_e, EX_etoh_e, EX_glyc_e, EX_ac_e, EX_ergst_e.
+- FVA output (min/max) for selected reactions.
+- pFBA flux vector.
+- File names where outputs are stored.
+
+Caveats and verification
+- Verify that BIOMASS_SC5_notrace exists in iMM904; if not, document chosen biomass reaction and the reason (e.g., different naming).
+- Exchange reaction IDs may differ slightly; check model.rxns for exact names (EX_glc__D_e or EX_glc__D_e_ etc.). Use contains(...) to find closest matches.
+- If solver returns infeasible model or no growth, check bounds and model consistency; run checkMassBalance and check for blocked reactions if needed.
+- Document all changes to the model object in saved .mat files so the analysis is reproducible.
+
+Next steps
+- Please respond with:
+  - Choice for Q5 (A: run anaerobic both closed and opened sterols — recommended; or B: only one anaerobic scenario).
+  - Preferred environment (MATLAB/COBRA Toolbox or Python/COBRApy).
+  - Solver preference (Gurobi / CPLEX / glpk / default).
+  - Any additional reactions/pathways you want included in FVA/pFBA beyond the defaults listed.
+
+Once you confirm, I will finalize and provide the exact runnable code snippets, step-by-step commands, and the expected result template (tables/plots) to include in your experimental report.

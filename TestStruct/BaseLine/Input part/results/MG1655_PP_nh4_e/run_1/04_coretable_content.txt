@@ -1,0 +1,97 @@
+--
+
+# Experimental Plan (phenotype prediction) — iAF1260 (E. coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classified Task: Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions (determine viability / growth capability)
+- Key Applications (relevant to this experiment):
+  - Determine whether model can produce biomass given specified medium and constraints
+  - Predict growth rate (biomass flux) under aerobic minimal medium with ammonia as nitrogen source
+- Typical Outputs required here:
+  - Predicted biomass flux (growth rate, 1/hr)
+  - Growth phenotype decision (viable if biomass_flux >= growth_threshold)
+  - Exchange fluxes (carbon uptake, O2 uptake, NH4 uptake, CO2 secretion)
+- User-provided decision rule:
+  - growth_threshold = 0.01 1/hr (minimum flux to call viable growth)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Selected model: iAF1260
+  - Validated against internal list: iAF1260 is an approved model name.
+- Model file location (user-provided): ./downloads/iAF1260.mat
+  - Suggested load command (COBRApy): model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Rationale / Advantages of iAF1260:
+  - Genome-scale, well-curated E. coli K-12 MG1655 model with broad reaction coverage
+  - Widely used benchmark model for phenotypic predictions and metabolic engineering
+  - Includes a biomass objective compatible with FBA and typical growth-condition tests
+
+Section 3: Parameter Configuration (Optional — pending user confirmation)
+- Environmental conditions (from user):
+  - Organism: Escherichia coli K-12 MG1655
+  - Medium type: minimal
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (note: FBA does not explicitly simulate temperature; reported for experimental record)
+- Uptake constraints (user-specified / suggested):
+  - EX_nh4_e (ammonia): unlimited (suggest set lower bound to -1000 to represent unconstrained uptake)
+  - Carbon source: NOT SPECIFIED (action required — choose e.g., glucose)
+  - Suggested default uptake bounds (please confirm):
+    - EX_glc__D_e (D-glucose): lower bound = -10 mmol/gDW/hr (if glucose chosen)
+    - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/hr
+    - Other exchange bounds: keep default model bounds for inorganic ions OR explicitly set for M9 minimal medium (optional)
+- Objective:
+  - maximize biomass objective function
+  - Objective reaction specified by user: Ec_biomass_iAF1260_core_59p81M (please confirm existence in model; otherwise use model default biomass)
+- Optimization method:
+  - FBA (linear programming)
+- Growth threshold:
+  - 0.01 1/hr (viability cutoff)
+- Notes / required confirmations:
+  - Carbon source choice (required)
+  - Confirmation of numeric uptake bounds for carbon and O2 (accept suggested or provide alternatives)
+  - Confirmation that the objective reaction ID exists in the provided model file
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm (user-specified): Flux Balance Analysis (FBA)
+- Optional additional analyses (recommendations):
+  - Flux Variability Analysis (FVA) for key reactions or biomass to assess alternative flux states
+  - Single gene/reaction deletions to test robustness under the specified medium
+  - MOMA or ROOM for mutant phenotypes (if comparing knockouts)
+- Implementation notes:
+  - Use COBRApy optimize() to run FBA (model.optimize())
+  - Ensure solver (e.g., glpk, gurobi, cplex) is available and licensed as necessary
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  - Predicted growth rate (report): model.optimize().objective_value (units 1/hr)
+  - Growth phenotype decision: "Growth" if objective_value >= 0.01; otherwise "No growth"
+  - Flux table: model.optimize().fluxes — provide fluxes for EX_glc__D_e, EX_o2_e, EX_nh4_e, EX_co2_e, and biomass
+  - Optimization status: model.optimize().status (e.g., 'optimal')
+  - If objective reaction ID not found: report error and indicate model default biomass used
+- Example decision rule (to be implemented in script):
+  - result = model.optimize()
+  - biomass_flux = result.objective_value
+  - viability = biomass_flux >= 0.01
+
+Execution / Reproducible run instructions (COBRApy snippet — to be run locally)
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Verify objective reaction exists:
+  - 'Ec_biomass_iAF1260_core_59p81M' in model.reactions — if False, report and set model.objective = <default biomass id>
+- Set exchange bounds (example, requires confirmation):
+  - model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # if glucose chosen
+- Run FBA:
+  - solution = model.optimize()
+  - biomass_flux = solution.objective_value
+  - viable = biomass_flux >= 0.01
+- Record outputs:
+  - solution.status, biomass_flux, solution.fluxes[['EX_glc__D_e','EX_o2_e','EX_nh4_e','EX_co2_e', '<biomass_id>']]
+
+Next required confirmations from user (to finalize plan)
+- Confirm carbon source (or accept default: glucose)
+- Confirm uptake bounds for carbon and oxygen (accept suggested values or provide alternatives)
+- Confirm objective reaction name exists or allow fallback
+- Confirm that you will run the provided COBRApy snippet locally and report results, or would you like me to produce a complete runnable script including optional analyses?
+
+Status: Awaiting user responses to the items in "Next required confirmations" to finalize and produce the complete, runnable experimental plan and the decision/report template.

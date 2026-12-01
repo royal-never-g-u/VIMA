@@ -1,0 +1,82 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production
+- Key Applications relevant to this experiment:
+  - Calculate metabolic fluxes under optimal growth conditions
+  - Predict maximum theoretical growth rate (growth_rate)
+  - Identify flux distribution under minimal medium with specified carbon/oxygen availability
+- Typical Outputs expected:
+  - Growth rate (objective value, 1/hr)
+  - Flux vector (reaction fluxes)
+  - Exchange reaction fluxes
+- Status: Confirmed by user request but awaiting parameter confirmations (carbon ID, uptake bounds, medium specifics)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366
+  - Validated against internal model list: iJO1366 is a supported model.
+  - Local file path proposed: ./downloads/iJO1366.mat (please confirm)
+- Rationale (to be confirmed by user): Model represents Escherichia coli K-12 MG1655, well-curated, includes gene–protein–reaction (GPR) associations, and contains the biomass reaction BIOMASS_Ec_iJO1366_core_53p95M specified as objective.
+- Advantages of iJO1366:
+  - Comprehensive genome-scale reconstruction for E. coli K-12 MG1655
+  - Widely used and benchmarked in FBA studies
+  - Contains curated biomass formulation and many validated exchange/reactions
+  - Good compatibility with COBRApy and BiGG IDs
+
+Section 3: Parameter Configuration (Optional — partially filled)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (recorded; note: temperature does not directly change stoichiometric FBA)
+- Medium type: minimal (general; exact compound list to be confirmed)
+- Carbon source (user-provided): "14glucan[e]" — FLAGGED for confirmation:
+  - Action required: Confirm exact BiGG metabolite/exchange ID or allow mapping to EX_glc__D_e (D-glucose external).
+- Oxygen availability: aerobic — FLAGGED for confirmation of oxygen uptake bound
+- Uptake constraints: "No specific uptake constraints specified" — user choice:
+  - Recommended default bounds (to be used if user confirms):
+    - Carbon (glucose / EX_glc__D_e): lower bound = -10 mmol/gDW/hr
+    - Oxygen (EX_o2_e): lower bound = -20 mmol/gDW/hr
+    - Other essential inorganic exchanges (NH4, Pi, SO4, H2O, H+ etc.): unbounded or set to -1000 (standard)
+  - GAM/NGAM: Use model defaults unless user specifies values
+- Objective: maximize biomass production using BIOMASS_Ec_iJO1366_core_53p95M (user-specified)
+- Status: Awaiting user confirmation for exchange IDs and bounds
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Tooling / Implementation notes:
+  - Recommended python environment: COBRApy
+  - Suggested code steps:
+    1. model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')  # or cobra.io.load_model('iJO1366')
+    2. Verify objective reaction exists; set objective: model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+    3. Set exchange bounds per confirmed uptake constraints (EX_xxx_e reactions)
+    4. solution = model.optimize()
+    5. growth_rate = solution.objective_value
+    6. fluxes = solution.fluxes
+  - Solver: default to glpk (or user-specified solver e.g., glpk/cplex/gurobi)
+- Optional additional analyses (if requested):
+  - Flux Variability Analysis (FVA) for key reactions
+  - Single gene/reaction knockouts (gene essentiality)
+  - Exchange flux summary and secretion profile
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section -> Code output mapping (to be finalized after confirmations):
+  - Predicted growth rate -> solution.objective_value (units: 1/hr)
+  - Predicted flux distribution -> solution.fluxes (pandas Series)
+  - Exchange fluxes (uptake/secretion) -> subset of solution.fluxes for EX_ reactions
+  - Verification checks:
+    - Confirm objective reaction presence in model before optimization
+    - Check feasibility (solution.status == 'optimal') and report if infeasible
+- Expected final deliverables after confirmation:
+  - growth_rate numeric value (reported as a scalar)
+  - CSV of all reaction fluxes (optional)
+  - Short interpretation tying flux distribution to provided scenario (optional)
+
+Next required inputs from you (Please reply)
+- Confirm local file path usage and/or remote download (item 1)
+- Confirm or correct the carbon source identifier "14glucan[e]" (item 2)
+- Confirm uptake bounds for carbon and O2 or accept recommended defaults (item 3)
+- Confirm minimal medium composition (item 4)
+- Confirm objective reaction name (item 5)
+- Indicate solver preference and whether reproducibility options needed (item 6)
+- Indicate which additional outputs you want besides growth_rate (item 7)
+
+Once you reply with confirmations, I will update this checklist with finalized parameter values and provide the full runnable COBRApy script and the expected "growth_rate" output mapping.

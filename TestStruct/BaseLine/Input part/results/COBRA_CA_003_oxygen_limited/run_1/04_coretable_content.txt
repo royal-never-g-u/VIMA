@@ -1,0 +1,85 @@
+# Constraint-Based Analysis Experimental Plan (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classification: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic networks under specified environmental and physiological constraints; determine how constraints (oxygen uptake) affect flux distributions and system-level behavior.
+  - Key Applications (relevant to this experiment):
+    * Analyze environmental/physiological constraints (oxygen limitation)
+    * Optimize or predict metabolic behavior under microaerobic conditions
+    * Analyze trade-offs between growth and byproduct secretion
+  - Typical Outputs: Constrained flux solutions (flux vectors), growth rates, trade-off analyses (growth vs oxygen uptake), flux variability ranges, sensitivity coefficients (duals/shadow prices)
+  - Use Case: Study effect of limited oxygen (EX_o2_e = -5 mmol/gDW/hr) on E. coli core metabolism in minimal glucose medium at 37°C.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: e_coli_core
+- Validated model name (internal list): E_coli_Core (match confirmed; case-insensitive)
+- Local model file path provided: ./downloads/e_coli_core.mat (user-provided)
+- Biomass Reaction (user-specified): Biomass_Ecoli_core (please confirm exact id in model)
+- Rationale / Advantages of E_coli_Core:
+  * Small, curated core model capturing central carbon metabolism (glycolysis, pentose phosphate, TCA, fermentative pathways, key exchanges) — fast to compute and easy to interpret.
+  * Suitable for constraint-effect studies (e.g., oxygen-limited shifts between respiration and fermentation).
+  * Well-supported in cobrapy and BiGG, good for teaching and mechanism-level interpretation.
+
+Section 3: Parameter Configuration (Optional — filled with user inputs)
+- Organism: Escherichia coli K-12
+- Medium type: Minimal medium (model defaults unless additional exchange bounds provided)
+- Carbon source: glucose
+  - Suggested EX_glc__D_e bound: (user to confirm) default proposal: -10 mmol/gDW/hr
+- Oxygen availability: microaerobic
+  - User-specified oxygen uptake: EX_o2_e = -5 mmol/gDW/hr
+  - Interpretation: set model.reactions.get_by_id('EX_o2_e').lower_bound = -5 (i.e., maximum uptake 5 mmol/gDW/hr)
+- Temperature: 37°C (not typically an explicit COBRA parameter; informational)
+- Maintenance parameters:
+  - GAM: model default (unless user supplies a new value)
+  - NGAM: model default (unless user supplies a new value)
+- Other exchange constraints: none specified (use model defaults)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass production
+  - Objective reaction: Biomass_Ecoli_core (user-specified; confirm exact model reaction id)
+- Recommended additional analyses (optional; please confirm if required):
+  - Robustness / constraint sweep: vary EX_o2_e across a range to obtain growth vs oxygen uptake curve.
+  - Flux Variability Analysis (FVA): at selected oxygen levels (aerobic, microaerobic -5, low oxygen) to examine alternative optima and pathway flexibility.
+  - Dual analysis / shadow prices: to measure sensitivity of objective to constraints (oxygen/glucose).
+  - Reaction-level comparisons: identify increases in fermentative secretion reactions and decreases in TCA/ETC flux.
+  - Optional: Minimization of Metabolic Adjustment (MOMA) or ROOM for gene knockout studies (not requested now).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Proposed report sections and corresponding code outputs:
+  1) Methods
+     - Model file used: ./downloads/e_coli_core.mat
+     - Parameter settings: EX_o2_e lower = -5, EX_glc__D_e lower = -10 (if confirmed), biomass objective set to Biomass_Ecoli_core
+     - Solver: (user to confirm; default glpk if not provided)
+     - Code: cobrapy script (provided)
+  2) Baseline FBA results (microaerobic EX_o2_e = -5)
+     - Code output: model.optimize() result.objective_value (growth rate), solution.fluxes (flux vector)
+     - Report: growth rate (mmol/gDW/hr), key reaction fluxes table (glycolysis, TCA, ATP synthase, NADH dehydrogenase, secretion fluxes)
+  3) Constraint effect analysis (oxygen sweep)
+     - Code output: vector of objective values across EX_o2_e bounds
+     - Report: growth vs O2 uptake plot, critical points where growth becomes oxygen-limited, slope changes
+  4) FVA comparisons
+     - Code output: FVA ranges for selected reactions
+     - Report: flux variability tables showing flexible vs rigid reactions under each condition
+  5) Secretion and pathway shifts
+     - Code output: exchange fluxes (EX_ac_e, EX_for_e, EX_eth_e, etc.)
+     - Report: comparison table/plot showing increase of fermentative byproducts as oxygen decreases; decreased TCA/ETC fluxes
+  6) Sensitivity / dual values
+     - Code output: solution.reactions.get_by_id(...).shadow_price or model.solver.primal/dual as provided
+     - Report: quantitative sensitivity of biomass to oxygen/glucose bounds
+  7) Interpretation and conclusions
+     - Qualitative link: expectation that oxygen limitation causes redirection from oxidative phosphorylation to fermentative pathways, reduces biomass yield per glucose when respiration is limited, and increases secretion of reduced byproducts.
+
+Notes, assumptions and caveats:
+- Exchange bound sign convention: uptake expressed by negative lower bounds (e.g., EX_o2_e.lower = -5 yields O2 uptake limited to 5 mmol/gDW/hr). Confirm.
+- Temperature (37°C) is recorded but typically not a parameter in stoichiometric FBA unless you adjust maintenance or enzyme-level constraints.
+- The e_coli_core model is a simplified network; not all complex regulatory effects or enzyme kinetics are captured.
+- I cannot execute code in this chat environment unless you want code snippets for you to run locally. I will provide complete cobrapy code and instructions for reproducing the analysis on your machine (using the local .mat file).
+
+Next actions (once you confirm items above):
+- I will produce:
+  1) A runnable cobrapy script that (a) loads ./downloads/e_coli_core.mat, (b) sets EX_o2_e = -5 and EX_glc__D_e = -10 (or your choice), (c) runs FBA, (d) does an oxygen sweep and FVA at select points, and (e) writes tables and plots.
+  2) A structured interpretation of results including expected mechanistic outcomes and suggested follow-ups.
+  3) The updated system checklist (Markdown) — this is already shown above and will be updated after you confirm choices.
+
+Please reply with confirmations and values for items 1–9 (especially confirm EX_o2_e sign interpretation and desired glucose uptake bound), and whether you want the optional analyses (oxygen sweep, FVA, shadow prices, plots, code).

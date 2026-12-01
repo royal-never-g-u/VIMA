@@ -1,0 +1,43 @@
+Short answer
+- Prediction: Viable growth is expected. Under aerobic minimal-medium conditions with glycerol (EX_glyc(e)) available, iAF1260 should be able to produce non‑zero biomass flux above the 0.01 h⁻¹ viability threshold (i.e., "can grow").
+
+Reasoning (why)
+- Biochemical capability: E. coli has pathways to import and metabolize glycerol (glycerol → glycerol‑3‑phosphate → dihydroxyacetone phosphate → glycolysis), providing carbon and reducing power to feed central metabolism and biomass precursor synthesis.
+- Aerobic respiration: With O2 available, oxidative phosphorylation supplies ATP and NAD+ regeneration, enabling biosynthesis in minimal medium.
+- Model coverage: iAF1260 is a well‑curated E. coli model that includes glycerol transport/metabolism and the standard biomass reaction (Ec_biomass_iAF1260_core_59p81M), so the network topology supports growth on glycerol given essential inorganic nutrients.
+
+How I would (you can) verify this locally (concise COBRApy protocol)
+1) Load the provided model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2) Confirm reaction IDs:
+   - Find glycerol exchange: [rx.id for rx in model.exchanges if 'glyc' in rx.id.lower() or 'glycer' in rx.id.lower()]
+   - Find biomass reaction: [rx.id for rx in model.reactions if 'biomass' in rx.id.lower() or 'ec_biomass' in rx.id.lower()]
+
+3) Setup minimal aerobic glycerol medium (example steps):
+   - Set all exchange lower_bounds = 0 (close other uptakes).
+   - Open essential inorganic exchanges (NH4, Pi, SO4, K, H2O, H+, CO2, etc.) to allow uptake.
+   - Set glycerol exchange lower_bound to uptake (e.g., -1000 for unlimited uptake).
+   - Set oxygen exchange lower_bound to allow uptake (choose unlimited -1000 or a physiological bound such as -20).
+   - Set model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or use the actual biomass reaction id found above).
+
+4) Optimize and classify:
+   - solution = model.optimize()
+   - biomass_flux = solution.objective_value
+   - Decision: biomass_flux >= 0.01 h^-1 => "viable growth"; else "no growth".
+
+What to inspect in the solution
+- Confirm EX_glyc(e) flux is negative (net uptake).
+- Check EX_o2(e) flux is negative (respiration) and EX_co2(e) positive (secretion).
+- Inspect biomass_flux value and whether it exceeds 0.01 h⁻¹.
+- If growth is marginal or zero, check that glycerol and essential inorganic exchanges are correctly opened and that biomass reaction id is set correctly.
+
+Caveats and sensitivity
+- If the glycerol exchange reaction id in the .mat file differs from EX_glyc(e), you must use the model’s actual id.
+- If inorganic salts (NH4, Pi, etc.) remain closed, growth will fail even with glycerol available.
+- Oxygen bound choice matters: severe oxygen restriction can reduce or abolish growth. If you want, test both "unlimited O2" and a physiological O2 uptake (e.g., -20 mmol/gDW/h) to see sensitivity.
+- If optimization fails or returns NaN, check solver configuration and biomass reaction presence.
+
+If you want, I can:
+- Provide the exact COBRApy script you can run against ./downloads/iAF1260.mat (with the precise commands shown).
+- Run a brief sensitivity scan of biomass vs O2 uptake (if you will run locally and send results, or if you want step-by-step instructions to run here).

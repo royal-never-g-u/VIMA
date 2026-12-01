@@ -1,0 +1,68 @@
+Summary
+- Goal: Compare growth (BIOMASS_Ec_iJO1366_core_53p95M) and flux distribution in iJO1366 under two nitrogen-availability conditions (baseline: moderate ammonium; test: minimal ammonium) in aerobic glucose minimal medium, using FBA.
+- Expected primary outcome: lowering ammonium uptake will reduce the optimal biomass flux (growth rate). The reduction will be accompanied by systematic changes in nitrogen-consuming pathways (amino-acid and nucleotide biosynthesis) and corresponding redistribution of carbon fluxes.
+
+Analysis plan (what to run)
+1. Load model (iJO1366) and set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+2. Define medium:
+   - Open glucose exchange (EX_glc__D_e) and set to a fixed maximum uptake (a typical value is e.g. -10 mmol/gDW/h) or leave at model default if you prefer.
+   - Open oxygen exchange (EX_o2_e) to allow aerobic respiration (large negative LB).
+   - Open inorganic exchanges typical for minimal medium, including EX_nh4_e.
+   - Close other carbon sources if testing glucose-specific behavior.
+3. Two conditions: copy the model for each condition and set EX_nh4_e lower bound to:
+   - Baseline (nitrogen_moderate): relatively permissive ammonium uptake.
+   - Test (nitrogen_minimal): much smaller ammonium uptake (more restrictive).
+4. Run FBA on each condition (maximize biomass). Record:
+   - growth rate (objective_value)
+   - full flux vector (reaction fluxes)
+5. Compute delta_flux = flux_test - flux_baseline for every reaction.
+6. Rank reactions by absolute delta_flux (top N, e.g. 20).
+7. For the top affected reactions, run FVA to get min/max feasible flux ranges under each condition to assess flexibility.
+8. Optionally run single-gene (or reaction) deletions under both conditions to identify condition-specific essential genes/reactions (use an essentiality threshold, e.g. growth < 1% of baseline).
+
+Expected qualitative results and interpretation
+- Biomass: The test condition (low ammonium) will show a lower optimal biomass flux than baseline. The biomass decrease confirms that growth is nitrogen-limited. If biomass does not decrease, nitrogen is not limiting at the imposed test bound (i.e., the biomass nitrogen demand is satisfied).
+- Direct nitrogen-assimilation reactions:
+  - Strong decrease in flux through ammonium-assimilation reactions (e.g., glutamine synthetase / glutamate synthase / glutamate dehydrogenase pathways). These will be among the largest absolute flux changes.
+  - If the model contains regulatory alternatives (GDH vs GS-GOGAT), flux may shift between them depending on their stoichiometric efficiency and coupling to cofactors.
+- Amino-acid and nucleotide biosynthesis:
+  - Many biosynthetic pathways requiring nitrogen (branched-chain aa, aromatic aa precursors, arginine, histidine, purine/pyrimidine biosynthesis) will show reduced flux, consistent with reduced precursor supply for biomass.
+  - Precursors upstream in central carbon metabolism (3PG, PEP, pyruvate, oxaloacetate, alpha-ketoglutarate) may show altered fluxes reflecting decreased demand for biomass precursors.
+- Carbon flux redistribution:
+  - With nitrogen shortage, carbon that cannot be incorporated into biomass will be redirected. Possible outcomes depending on model constraints:
+    - Increased secretion of reduced carbon (e.g., acetate) if overflow pathways are open and carbon uptake remains high relative to biomass demand.
+    - Reduced throughput of glycolysis/TCA if overall demand for ATP and biosynthetic precursors falls.
+  - Net glucose uptake may decrease in the optimal solution if taking up glucose confers no additional growth benefit; alternatively, glucose uptake can remain high with increased secretion.
+- Energy metabolism:
+  - ATP demand associated with growth will drop with lower biomass rate; maintenance (NGAM) fluxes remain and thus fractionally more of produced ATP may be consumed by maintenance rather than growth.
+- Flux variability (FVA):
+  - Many biosynthetic reactions will have narrower feasible ranges under nitrogen limitation (less alternative routing available).
+  - Some reactions might show increased allowable variability if biomass demand is relaxed.
+- Condition-specific essentiality:
+  - Some genes/reactions may become essential only under nitrogen limitation (or conversely, essential under baseline but not under test if they participate in alternative nitrogen routing). Expect nitrogen assimilation and key biosynthetic enzymes to be high-priority candidates.
+
+What to report (recommended outputs)
+- Table: growth rate (biomass objective) per condition and percent change.
+- Full flux tables for baseline and test (CSV).
+- Delta-flux table and a ranked top-20 reactions by absolute delta_flux (CSV + short annotation: pathway/function).
+- FVA results (min/max) for top-20 reactions under each condition.
+- List of condition-specific essential genes/reactions with growth fraction and annotation.
+- Short interpretation tying the top flux changes to biological consequence (e.g., "reduced flux through GLNS and GLUDy → decreased glutamate/glutamine supply → reduced protein/nucleotide biosynthesis → lowered biomass").
+
+Concrete checks to validate interpretation
+- Mass-balance sanity: ensure biomass decrease correlates with reduced net nitrogen uptake (EX_nh4_e) and decreased flux into biomass-building subnetworks.
+- If glucose uptake stays high while biomass drops, check secretion fluxes (EX_ac_e, EX_fum_e, EX_succ_e) to see where excess carbon is exported.
+- Compare FVA ranges: reactions with both large delta_flux and tight FVA ranges are likely directly constrained by nitrogen limitation.
+
+Example (qualitative) outcome statements you can expect to see after running FBA
+- "Under nitrogen_moderate, optimal growth = X; under nitrogen_minimal, growth = Y (a Z% decrease), indicating nitrogen limitation is growth-limiting."
+- "Top decreased fluxes: ammonium assimilation (GLNS), glutamate synthase (GOGAT/GLUD), several amino-acid biosyntheses (e.g., histidine, arginine, branched-chain aa), and nucleotide biosynthesis."
+- "Carbon redistribution: acetate secretion increased (EX_ac_e increased) and glycolytic flux reduced (lower PGI/PFK flux), consistent with reduced biosynthetic demand."
+- "FVA shows reduced alternative flux capacity in core biosynthetic reactions under nitrogen_minimal, indicating tighter coupling to limited nitrogen supply."
+
+Next steps / Offer
+- I can (A) generate a ready-to-run COBRApy script that implements the exact steps above (you can run it locally against ./downloads/iJO1366.mat), or (B) run the analysis for you and provide the numerical results (growth values, ranked delta-flux table, FVA and essentiality lists). Tell me which option you prefer and, if you want me to run it here, confirm:
+  - numeric lower bounds to use for EX_glc__D_e, EX_o2_e, EX_nh4_e for baseline and test, or
+  - if you prefer standard defaults (I will use commonly used uptake magnitudes).
+
+If you want the script now, I will produce a concise COBRApy script + exact commands to reproduce the tables and plots described above.

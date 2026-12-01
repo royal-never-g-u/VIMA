@@ -1,0 +1,83 @@
+I cannot run code or load the local .mat file from here, but I can give you a short, exact protocol (COBRApy) to run the requested gene-knockout test on your machine and how to interpret the result. Run this in the project root where ./downloads/iJO1366.mat is located.
+
+1) Python / COBRApy script
+- This script loads the model, sets the objective, enforces a standard minimal + glucose aerobic medium, computes wild-type growth, knocks out b2279, re-optimizes, and reports essentiality.
+
+```python
+import cobra
+from cobra import Model
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+
+# load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# set objective (explicit ID from your request)
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# impose a standard minimal + glucose aerobic environment (adjust if you prefer other bounds)
+# close all exchange except essentials, then allow glucose and O2 and minimal salts typically present in minimal medium
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# allow uptake of glucose and oxygen and essential ions (common choices)
+# units: mmol gDW^-1 h^-1
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # glucose uptake
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # oxygen uptake
+
+# allow export of CO2 and water etc (keep defaults usually export allowed with lb=0)
+# allow ammonium, phosphate, sulfate, K, Na, H, Fe, etc. Example:
+for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_h_e','EX_fe2_e','EX_cl_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# compute WT growth
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print('WT growth rate:', wt_growth)
+
+# perform single gene deletion for b2279
+from cobra.manipulation.delete import delete_model_genes
+ko_model = model.copy()
+delete_model_genes(ko_model, ['b2279'])
+
+ko_solution = ko_model.optimize()
+ko_growth = float(ko_solution.objective_value)
+print('KO (b2279) growth rate:', ko_growth)
+
+# decide essentiality
+threshold_absolute = 1e-6            # zero growth threshold
+threshold_relative = 0.01 * wt_growth # 1% of WT growth
+is_essential = (ko_growth <= max(threshold_absolute, threshold_relative))
+
+print('Essentiality decision:')
+if is_essential:
+    print('b2279 is ESSENTIAL under these conditions (growth reduced to', ko_growth, 'from', wt_growth, ').')
+else:
+    print('b2279 is NON-ESSENTIAL under these conditions (growth remains', ko_growth, 'vs', wt_growth, ').')
+```
+
+2) How to interpret results
+- Use both an absolute threshold near zero (e.g., 1e-6 mmol/gDW·h) and a relative threshold (commonly 1% of WT). If KO growth ≤ max(1e-6, 0.01*WT), treat gene as essential.
+- If KO growth is > 1% of WT, call it non-essential (growth retained).
+- If KO reduces growth substantially but not to zero (e.g., 10–50% of WT), call it growth-impairing (non-essential but important).
+
+3) Example outcomes (what to expect)
+- If the script prints:
+  - WT growth rate: 0.87
+  - KO (b2279) growth rate: 0.0
+  => b2279 is ESSENTIAL (knockout abolishes biomass formation).
+- If:
+  - WT: 0.87
+  - KO: 0.80
+  => b2279 is NON-ESSENTIAL (little effect on growth).
+- If:
+  - WT: 0.87
+  - KO: 0.09
+  => KO causes ~90% reduction; classify as essential by the 1% rule? No — it’s non-essential but strongly growth-impairing; you can report as “conditional/severe growth defect”.
+
+4) If you want, paste here the two numbers printed for WT and KO growth and I will give the definitive essential/non-essential call and a short mechanistic interpretation based on model GPRs and affected reactions.
+
+Summary / Next step
+- Run the exact script above locally. It will tell you whether b2279 is essential under aerobic minimal glucose conditions by comparing KO growth to WT.
+- If you run it and paste the WT and KO growth values here, I will classify essentiality and, if requested, examine which reactions/paths were disabled by the deletion and give mechanistic notes.

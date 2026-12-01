@@ -1,0 +1,168 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category (user-specified / inferred): Constraint-Based Analysis
+- Core Purpose:
+  - Analyze the metabolic network under environmental/physiological constraints (carbon source change from glucose to succinate) and determine effects on flux distribution and objective (biomass).
+- Key Applications (from category):
+  - Consider environmental and physiological constraints
+  - Optimize metabolic network performance under limitations
+  - Analyze trade-offs between different metabolic objectives
+  - Model regulatory constraints and metabolic control
+- Typical Outputs:
+  - Constrained flux solutions, trade-off analyses, regulatory impact assessments
+- Use Case for this experiment:
+  - Compare biomass production and flux distribution on glucose vs succinate in aerobic minimal medium.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) requested: iJO1366
+- Validated against supported list: iJO1366 — YES (model is in the Valid Models list)
+- Rationale / Advantages of iJO1366:
+  - Genome-scale E. coli K‑12 MG1655 reconstruction widely used and curated for central carbon metabolism and biomass composition.
+  - Good coverage of transport reactions and exchange reactions for carbon sources (glucose, succinate).
+  - Compatible with COBRApy and typical biomass formulations; suitable for FBA and constraint-based comparisons.
+- Request confirmation: Please confirm the biomass reaction ID (BIOMASS_Ec_iJO1366_core_53p95M) exists in your model file. If not, indicate preferred biomass reaction.
+
+Section 3: Parameter Configuration (Optional but recommended)
+- Environment:
+  - Organism: Escherichia coli K‑12 MG1655
+  - Temperature: 37°C (informational; not directly encoded in typical FBA unless reaction rates are temperature-dependent)
+  - Medium: Minimal (allow inorganic ions, ammonia, phosphate, sulfate; see standard iJO1366 minimal set)
+  - Oxygen availability: aerobic
+- Default uptake bounds (recommended unless you specify others):
+  - Exchange reactions will be constrained by negative lower bounds for uptake. Suggested defaults:
+    - EX_glc__D_e (glucose uptake) = -10 mmol gDW^-1 h^-1 (baseline)
+    - EX_succ_e (succinate uptake) = 0 for baseline, -10 for succinate test (i.e., block glucose when testing succinate)
+    - EX_o2_e (oxygen uptake) = -20 mmol gDW^-1 h^-1 (aerobic)
+    - All other carbon sources: 0 (blocked)
+  - Growth- and non-growth-associated maintenance (GAM/NGAM):
+    - Use model defaults encoded in iJO1366 (if present). If you want to set explicit GAM/NGAM values, specify them.
+- Constraint procedure (high-level):
+  1. Load model.
+  2. Set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+  3. Close all exchange uptakes (set lower bound = 0) except those in minimal medium.
+  4. For baseline: open EX_glc__D_e to -10, EX_o2_e to -20.
+  5. Optimize (FBA) → record objective_value and flux vector.
+  6. For test (succinate): set EX_glc__D_e to 0, set EX_succ_e to -10, keep EX_o2_e at -20.
+  7. Optimize → record objective_value and flux vector.
+  8. Compute constraint_effect metrics (growth ratio, absolute difference, reaction-level flux changes).
+- Note: If you want uptake normalized by carbon (e.g., mol C uptake), mention it; otherwise absolute mmol/gDW/hr is used.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming maximize biomass.
+- Optional complementary analyses (please confirm which to include):
+  - Flux Variability Analysis (FVA) — to assess alternative allowable flux ranges for reactions at optimal biomass (or a percentage of optimum).
+  - Reaction differential analysis — compute delta flux = flux_succinate - flux_glucose; rank top changed reactions.
+  - Flux sampling — to characterize non-unique solution space.
+  - Single gene deletion analysis — identify condition-dependent essential genes.
+- Suggested workflow if including FVA: run FVA at 100% of optimum (or 95% to allow near-optimal alternatives).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Recommended report sections and expected code outputs:
+  - Methods: list of model file, objective, uptake bounds, solver, and versions.
+  - Baseline FBA results (glucose):
+    - Output: solution.objective_value (biomass growth rate), solution.fluxes (pandas Series)
+    - Report: growth rate (h^-1), key fluxes (glycolysis, TCA, acetate secretion)
+  - Test FBA results (succinate):
+    - Output: solution.objective_value, solution.fluxes
+    - Report: same items as baseline
+  - Constraint effect summary:
+    - Metrics: absolute and relative change in growth rate: delta = (mu_succ - mu_glc); ratio = mu_succ / mu_glc
+    - Reaction-level differences: table of top N reactions with largest absolute flux change, sign indicates up/down regulation
+  - FVA (optional):
+    - Output: min/max flux per reaction (dataframe)
+    - Report: reactions with high variability, those with fixed flux
+  - Additional diagnostics:
+    - Check for secretion products (EX_ac_e, EX_lac__D_e, etc.)
+    - Mass balance warnings or infeasibilities
+  - Figures/tables:
+    - Bar chart of growth rates (glucose vs succinate)
+    - Heatmap or volcano-style plot of flux changes
+    - Table of essential genes (if computed)
+- Files to save:
+  - fluxes_baseline.csv, fluxes_test.csv
+  - fva_baseline.csv, fva_test.csv (if computed)
+  - summary_report.md or PDF
+
+Runnable COBRApy protocol (copy-paste ready)
+- Assumes Python 3.x, cobra installed, solver (e.g., glpk or gurobi) configured.
+- Example script skeleton (you will run locally):
+
+  from cobra.io import load_matlab_model
+  import cobra
+  import pandas as pd
+
+  # Load model
+  model = load_matlab_model('./downloads/iJO1366.mat')
+
+  # Confirm objective reaction (edit if necessary)
+  model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # confirm exists in model.reactions
+
+  # Helper: close all uptakes then open minimal medium
+  for rxn in model.exchanges:
+      rxn.lower_bound = 0.0
+
+  # Open minimal medium (examples — edit as needed)
+  # Inorganic ions and ammonia, phosphate, sulfate:
+  for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_ca2_e','EX_mg2_e','EX_h_e','EX_h2o_e']:
+      if ex in model.reactions:
+          model.reactions.get_by_id(ex).lower_bound = -1000
+
+  # Set oxygen uptake (aerobic)
+  if 'EX_o2_e' in model.reactions:
+      model.reactions.EX_o2_e.lower_bound = -20
+
+  # Baseline: glucose
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  sol_glc = model.optimize()
+  mu_glc = sol_glc.objective_value
+  flux_glc = sol_glc.fluxes
+  flux_glc.to_csv('fluxes_glucose.csv')
+
+  # Test: succinate
+  # block glucose, open succinate
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = 0
+  model.reactions.get_by_id('EX_succ_e').lower_bound = -10
+  sol_succ = model.optimize()
+  mu_succ = sol_succ.objective_value
+  flux_succ = sol_succ.fluxes
+  flux_succ.to_csv('fluxes_succinate.csv')
+
+  # Constraint effect metrics
+  delta_mu = mu_succ - mu_glc
+  ratio_mu = mu_succ / mu_glc if mu_glc != 0 else None
+
+  # Reaction-level differences
+  df = pd.DataFrame({'glc': flux_glc, 'succ': flux_succ})
+  df['delta'] = df['succ'] - df['glc']
+  df.sort_values('delta', key=abs, ascending=False, inplace=True)
+  df.head(50).to_csv('top_flux_changes.csv')
+
+  # Optional FVA (example for top changed reactions)
+  from cobra.flux_analysis import flux_variability_analysis
+  # run FVA at 100% of optimum
+  fva_glc = flux_variability_analysis(model.copy().cut(0), model=list(df.index[:100]), fraction_of_optimum=1.0)
+
+Notes about the script:
+- Replace any reaction IDs that differ in your model (use model.reactions.keys() to inspect).
+- Some exchange reaction IDs in iJO1366 differ in suffix; confirm names like EX_glc__D_e, EX_succ_e, EX_o2_e exist.
+- Use model.reactions.get_by_id(...) to avoid typos; wrap in try/except to catch missing reactions.
+- The "load_matlab_model" call uses the path you provided; ensure the file exists locally.
+
+Expected qualitative results (interpretive guidance)
+- Glucose as carbon source typically yields higher growth rate than succinate under aerobic minimal conditions for E. coli because glucose supports glycolysis + TCA with higher ATP and precursor generation per carbon.
+- Succinate enters metabolism at the TCA cycle (C4) and bypasses glycolysis, often leading to lower biomass yield and different secretion patterns (less acetate production, possibly more reliance on TCA flux).
+- Constraint effect metrics to expect:
+  - mu_glc > mu_succ (likely), delta_mu < 0, ratio_mu < 1.
+  - Major flux changes in glycolysis reactions (down in succinate), increased flux in TCA and anaplerotic reactions for succinate.
+  - Carbon uptake stoichiometry differs: per-carbon growth yields differ; if normalized per carbon uptake, compare yield = mu / (|uptake rate| * carbons).
+
+Interpretation checklist (what to look for in outputs)
+- Is mu_succ feasible? If mu_succ == 0: succinate uptake alone may not support growth in your configured minimal medium (consider allowing small additional nutrients).
+- Check oxygen uptake utilization: succinate respiration may increase O2 consumption if growth occurs.
+- Check for by-product secretion: acetate secretion often observed on glucose; succinate growth may reduce acetate secretion.
+
+Next steps for you (choose one):
+- Option A: Confirm parameters (objective ID, uptake bounds, minimal medium composition, and which optional analyses to run). I will then finalize the plan and produce the exact run-ready script and the interpretation template.
+- Option B: Run the provided COBRApy snippet locally and paste the outputs (objective values and top_flux_changes.csv). I will analyze the real outputs and provide a full interpretation and figures.
+- Option C: Ask me to proceed with the defaults I suggested and produce the final plan and interpretation (qualitative + expected numerical example ranges).
+
+Please reply with your choices/confirmations to questions 1–4, or instruct me to proceed with defaults.

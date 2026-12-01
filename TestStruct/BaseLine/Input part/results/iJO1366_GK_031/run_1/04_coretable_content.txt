@@ -1,0 +1,97 @@
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant here):
+  * Identify essential and non-essential genes for survival
+  * Analyze the impact of gene knockouts on metabolite synthesis
+  * Predict synthetic lethality and gene interactions (not requested, but feasible)
+- Typical Outputs to be produced:
+  * Wild-type (WT) growth rate (flux through BIOMASS_Ec_iJO1366_core_53p95M)
+  * Knockout mutant growth rate
+  * Essentiality call (essential / non-essential) based on threshold
+  * Optional: lists of reactions disabled by the gene deletion, alternative pathway fluxes
+- Confirmation needed from user: whether this classification (Gene Knockout Analysis) is correct — assumed yes.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Chosen model: iJO1366 (validated against allowed model list — model present in allowed list)
+- Model source: local .mat file path provided: ./downloads/iJO1366.mat (user-provided)
+- Advantages of iJO1366 for this task:
+  * Comprehensive, widely used E. coli K-12 MG1655 genome-scale reconstruction with phenotype-predictive capability
+  * Includes curated gene-protein-reaction (GPR) associations enabling gene knockout simulations
+  * Compatible with COBRApy / BiGG naming and biomass functions including BIOMASS_Ec_iJO1366_core_53p95M
+- Action item: confirm local file usage or allow automatic download via cobra.io.load_model('iJO1366')
+
+Section 3: Parameter Configuration (Optional — filled with provided info / defaults)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; not directly used by standard FBA)
+- Carbon source: glucose (minimal medium)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Uptake constraints: No specific constraints provided by user.
+  Proposal (please confirm):
+  - Glucose uptake lower bound = -10 mmol/gDW/hr
+  - Oxygen uptake lower bound = -20 mmol/gDW/hr
+  - All other exchange bounds: use model defaults (assumed minimal salts)
+- Maintenance costs: use model internal GAM/NGAM defaults (no user-specified GAM/NGAM)
+- Objective function: BIOMASS_Ec_iJO1366_core_53p95M (as requested)
+- Optimization method: FBA (linear programming with default solver)
+- Essentiality threshold (proposal): mutant growth < 1% of WT OR absolute < 1e-6 => essential
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithms to be used:
+  - Flux Balance Analysis (FBA) for WT and knockout (cobra: model.optimize())
+  - Single-gene knockout simulation via gene-reaction mapping (cobra.flux_analysis.single_gene_deletion or manual gene.knock_out())
+- Optional/Risk-mitigation algorithms (if requested):
+  - FVA to assess alternative feasible flux ranges for key reactions
+  - MOMA for alternative mutant response modeling
+- Implementation notes:
+  - Verify the requested biomass objective exists in the model; switch objective if necessary.
+  - Verify gene b2465 is present in model.genes; if not, attempt mapping or report error.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section -> Expected code output mapping:
+  - WT baseline growth rate -> model.optimize().objective_value (float)
+  - Mutant growth rate (b2465 KO) -> post-deletion model.optimize().objective_value
+  - Essentiality call -> comparison of WT and mutant growth rates vs threshold (boolean + textual)
+  - Disabled reactions due to KO -> list of reactions with zeroed flux or reactions whose GPRs evaluate to False after gene removal (list)
+  - Proposed interpretation -> narrative comparing mutant vs WT, and biochemical explanation if reaction lists indicate pathway disruption
+- File outputs (recommended):
+  - CSV/TSV with WT and KO growth rates and essentiality call
+  - JSON with model reaction changes (reaction IDs and GPRs)
+  - Optional: FVA results CSV if requested
+
+Planned step-by-step procedure (executable locally)
+1. Load model:
+   - Option A (local .mat): model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+   - Option B (download): model = cobra.io.load_model('iJO1366')
+2. Verify objective biomass reaction exists and set it:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M' (verify id)
+3. Set uptake bounds (confirm defaults or user-specified)
+4. Compute WT growth:
+   - solution_wt = model.optimize()
+   - wt_growth = solution_wt.objective_value
+5. Check gene presence:
+   - try: gene = model.genes.get_by_id('b2465')
+   - if not found, attempt search (e.g., by locus tags or synonyms) or stop and report
+6. Perform gene knockout:
+   - Using cobra: with model as copy: mutant = model.copy(); mutant.genes.b2465.knock_out(); solution_mut = mutant.optimize()
+   - Or use cobra.flux_analysis.single_gene_deletion([model], ['b2465'])
+7. Gather knockout growth rate:
+   - ko_growth = solution_mut.objective_value
+8. Essentiality decision:
+   - if ko_growth < max(1e-6, 0.01 * wt_growth): call = 'essential'
+   - else: 'non-essential'
+9. Output: produce a short report containing WT/KO growth, absolute and relative drop, essentiality call, and list of reactions impacted.
+
+Notes / Edge cases
+- If the biomass reaction requested is not present in the model or named differently, I will set the model's default biomass and report that change.
+- If b2465 is not present, the plan includes a mapping step; but if mapping cannot find a model gene, the analysis cannot be performed.
+- Uptake constraints left unspecified by you will default to the proposed values unless you confirm different numbers.
+
+Next steps for you
+- Reply “Proceed with defaults” to accept the defaults above (local file, uptake bounds -10/-20, 1% cutoff, automatic mapping, provide runnable script).
+- Or answer questions 1–6 in Part 1 to customize the plan.
+
+I will then finalize the checklist and deliver the exact code (copy/paste ready) plus the expected interpretation template you can run locally to obtain the essentiality result.

@@ -1,0 +1,112 @@
+Short answer
+- I cannot run COBRApy in this chat session, so I cannot produce the numeric WT and knockout growth rates myself. 
+- I provide below an exact, ready-to-run COBRApy script (using your local ./downloads/iJO1366.mat), the decision rule to call essential/non‑essential, and instructions to inspect GPRs and interpret the result. Run the script on your machine and paste the numeric results if you want me to interpret them further.
+
+How to decide essentiality (recommended)
+- Compute WT growth rate (v_WT) under the specified conditions (glucose, aerobic, minimal).
+- Compute KO growth rate after deleting gene b2276 (v_KO).
+- Report relative growth = (v_KO / v_WT) * 100%.
+- Classification recommendations:
+  - Essential / lethal: v_KO is essentially zero (e.g., < 1% of v_WT or absolute growth < 0.01 h^-1).
+  - Non‑essential: v_KO ≥ 1% of v_WT (or above an absolute threshold you accept).
+- Also report affected reactions (those whose GPR contains b2276) and any major flux rerouting.
+
+Ready-to-run COBRApy script
+- Save and run this script in an environment with cobra installed (uses local .mat file you provided). It sets a standard glucose aerobic minimal medium (glucose uptake -10 mmol/gDW/h, oxygen -20 mmol/gDW/h). Adjust uptake bounds if you prefer different values.
+
+Python script (COBRApy)
+```
+import cobra
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+
+# Load model (local .mat)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Ensure objective reaction exists
+model.objective = "BIOMASS_Ec_iJO1366_core_53p95M"
+
+# Configure medium: minimal with glucose and O2 available
+# Adjust these uptake rates as needed
+for rxn_id in ["EX_glc__D_e", "EX_o2_e", "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e", "EX_co2_e", "EX_h_e"]:
+    if rxn_id in model.reactions:
+        # set exchange lower bound to -1000 by default for inorganic except glucose (set below)
+        model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+
+# Set single-carbon source uptake limits
+if "EX_glc__D_e" in model.reactions:
+    model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10.0  # glucose uptake
+if "EX_o2_e" in model.reactions:
+    model.reactions.get_by_id("EX_o2_e").lower_bound = -20.0  # oxygen uptake
+
+# Block alternative carbon sources (optional)
+if True:
+    for rxn in model.exchanges:
+        # common organic carbon exchanges start with 'EX_' and are not glucose
+        if rxn.id != "EX_glc__D_e":
+            # simple heuristic: block uptake for other carbon sources that could support growth
+            # only block uptake if reaction likely to import organic C (leave inorganic exchanges open)
+            # You can refine this by a curated list
+            if any(substr in rxn.id for substr in ["glc", "gal", "lac", "fru", "man", "suc", "ac", "etoh", "glyc", "gln", "glu", "ara", "xyl"]):
+                try:
+                    rxn.lower_bound = 0.0
+                except Exception:
+                    pass
+
+# Optimize WT
+wt_solution = model.optimize()
+v_WT = float(wt_solution.objective_value)
+print("WT growth rate:", v_WT)
+
+# Confirm gene exists
+gene_id = "b2276"
+if gene_id not in [g.id for g in model.genes]:
+    print(f"Gene {gene_id} not found in model genes. Available genes: ...")
+else:
+    # Single gene deletion via COBRApy helper (returns DataFrame)
+    result = single_gene_deletion(model, [gene_id], method='fba')
+    v_KO = result.loc[gene_id, 'growth']
+    print(f"KO growth rate ({gene_id}):", v_KO)
+
+    rel = 0.0 if v_WT == 0 else (v_KO / v_WT) * 100.0
+    print(f"Relative growth (% of WT): {rel:.4f}%")
+
+    # Essentiality call
+    essentiality_threshold_pct = 1.0   # classify as essential if <1% of WT
+    essentiality_threshold_abs = 0.01  # alternative absolute threshold
+    is_essential = (v_KO < (essentiality_threshold_pct/100.0)*v_WT) or (v_KO < essentiality_threshold_abs)
+    print("Essentiality call:", "ESSENTIAL" if is_essential else "NON-ESSENTIAL")
+
+    # List reactions whose GPR mentions gene
+    affected_reactions = []
+    for rxn in model.reactions:
+        if rxn.gene_reaction_rule and gene_id in rxn.gene_reaction_rule:
+            affected_reactions.append((rxn.id, rxn.reaction, rxn.gene_reaction_rule))
+    print("Reactions with GPR containing", gene_id, ":", affected_reactions)
+
+    # Optionally re-optimize and show top flux changes (compare WT vs KO fluxes)
+    # To create a KO model object:
+    ko_model = model.copy()
+    ko_gene = ko_model.genes.get_by_id(gene_id)
+    ko_gene.knock_out()
+    ko_sol = ko_model.optimize()
+    ko_fluxes = ko_sol.fluxes
+    wt_fluxes = wt_solution.fluxes
+    df_changes = (wt_fluxes - ko_fluxes).abs().sort_values(ascending=False).head(20)
+    print("Top 20 flux changes (abs):")
+    print(df_changes)
+```
+
+Notes and interpretation guidance
+- If the biomass objective reaction ID in your local model differs, set model.objective to the correct reaction id from model.reactions.
+- If gene b2276 does not appear in model.genes, the model cannot represent that knockout directly; you will need to (a) identify the model gene ID that corresponds to the b-number (sometimes BiGG uses names like b2276 or different annotations) or (b) delete/force reactions off directly if you know which reactions the gene catalyzes.
+- If the KO reduces biomass to near-zero, the gene is model-predicted essential under these conditions. Check the GPR of affected reactions: is the gene in an "AND" rule (required subunit) or "OR" rule (isozyme)? An "AND" presence often causes lethality on deletion; "OR" may be compensated by isozymes.
+- If KO reduces growth partially (e.g., 10–80% of WT) then gene is non-lethal but important; quantify severity with relative growth and absolute biomass.
+
+Relating back to the provided experiment plan
+- The script enforces glucose as sole carbon source and aerobic environment as in your plan.
+- Essentiality thresholds I suggested above (1% of WT or absolute <0.01 h^-1) are aligned with typical published cutoffs; you can adjust these to match your project standard.
+- The plan’s suggested actions (WT baseline, KO growth, relative growth, GPR-affected reactions and flux changes) are implemented in the script.
+
+If you want me to classify the gene for you
+- Run the script above on your machine and paste the printed WT and KO growth rate (or paste the entire script output). I will immediately interpret the result, call essential/non‑essential, and explain which reactions/pathways cause the effect.

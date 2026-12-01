@@ -1,0 +1,102 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- User-stated objective: Phenotype Prediction
+- Classification: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications (relevant): Predict changes in growth phenotype under nutrient limitation and gene knockout
+  - Typical Outputs: Predicted growth phenotype (growth rate), condition-specific flux distribution
+  - Use Case for this experiment: Determine whether S. cerevisiae BY4741 can grow on minimal glucose aerobic medium lacking arginine with gene knockout YGR014W
+
+Status: CONFIRMED (user-requested task matches the "Phenotype Prediction" category)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+- Valid-model check: Yeast5 is NOT in the supported Valid Models list.
+- Supported alternatives for Saccharomyces cerevisiae (recommended):
+  - Primary suggestion: iMM904 (present in valid models list)
+    - Advantages:
+      * Widely used, curated genome-scale model of S. cerevisiae
+      * Supported by many COBRApy examples and community resources
+      * Good for phenotype prediction, gene deletion analyses, and flux analyses
+  - Other alternative: iND750 (also an S. cerevisiae model in some collections; present? iND750 is in the valid models list)
+- Action required from user: Confirm selection of substitute model (default recommendation: iMM904)
+
+Notes:
+- Biomass reaction name difference: BIOMASS_SC5_notrace (Yeast5) may not be present in iMM904. Plan will use the model's native biomass reaction if user accepts.
+
+# Section 3: Parameter Configuration (Optional — filled where info provided)
+User-provided experimental conditions:
+- Organism: Saccharomyces cerevisiae BY4741
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C (informational; no direct parameter in FBA but to be recorded)
+- Uptake constraints / nutrient availability:
+  - arginine_supplementation: minimal medium lacking arginine
+  - nutrient_availability: {'arginine': False}
+- Gene knockout: YGR014W
+
+Required numeric parameters (NOT yet provided):
+- Exchange flux bounds (proposed defaults; await user confirmation):
+  - Glucose uptake (EX_glc__D_e): -10 mmol/gDW/h (default)
+  - Oxygen uptake (EX_o2_e): -20 mmol/gDW/h (default)
+  - Arginine exchange (EX_arg__L_e or model-specific): 0 (closed)
+  - Other organic nutrients: 0 (closed), except essential inorganic ions set to wide open bounds
+  - Maintenance parameters (GAM/NGAM): not specified — will use model defaults unless user provides values
+
+Action required from user:
+- Confirm acceptance of proposed default uptake fluxes or provide precise numbers for glucose and O2 uptake (and any maintenance parameters).
+
+# Section 4: The Experimental Algorithms (Optional)
+- User-selected primary algorithm: Flux Balance Analysis (FBA) — CONFIRMED
+- Additional recommended algorithms (await user confirmation whether to include):
+  - Single-gene deletion (COBRApy single_gene_deletion) to simulate knockout YGR014W — RECOMMENDED
+  - Flux Variability Analysis (FVA) — optional; useful to test alternative flux distributions leading to the same growth rate
+  - MOMA — optional; alternative knockout prediction method that models suboptimal adaptation
+- Implementation notes:
+  - Use COBRApy to load the chosen model (e.g., iMM904 via cobra.io.load_model('iMM904'))
+  - Set objective to the model's biomass reaction — find via model.objective or searching names matching 'biomass'
+  - Apply gene knockout via cobra.flux_analysis.single_gene_deletion or by manually setting reaction bounds to zero according to GPR
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional — draft mapping)
+Planned report sections and corresponding code outputs:
+
+- Report: Experimental metadata
+  - Code output: Explicit parameter list used in the script (model id, glucose uptake, oxygen uptake, arginine closed, gene knocked out, objective reaction, solver)
+
+- Report: Biomass objective reaction
+  - Code output: model.objective.expression and model.objective.id
+
+- Report: Predicted growth rate
+  - Code output: solution.objective_value (from model.optimize())
+
+- Report: Growth phenotype (binary)
+  - Code output: If solution.objective_value > growth_threshold → "Growth"; else "No growth"
+  - Suggested growth threshold: 1e-6 to 1e-8 (specify which threshold will be used)
+
+- Report: Flux distribution summary
+  - Code output: solution.fluxes (table of reaction IDs and fluxes); highlight major uptake/secretion fluxes
+
+- Report: Knockout effect
+  - Code output: single_gene_deletion result (growth after knockout) or pre/post- knockout growth rates; list of reactions set to zero (if manual)
+
+- Report: Arginine auxotrophy interpretation
+  - Code output: identify whether arginine biosynthesis pathway is intact (presence of active fluxes in arginine biosynthesis reactions) or whether arginine absence combined with YGR014W knockout prevents biomass production
+
+- Report: Additional analyses (if requested)
+  - FVA outputs: min/max flux bounds for selected reactions
+  - MOMA outputs: predicted growth under MOMA method
+
+Outstanding decisions / inputs required from user (summary):
+1. Confirm substitute model selection (recommended: iMM904).
+2. Confirm uptake flux numeric defaults for glucose and oxygen or supply experimental rates.
+3. Confirm approval to use the model’s native biomass reaction if BIOMASS_SC5_notrace is not present.
+4. Confirm gene-knockout simulation method (COBRApy single_gene_deletion recommended).
+5. Indicate whether to include optional analyses (FVA, MOMA, full essentiality screen).
+6. Confirm growth threshold for binary growth call (suggested default: 1e-6).
+
+Once you confirm the choices above, I will:
+- Produce the final, detailed experimental protocol with exact COBRApy commands and parameter settings (ready-to-run script).
+- Include instructions to map gene YGR014W to model gene IDs (if different) and how to handle any mismatches.
+- Provide the expected outputs and an interpretation template for reporting whether the organism can grow under the specified constraints.
+
+Please respond with confirmations/choices for items 1–5 (and supply any numeric uptake rates if you prefer those over defaults).

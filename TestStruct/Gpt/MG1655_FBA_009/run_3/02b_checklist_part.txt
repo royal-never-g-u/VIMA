@@ -1,0 +1,133 @@
+
+
+# Experimental Plan — FBA on iAF1260 (Escherichia coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+  - User-specified Objective: maximize biomass objective function
+  - Typical Outputs to produce: flux vector (flux distribution), growth_rate (solution.objective_value in 1/h), reaction essentiality/flux summary (optional)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model selected: iAF1260
+  - Validation: iAF1260 is on the validated models list (allowed).
+  - Confirmed model variant: iAF1260 (user-specified)
+  - Advantages of iAF1260 for this task:
+    - Well-curated E. coli K-12 model with comprehensive central metabolism and biomass definition.
+    - Widely used benchmark for FBA and metabolic engineering tasks.
+    - Contains biomass reaction consistent with your requested objective (BIOMASS_Ec_iAF1260_core_59p81M)
+    - Compatible with COBRApy, BiGG IDs, and many solvers (GLPK, CPLEX, Gurobi).
+
+Section 3: Parameter Configuration (Optional / Populated)
+- Medium: Minimal (M9-like)
+- Carbon source:
+  - Exchange reaction used: EX_dha_e (exact ID as requested)
+  - CARBON_UPTAKE (default numeric bound): -10.0 mmol/gDW/h (set as lower bound on EX_dha_e)
+- Oxygen availability:
+  - Exchange reaction used: EX_o2_e (exact ID as requested)
+  - OXYGEN_UPTAKE (default numeric bound): -18.5 mmol/gDW/h (set as lower bound on EX_o2_e)
+  - Aerobic indicated by non-zero oxygen uptake bound (negative value)
+- Inorganic exchanges (M9-like) — INORGANIC_EXCHANGES (default set; confirm if you want changes):
+  - EX_nh4_e
+  - EX_so4_e
+  - EX_pi_e
+  - EX_k_e
+  - EX_na1_e
+  - EX_mg2_e
+  - EX_ca2_e
+  - EX_cl_e
+  - Note: these IDs are typical BiGG-style exchange IDs; please confirm they match your model instance. If any ID differs in your model file, provide exact IDs to use.
+- Biomass / Objective:
+  - Exact objective reaction to set prior to optimization: BIOMASS_Ec_iAF1260_core_59p81M (per your correction)
+  - Objective: maximize BIOMASS_Ec_iAF1260_core_59p81M
+- Growth-associated / Non-growth-associated maintenance:
+  - GAM/NGAM not explicitly set by user; using model defaults. If you want custom GAM/NGAM values, specify numeric values to include here.
+- Temperature:
+  - 37°C noted (informational; not directly used by FBA stoichiometric model unless you plan temperature-dependent parameterization).
+
+Section 4: The Experimental Algorithms (Optional / Populated)
+- Algorithms to run:
+  - Primary: FBA (Flux Balance Analysis) — COBRApy + GLPK recommended
+  - Steps:
+    1. Load model (SBML/MAT/BiGG JSON)
+    2. Confirm reaction and metabolite IDs (especially EX_dha_e, EX_o2_e, BIOMASS_Ec_iAF1260_core_59p81M)
+    3. Set exchange bounds:
+       - Set all INORGANIC_EXCHANGES to allow uptake (e.g., lower bound -1000 or model-default uptake for inorganic ions) or to specific bounds if desired.
+       - Set EX_dha_e lower bound to CARBON_UPTAKE = -10.0
+       - Set EX_o2_e lower bound to OXYGEN_UPTAKE = -18.5
+    4. Set objective: model.objective = 'BIOMASS_Ec_iAF1260_core_59p81M'
+    5. Run FBA with GLPK solver
+    6. Extract solution.objective_value as growth_rate (units 1/h)
+    7. Save flux distribution
+- Solver: GLPK recommended (COBRApy interface). Confirm if you prefer a different solver.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / Populated)
+- Desired final report elements and mapping:
+  - Growth rate (report line): value = solution.objective_value (1/h). Save to results/fba_iaf1260/growth_rate.txt
+  - Full flux distribution: solution.fluxes saved to results/fba_iaf1260/fluxes.csv (columns: reaction_id, flux)
+  - Model warnings (e.g., metCharge / compartment warnings): capture and report in results/fba_iaf1260/load_warnings.txt (non-fatal)
+  - Reaction bounds used: save bounds to results/fba_iaf1260/bounds_used.txt
+  - Command and solver log: results/fba_iaf1260/solver_log.txt
+- Output directory and file configuration:
+  - OUTPUT_DIRECTORY: results/fba_iaf1260
+  - CREATE_OUTPUT_DIR: true (the plan will create directory before writing)
+  - Files to write:
+    - fluxes.csv
+    - growth_rate.txt
+    - bounds_used.txt
+    - solver_log.txt
+    - load_warnings.txt
+
+Implementation Notes and Exact Commands to Run (COBRApy + GLPK)
+- Ensure model file is accessible (path_to_model variable).
+- Ensure the exact reaction IDs in the loaded model match those used here (EX_dha_e, EX_o2_e, BIOMASS_Ec_iAF1260_core_59p81M).
+- Directory creation (example):
+  - mkdir -p results/fba_iaf1260
+- Example COBRApy snippet (conceptual; adjust paths and model loading as needed):
+  - from cobra import io, Model
+  - import cobra
+  - model = cobra.io.read_sbml_model('path/to/iAF1260.xml')  # or read_mat, read_json
+  - # Confirm reactions exist
+  - assert 'EX_dha_e' in model.reactions, "EX_dha_e not found in model"
+  - assert 'EX_o2_e' in model.reactions, "EX_o2_e not found in model"
+  - assert 'BIOMASS_Ec_iAF1260_core_59p81M' in model.reactions, "BIOMASS reaction not found"
+  - # Create output dir
+  - import os
+  - os.makedirs('results/fba_iaf1260', exist_ok=True)
+  - # Set inorganic exchange bounds (example: allow uptake)
+  - inorganic = ['EX_nh4_e','EX_so4_e','EX_pi_e','EX_k_e','EX_na1_e','EX_mg2_e','EX_ca2_e','EX_cl_e']
+  - for rxn_id in inorganic:
+  -     if rxn_id in model.reactions:
+  -         model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+  - # Set carbon and oxygen uptake bounds
+  - model.reactions.get_by_id('EX_dha_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -18.5
+  - # Set objective
+  - model.objective = 'BIOMASS_Ec_iAF1260_core_59p81M'
+  - # Run FBA
+  - solution = model.optimize(solver='glpk')
+  - growth_rate = solution.objective_value
+  - # Save results
+  - solution.fluxes.to_csv('results/fba_iaf1260/fluxes.csv')
+  - with open('results/fba_iaf1260/growth_rate.txt', 'w') as f:
+  -     f.write(str(growth_rate) + '\n')
+  - # Save bounds used
+  - with open('results/fba_iaf1260/bounds_used.txt','w') as f:
+  -     for rxn in model.reactions:
+  -         f.write(f"{rxn.id}\t{rxn.lower_bound}\t{rxn.upper_bound}\n")
+  - # Catch and log warnings about model loading
+  - # (COBRApy will print warnings; capture stdout/stderr if needed)
+
+Warnings / Notes:
+- If the model loader emits metCharge or compartment warnings, they are generally non-fatal. Proceed but verify reaction and metabolite IDs used in your instance match those in this checklist.
+- The temperature (37°C) is a metadata item; stoichiometric FBA will not directly change due to temperature unless you introduce temperature-dependent kinetics or constraints.
+- If a requested reaction or exchange ID is not found in the loaded file, please provide the exact model file or corrected IDs.
+
+Next actions requested from you:
+- Confirm model file path or tell me to include BiGG download instructions.
+- Confirm the INORGANIC_EXCHANGES list or provide your preferred list.
+- Confirm uptake bounds or provide alternate values.
+- Confirm whether you want the full ready-to-run Python script file included in the final package.
+
+Once you confirm the above details I will finalize the plan and produce a ready-to-run script and the final checklist with all fields locked.

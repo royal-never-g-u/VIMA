@@ -1,0 +1,94 @@
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classification: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production under anaerobic minimal glucose conditions.
+- Key Applications (selected): Calculate metabolic fluxes under optimal growth conditions; predict maximum theoretical growth/yield of biomass under oxygen-limited condition.
+- Typical Outputs: Flux vectors, growth rate (growth_rate), reaction essentiality (optional).
+- Confirmation pending: User confirms this classification (requested).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iJO1366
+  - Validity: iJO1366 is on the supported model list.
+  - Model source / file: local file path provided: ./downloads/iJO1366.mat
+  - Rationale (from user): Escherichia coli K-12 MG1655; iJO1366 is a high-quality, well-curated genome-scale model for E. coli containing comprehensive metabolic coverage and commonly used for FBA and phenotype prediction.
+  - Advantages of iJO1366 (notes):
+    - Extensive coverage of E. coli metabolism; well-tested in literature
+    - Contains biomass reaction(s) suitable for growth predictions
+    - Compatible with COBRA toolboxes (MATLAB and COBRApy)
+
+Section 3: Parameter Configuration (Optional — filled where provided)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; model is not temperature-sensitive by default)
+- Medium type: Minimal medium (glucose as sole carbon source)
+- Carbon source: glucose (EX_glc__D_e)
+  - Glucose uptake bound: (pending user confirmation; recommended default: -10 mmol/gDW/hr)
+- Oxygen availability:
+  - EX_o2_e lower bound = 0 mmol/gDW/hr (user-specified; blocks oxygen uptake => anaerobic)
+- Other exchange bounds: (pending — recommended leave as model defaults unless specified)
+- Maintenance parameters:
+  - GAM / NGAM: leave model defaults unless user requests modifications
+- Objective function:
+  - Provided objective: 1.0*BIOMASS_Ec_iJO1366_core_53p95M - 1.0*BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1
+  - Action required: please confirm you want this exact linear combination as the objective; otherwise I will use the model default biomass objective.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA)
+- Solver: model default (user's local solver). Example code will use COBRApy (with an appropriate solver like glpk/cplex/gurobi) or MATLAB COBRA (with supported solver).
+- Optional algorithms available (confirm if desired): Flux Variability Analysis (FVA), single gene/reaction knockouts, MOMA, ROOM.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Requested report items (from user): growth_rate (expected)
+- Proposed mapping:
+  - Growth rate -> solution.objective_value (COBRApy) or solution.f (MATLAB)
+  - Flux distribution -> solution.fluxes (COBRApy) or solution.x (MATLAB)
+  - Reaction list and fluxes -> exportable CSV table
+  - If objective is linear combination of two biomass reactions, the reported growth_rate will be the value of that combined objective
+- Output format options: single numeric growth_rate; additional CSV with reaction IDs and fluxes; optional JSON summary.
+
+Next steps (recommended commands to run locally)
+- If you confirm glucose uptake and objective preference, run one of the following locally to produce numeric results.
+
+COBRApy example (Python)
+- Load model from MATLAB .mat:
+  - import cobra
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Set oxygen uptake to zero:
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = 0
+- (recommended) set glucose uptake to -10 mmol/gDW/hr (change if you confirm a different value):
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+- Set objective (option A: exact linear combination as provided — adapt IDs if necessary):
+  - r1 = model.reactions.get_by_id('BIOMASS_Ec_iJO1366_core_53p95M')
+  - r2 = model.reactions.get_by_id('BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1')
+  - model.objective = r1 * 1.0 - r2 * 1.0
+- Solve:
+  - solution = model.optimize()
+  - growth_rate = solution.objective_value
+  - fluxes = solution.fluxes
+- Save outputs:
+  - fluxes.to_csv('iJO1366_fluxes_anaerobic_glc.csv')
+  - print('growth_rate =', growth_rate)
+
+MATLAB / COBRA Toolbox example
+- model = readCbModel('./downloads/iJO1366.mat'); % or loadModel as appropriate
+- model = changeRxnBounds(model,'EX_o2_e',0,'l'); % set oxygen uptake to 0
+- model = changeRxnBounds(model,'EX_glc__D_e',-10,'l'); % set glucose uptake (adjust as needed)
+- model = changeObjective(model, {'BIOMASS_Ec_iJO1366_core_53p95M','BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1'}, [1,-1]);
+- solution = optimizeCbModel(model,'max');
+- growth_rate = solution.f;
+- fluxes = solution.x;
+
+Notes on interpretation
+- Because uptake reactions are typically negative for import, setting lower_bound = 0 for EX_o2_e blocks oxygen uptake (anaerobic).
+- If glucose uptake is unconstrained or very high, growth may be limited only by biomass stoichiometry and maintenance; setting a realistic glucose uptake rate produces physiologically plausible growth rates.
+- If the model has alternative anaerobic electron acceptors enabled (e.g., nitrate), those fluxes may carry respiration unless their exchange is constrained — confirm if you want them blocked.
+
+Pending user confirmations (please answer quickly):
+1) glucose uptake lower bound (e.g., -10) or use model default?
+2) leave other exchange bounds as model defaults for minimal medium?
+3) use provided objective expression exactly, or use model default biomass?
+
+Once you confirm 1–3, I will:
+- finalize the experimental plan and command snippets (already prepared above) tailored to your choices,
+- produce a final short runnable script and expected output format,
+- include any optional analyses if requested (FVA, knockouts).

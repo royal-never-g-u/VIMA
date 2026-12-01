@@ -1,0 +1,167 @@
+
+
+# Experimental Plan — Metabolic Gene Knockout Analysis (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task type (user-provided): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications:
+  - Identify essential and non-essential genes for survival
+  - Analyze impact of gene knockout on biomass production
+  - Predict gene essentiality under specified environmental conditions
+- Typical Outputs:
+  - WT growth rate (maximized biomass)
+  - KO growth rate for YAL0012C
+  - Essentiality verdict (essential if KO_growth <= 0.05 * WT_growth)
+- Use Cases: Drug discovery, synthetic biology, genome reduction
+
+Section 1 — Confirmation required from user:
+- Please confirm that "Gene Knockout Analysis" (single-gene deletion) is the intended and only task. (User previously specified yes.)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model requested by user: Yeast5 (Saccharomyces cerevisiae)
+- Model availability check: Yeast5 is NOT in the system's supported model list.
+- Supported alternative(s) suggested (choose one):
+  - Primary recommendation: iMM904 (Saccharomyces cerevisiae genome-scale model)
+    - Advantages of iMM904:
+      - Widely used and well-documented genome-scale reconstruction of S. cerevisiae
+      - Supported by many COBRApy workflows and example scripts
+      - Good coverage of central carbon metabolism and biomass formulation
+  - Secondary alternative: iND750
+- If you insist on Yeast5 and want the analysis on Yeast5 specifically:
+  - I cannot proceed unless you supply the Yeast5 SBML or MAT model file. If you supply the model file, I will produce a script that will run on your machine with that file.
+
+Action required:
+- Please choose: (A) Proceed using iMM904 (recommended substitute), or (B) I will run the plan with an uploaded Yeast5 file (you will run locally), or (C) stop (model not supported).
+
+Section 3: Parameter Configuration (Applied per your Review Corrections)
+- Organism: Saccharomyces cerevisiae BY4741 (user-provided)
+- Growth conditions specified:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium: minimal
+  - Temperature: 30°C (note: temperature is recorded but not used directly in FBA parameters)
+- Biomass objective:
+  - Requested objective reaction id: BIOMASS_SC5_notrace
+  - Instruction: confirm that the loaded model contains "BIOMASS_SC5_notrace"; if not, set OBJECTIVE_REACTION to the model’s biomass reaction ID (script will check and print the objective reaction).
+- Uptake constraints (Review Corrections applied exactly):
+  - EX_glc__D_e = -10 mmol/gDW/h (glucose uptake)
+  - EX_o2_e = -10 mmol/gDW/h (oxygen uptake)
+  - Minimal inorganic exchanges opened (bounds set to allow uptake/given model convention; confirm reaction IDs in model and adjust if necessary):
+    - EX_nh4_e (ammonium)
+    - EX_pi_e (inorganic phosphate)
+    - EX_so4_e (sulfate)
+    - EX_h2o_e (water)
+    - EX_h_e (proton)
+    - EX_k_e (potassium)
+    - EX_na1_e (sodium) or EX_na_e (model-specific)
+    - EX_cl_e (chloride)
+    - EX_co2_e (carbon dioxide)
+  - Note: exact reaction IDs vary between reconstructions. The script will check for common IDs and warn if mismatches are found; user must adapt IDs if their model uses alternative names.
+- Other parameters:
+  - GAM and NGAM: use model defaults unless user requests explicit values.
+  - Uptake constraints unspecified beyond those above — default model bounds retained for all other reactions.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+- Objective: maximize biomass production (BIOMASS_SC5_notrace or model biomass)
+- Single-gene deletion method: 
+  - Recommended: cobra.flux_analysis.single_gene_deletion (returns growth rate for each deleted gene using model GPR)
+  - Alternative direct method: model.genes.get_by_id('YAL0012C').knock_out() followed by model.optimize()
+- Essentiality threshold:
+  - essential if KO_growth <= 0.05 * WT_growth (user-provided)
+- Solver:
+  - Use available solver in environment (glpk recommended if no commercial solver available)
+  - User must confirm which solver is available or accept glpk default.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final Report sections and corresponding outputs:
+  - WT optimization result: model.optimize().objective_value → WT_growth (mmol/gDW/h)
+  - KO optimization result: single_gene_deletion or .knock_out() then optimize → KO_growth
+  - Essentiality verdict: compare KO_growth to threshold (0.05*WT_growth) → essential / non-essential
+  - Saving outputs: CSV with columns [gene, WT_growth, KO_growth, threshold(=0.05), essentiality]
+  - Optional outputs: flux vectors for WT and KO (save as JSON/CSV), solver status and runtime
+
+Stepwise Experimental Protocol (ready-to-run pseudocode and checklist)
+- Preconditions: COBRApy installed, solver installed (glpk/gurobi/cplex), model file available (either iMM904 from supported models or user-supplied Yeast5 SBML/MAT)
+- High-level steps:
+  1. Load model (SBML or MAT).
+  2. Confirm or set objective to BIOMASS_SC5_notrace. If that ID not present, detect model biomass reaction and set it as objective (and note to user).
+  3. Set exchange bounds per Section 3 (EX_glc__D_e = -10, EX_o2_e = -10, open minimal inorganic exchanges).
+  4. Run WT FBA and record WT_growth.
+  5. Check that gene YAL0012C is present in model.genes; if not present, report and abort or map to alternative gene identifier.
+  6. Run single-gene deletion of YAL0012C using COBRApy single_gene_deletion or by knocking out gene and re-optimizing.
+  7. Record KO_growth, compute threshold = 0.05 * WT_growth.
+  8. Declare essential if KO_growth <= threshold, otherwise non-essential.
+  9. Save results (CSV) and optional flux vectors (files).
+  10. Provide log of solver used and warnings (e.g., infeasible, unbounded).
+
+Example COBRApy script template (you will run locally; adapt file names and solver as needed)
+- Notes:
+  - Replace 'Yeast5.xml' with your model file name or use built-in model loader for supported models.
+  - Check model reaction and gene IDs — many models use slightly different naming conventions.
+  - This template follows your Review Corrections exactly (exchange bounds and objective check).
+- (Script outline — to be executed locally)
+  - Load model:
+    - from cobra import io
+    - model = io.read_sbml_model('Yeast5.xml')  # or read_matlab if .mat
+  - Check objective:
+    - if 'BIOMASS_SC5_notrace' in [r.id for r in model.reactions]:
+        model.objective = 'BIOMASS_SC5_notrace'
+      else:
+        print('BIOMASS_SC5_notrace not found; model objective is', model.objective.expression)
+        # Optionally set model.objective to the best candidate biomass reaction found
+  - Set solver (if needed):
+    - # Ensure solver installed (glpk/gurobi/cplex). Adjust if needed.
+    - # Example: import os; os.environ['COBRA_SOLVER'] = 'glpk'  # or use optlang interface as appropriate
+  - Set exchange bounds (example IDs — verify in your model):
+    - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+    - model.reactions.get_by_id('EX_o2_e').lower_bound = -10
+    - for rxn_id in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_h_e','EX_k_e','EX_na1_e','EX_cl_e','EX_co2_e']:
+        if rxn_id in model.reactions:
+            model.reactions.get_by_id(rxn_id).lower_bound = -1000  # open/minimal uptake
+        else:
+            print('Warning: exchange', rxn_id, 'not found in model; adapt ID')
+  - WT FBA:
+    - wt_solution = model.optimize()
+    - WT_growth = wt_solution.objective_value
+    - print('WT growth =', WT_growth)
+  - Verify gene present:
+    - if 'YAL0012C' not in [g.id for g in model.genes]:
+        print('Gene YAL0012C not found in model.genes; abort or map gene ID')
+  - Single-gene deletion (option A: single_gene_deletion, option B: knock_out):
+    - from cobra.flux_analysis import single_gene_deletion
+    - result = single_gene_deletion(model, ['YAL0012C'], method='fba')  # returns DataFrame
+      # or:
+    - g = model.genes.get_by_id('YAL0012C')
+    - g.knock_out()
+    - ko_solution = model.optimize()
+    - KO_growth = ko_solution.objective_value
+  - Essentiality test:
+    - threshold = 0.05 * WT_growth
+    - essential = (KO_growth <= threshold)
+  - Save results:
+    - Save a small CSV: ['gene','WT_growth','KO_growth','threshold','essential'].
+    - Save flux vectors if desired: wt_solution.fluxes.to_csv('WT_fluxes.csv'); ko_solution.fluxes.to_csv('KO_fluxes.csv')
+  - Log solver status, infeasible/unbounded flags.
+
+Outputs to be saved (suggested filenames)
+- gene_knockout_results.csv  (columns: gene, WT_growth, KO_growth, threshold, essential)
+- WT_fluxes.csv (optional)
+- KO_fluxes.csv (optional)
+- run_log.txt (solver, model used, objective reaction, warnings)
+
+Notes, caveats, and model-mapping reminders
+- Reaction and gene identifiers vary among reconstructions. The script above tries the canonical IDs but will print warnings if IDs are missing; you must adapt IDs to the specific model used.
+- Temperature (30°C) is recorded but not directly used by steady-state FBA.
+- If you choose the supported substitute (iMM904), the biomass reaction ID likely differs from BIOMASS_SC5_notrace—script will detect and report this; you may want to change objective to the model’s biomass ID for biological correctness.
+- If you supply Yeast5 file, the script will set objective to BIOMASS_SC5_notrace if present; otherwise it will report the model’s available biomass reaction(s) for you to choose.
+
+Decision points for you (please reply)
+1) Do you want me to proceed with iMM904 as the substitute model (I will regenerate the checklist with iMM904-specific notes), or will you provide the Yeast5 model file so I can make a Yeast5-specific script?
+2) Which solver do you have available? (glpk / gurobi / cplex / unknown)
+3) Confirm if you want flux vectors saved in addition to the simple CSV summary.
+
+After you confirm the three items above I will:
+- regenerate the checklist and the exact COBRApy script that matches your choice (iMM904 or Yeast5), and
+- include explicit commands to set solver, check objective, and run the deletion exactly as in your Review Corrections.

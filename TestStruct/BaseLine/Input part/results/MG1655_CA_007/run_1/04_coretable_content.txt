@@ -1,0 +1,68 @@
+# Experimental Plan Checklist (filled)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Constraint-Based Analysis
+- Core Purpose: Analyze metabolic network under constraints (oxygen availability) and determine how constraints affect flux distributions and objective (biomass).
+- Key Applications:
+  - Consider environmental and physiological constraints (oxygen availability).
+  - Analyze trade-offs between biomass production and alternative metabolic objectives.
+  - Model regulatory/physiological impact of oxygen limitation on central metabolism.
+- Typical Outputs:
+  - Constrained flux solutions (flux vectors for baseline vs oxygen-limited).
+  - Growth rates (biomass flux) under baseline and test conditions.
+  - Trade-off analyses: changes in secretion, ATP production, and pathway usage.
+- Common Use Cases: Metabolic modeling, systems biology, bioprocess optimization
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iAF1260 (confirmed valid model from internal list)
+- Organism: Escherichia coli K-12 MG1655
+- Model source & file path (you provided): ./downloads/iAF1260.mat
+- Advantages of iAF1260:
+  - Well-curated, genome-scale model for E. coli K-12 with broad coverage of central carbon metabolism, electron transport, and biomass formulation.
+  - Widely used reference model enabling comparison with literature results.
+  - Good balance between detail and computational tractability for constraint-based analyses (FBA, FVA).
+- Action item: Confirm the biomass reaction ID (Ec_biomass_iAF1260_core_59p81M) exists in the model. If not, specify which biomass reaction to use.
+
+## Section 3: Parameter Configuration (Optional — populated as per your inputs and suggested defaults)
+- Temperature: 37°C (recorded; typically not an explicit parameter in stoichiometric FBA but noted)
+- Medium: Minimal medium with glucose as sole carbon source
+- Carbon source:
+  - Exchange reaction: EX_glc__D_e
+  - Suggested default uptake bound: lower bound = -10 mmol/gDW/hr (user confirmation requested)
+- Oxygen availability (constraint_parameter: oxygen_availability):
+  - Baseline condition: oxygen_unlimited — suggested implementation: EX_o2_e lower bound = -1000 (no limitation)
+  - Test condition: oxygen_limited — suggested implementation: EX_o2_e lower bound = -10 mmol/gDW/hr (user to confirm; alternative -5 or sweep available)
+- Other uptake constraints: "No specific uptake constraints specified" — will assume default model exchange bounds for inorganic nutrients (ammonium, phosphate, sulfate, etc.) unless user requests explicit bounding.
+- Objective: maximize biomass production using reaction: Ec_biomass_iAF1260_core_59p81M (user to confirm presence)
+- Optimization method: FBA (linear programming, maximize objective)
+
+## Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — solve LP: maximize biomass reaction subject to S·v = 0 and reaction bounds
+- Recommended supplementary analyses (optional; can be run to enrich interpretation):
+  - Flux Variability Analysis (FVA) for key reactions to measure alternative feasible flux ranges
+  - Single reaction / pathway flux comparison (baseline vs limited)
+  - Optional sweep: growth vs oxygen uptake (vary EX_o2_e lower bound across a range to generate response curve)
+  - Optional pFBA (parsimonious FBA) to prefer minimal total flux solutions and highlight pathway usage changes
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+Planned report sections and corresponding code outputs:
+- Predicted growth rates:
+  - Source: model.optimize().objective_value (baseline and test)
+- Full flux distributions:
+  - Source: model.optimize().fluxes (baseline and test)
+- Reactions with largest changes:
+  - Source: compute delta = flux_test - flux_baseline; sort by absolute change
+- ATP production and maintenance:
+  - Source: flux through ATP maintenance reactions and ATP synthase (e.g., ATPS4rpm or equivalent)
+- TCA and oxidative phosphorylation fluxes:
+  - Source: fluxes for PDH, TCA cycle reactions, succinate dehydrogenase, NADH dehydrogenase, cytochrome oxidases
+- Secretion profiles:
+  - Source: exchange reaction fluxes for acetate (EX_ac_e), lactate (if present), ethanol (if present), CO2
+- FVA results (if run):
+  - Source: fva(model, reactions=selected_set) — provides min/max feasible flux per reaction under the same objective constraint
+- Sensitivity / dose-response:
+  - Source: repeated FBA runs over a range of EX_o2_e lower bounds; plot growth vs O2 uptake
+
+Notes / Next steps:
+- I will prepare the runnable COBRApy code and explicit commands once you confirm the parameter choices in questions (1)–(4).
+- If you prefer specific numeric oxygen limits or a sweep, specify the values or range now.

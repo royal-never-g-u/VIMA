@@ -1,0 +1,103 @@
+
+
+# Experimental Plan for Metabolic Modeling (Filled Form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+- Key Applications (selected): 
+  * Calculate metabolic fluxes under optimal growth conditions
+  * Predict growth rate and production capabilities
+  * Identify reaction flux distribution under constrained minimal medium
+- Typical Outputs: Flux vectors, growth rates
+- Confirmed by user: Task type = Flux Balance Analysis (FBA)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iAF1260
+  - Validation: iAF1260 is on the approved model list (Valid Models)
+  - Confirmed objective reaction name: BIOMASS_Ec_iAF1260_core_59p81M
+- Rationale / Advantages of iAF1260:
+  - Well-established genome-scale model for E. coli K-12 with curated biomass formulation
+  - Includes core and peripheral pathways relevant to growth on common carbon sources
+  - Commonly supported by COBRA toolboxes and available in BiGG Models
+  - Suitable defaults (GAM/NGAM) and reaction/gene annotations for gene-to-reaction analyses
+
+Section 3: Parameter Configuration (Optional — provided per your corrections)
+- Temperature: 37°C (note: not directly used in FBA steady-state but recorded)
+- Objective: Maximize BIOMASS_Ec_iAF1260_core_59p81M
+- Uptake / Exchange constraints:
+  - EX_glc__D_e (D-glucose exchange): lower bound = -10.0 mmol/gDW/h (uptake)
+  - EX_o2_e (Oxygen exchange): lower bound = -20.0 mmol/gDW/h (aerobic)
+- Minimal (M9-like) medium: explicitly open the following inorganic exchanges to allow uptake
+  - EX_nh4_e (NH4): lower bound <= -1000 or -100
+  - EX_pi_e (Pi): lower bound <= -1000 or -100
+  - EX_so4_e (SO4): lower bound <= -1000 or -100
+  - EX_k_e (K): lower bound <= -1000 or -100
+  - EX_na1_e (Na): lower bound <= -1000 or -100
+  - EX_mg2_e (Mg2+): lower bound <= -1000 or -100
+  - EX_ca2_e (Ca2+): lower bound <= -1000 or -100
+  - EX_cl_e (Cl): lower bound <= -1000 or -100
+  - EX_h_e (H+): lower bound <= -1000 or -100
+  - EX_h2o_e (H2O): lower bound <= -1000 or -100
+  - Note: exact exchange IDs may vary in the model (e.g., EX_nh4_e or EX_nh4_e). The script will check and open available matching exchanges.
+- GAM and NGAM:
+  - Growth-Associated Maintenance (GAM) = 59.81
+  - Non-Growth Associated Maintenance (NGAM) = 8.39
+  - These are the iAF1260 defaults per your specification; the plan includes steps to set/verify them in the model (BIOMASS reaction or maintenance reactions).
+- Solver: user to confirm (e.g., glpk, gurobi, cplex). Script will be solver-agnostic but uses COBRApy interface.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming optimization of biomass objective.
+- Diagnostics / Secondary algorithms (if infeasible):
+  1. Verify existence and transport/permease reaction for EX_glc__D_e.
+  2. Verify all required inorganic exchange reactions are present and opened.
+  3. Single-reaction gap-fill diagnostic: relax one uptake bound at a time (incrementally allow additional exchanges) to find which missing uptake(s) restore feasibility.
+  4. Optionally run gap-filling suggestions (using ModelSEED/CarveMe/meneco suggestions) — script will produce a list of candidate transport reactions to enable.
+- Optional additional analyses (if requested later):
+  - Flux Variability Analysis (FVA) to get ranges for fluxes
+  - Reaction/gene essentiality analysis (single deletion)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report contents and mapping to code outputs:
+  - Predicted growth_rate:
+    * Source: solution.objective_value from FBA
+    * Format: floating point with 4 decimal places (e.g., 0.7456)
+  - Flux distribution:
+    * Source: solution.fluxes dictionary (reaction_id : flux)
+    * Format: text/CSV with reaction_id followed by flux value (include sign, units mmol/gDW/h)
+    * Option: include only non-zero fluxes (|flux| > 1e-6) or full flux list — specify preference
+  - Feasibility diagnostics:
+    * If infeasible, the script will print diagnostic messages and the steps it took (presence/absence of EX_glc__D_e, opened inorganic exchanges, which single-relaxation restored feasibility)
+  - Files produced by script:
+    * growth_rate.txt (single float, 4 decimals)
+    * fluxes.csv (reaction_id, flux)
+    * diagnostics.log (if diagnostics ran)
+    * optional: model_after_constraints.xml (SBML) to record the applied constraint set
+
+Implementation notes / Run instructions (summary)
+- Recommended software: Python 3.8+, COBRApy (latest stable), solver back end (GLPK for open-source or Gurobi/CPLEX if available)
+- Steps:
+  1. Load iAF1260 model (SBML/JSON/BiGG).
+  2. Set GAM/NGAM if not already present.
+  3. Set objective to BIOMASS_Ec_iAF1260_core_59p81M.
+  4. Apply exchange bounds: EX_glc__D_e = -10, EX_o2_e = -20.
+  5. Open essential inorganic exchanges (set lower bounds to -1000 or -100).
+  6. Run FBA (maximization).
+  7. If solution is feasible, extract objective value (format to 4 decimals) and fluxes (reaction_id : flux).
+  8. If infeasible/zero-growth, run diagnostics in Section 4.
+- Output formatting: growth_rate printed and saved with 4 decimal places; fluxes saved as CSV with reaction_id and flux.
+
+Notes / Warnings
+- Exchange reaction IDs in iAF1260 may differ from the names in your environment. The script will attempt to find common synonyms and will log any missing exchange IDs.
+- Temperature (37°C) is recorded but does not change FBA stoichiometric constraints unless you plan to adjust reaction thermodynamics/kinetics.
+- The plan avoids generating plots if the solution has zero flux to prevent dtype/empty-dataframe errors as requested.
+
+Next steps
+- Confirm solver and whether you want the COBRApy script (option A) or only the plan (option B).
+- If you want the script, confirm where I should point for the model (attach SBML or tell me you want BiGG download instructions).
+
+Once you confirm, I will produce the final Markdown experimental plan plus the annotated COBRApy script and the exact commands to run it and obtain:
+- growth_rate (4 decimals)
+- flux distribution (reaction_id : flux)
+

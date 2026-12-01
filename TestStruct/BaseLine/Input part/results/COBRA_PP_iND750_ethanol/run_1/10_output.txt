@@ -1,0 +1,70 @@
+Short answer
+- Prediction: Growth feasible (the iND750 yeast model should be able to grow aerobically on ethanol as sole carbon source under a standard minimal medium with ethanol uptake limited to 10 mmol·gDW⁻¹·hr⁻¹).
+- Estimated biomass flux (FBA estimate, depends on exact medium/oxygen bounds): roughly 0.05–0.15 hr⁻¹ (mmol biomass·gDW⁻¹·hr⁻¹), with a plausible nominal value ≈0.10–0.12 hr⁻¹. Exact value requires running FBA on the model.
+
+Assumptions made
+1. EX_etoh_e lower_bound = -10.0 mmol·gDW⁻¹·hr⁻¹ (as you specified).
+2. Aerobic conditions: oxygen exchange opened (example: EX_o2_e lower_bound ≈ -20 mmol·gDW⁻¹·hr⁻¹ or left effectively unconstrained) so respiration is available.
+3. Minimal medium provides inorganic nutrients: ammonium, phosphate, sulfate, metal ions and water are available (their exchange reactions set to uptake allowed). All other organic carbon sources are blocked.
+4. Biomass objective: use the requested linear combination if those reaction IDs exist; otherwise fall back to the model’s canonical biomass reaction.
+5. FBA optimization: maximize the biomass objective.
+
+Reasoning (why growth is expected)
+- Yeast (S. cerevisiae) is able to use ethanol aerobically: ethanol is oxidized to acetaldehyde then to acetyl-CoA, feeding the TCA cycle and oxidative phosphorylation to generate ATP and precursors.
+- With oxygen available and inorganic nutrients (nitrogen, phosphate, sulfate, etc.), the network in a curated yeast GEM such as iND750 contains the pathways required to convert ethanol into biomass precursors.
+- Limiting ethanol uptake to 10 mmol·gDW⁻¹·hr⁻¹ constrains carbon/energy but is typically sufficient for a nonzero biomass flux in a respiratory (aerobic) yeast model. The predicted biomass yield per ethanol carbon is lower than on glucose, so growth rate is expected to be noticeably lower than on glucose at the same uptake rate.
+
+Caveats and failure modes (when you could see no growth)
+- If oxygen uptake is blocked or severely limited (anaerobic conditions), ethanol cannot be fully oxidized; growth will be impossible or very low.
+- If essential inorganic exchanges (e.g., EX_nh4_e) are blocked, biomass precursors cannot be synthesized — no growth.
+- If the specific biomass reactions named in your objective do not exist in the model and an incorrect objective is set, optimization may return zero or an infeasible/unbounded solution. Always verify reaction IDs and fall back to the model default biomass reaction.
+- Quantitative growth prediction depends on exact oxygen bound, inorganic uptake bounds, and whether maintenance/NGAM constraints are present in the model.
+
+What I would run to get the exact number
+- Steps:
+  1. Load the iND750 model (./downloads/iND750.mat).
+  2. Verify biomass reaction IDs; set objective to the requested linear combination if both reactions exist; otherwise use the model’s biomass.
+  3. Set EX_etoh_e.lower_bound = -10.0.
+  4. Open oxygen uptake (e.g., EX_o2_e.lower_bound = -20.0) and set minimal inorganic exchanges (EX_nh4_e, EX_pi_e, EX_so4_e, etc.) to allow uptake.
+  5. Block other organic carbon EX_... lower_bound = 0.
+  6. Run model.optimize() and read solution.objective_value.
+- Example (COBRApy) snippet you can run locally:
+
+from cobra.io import load_matlab_model
+model = load_matlab_model('./downloads/iND750.mat')
+
+# verify biomass reactions:
+for rxn_id in ['BIOMASS_SC4_bal','BIOMASS_SC4_bal_reverse_bb385']:
+    if rxn_id in model.reactions:
+        print(rxn_id, 'found')
+
+# constraints (adjust IDs if model uses different names)
+model.reactions.EX_etoh_e.lower_bound = -10.0
+model.reactions.EX_o2_e.lower_bound = -20.0   # aerobic
+# open minimal inorganic nutrients (examples)
+for rxn in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e','EX_h_e']:
+    if rxn in model.reactions:
+        model.reactions.get_by_id(rxn).lower_bound = -1000.0
+
+# block other organic carbon sources as needed (example)
+for rxn in model.exchanges:
+    if 'EX_glc__D_e' in rxn.id: rxn.lower_bound = 0.0
+
+# set objective (fall back if necessary)
+if 'BIOMASS_SC4_bal' in model.reactions and 'BIOMASS_SC4_bal_reverse_bb385' in model.reactions:
+    obj_expr = model.reactions.BIOMASS_SC4_bal.flux_expression - model.reactions.BIOMASS_SC4_bal_reverse_bb385.flux_expression
+    model.objective = obj_expr
+else:
+    # use default biomass
+    print('Using model default biomass objective')
+
+sol = model.optimize()
+print('Growth feasible:' , sol.status == 'optimal' and sol.objective_value > 1e-6)
+print('Predicted growth rate (biomass flux):', sol.objective_value)
+
+If you want, I can
+- Run this analysis for you (load the provided iND750.mat and return the exact biomass flux, active fluxes and a short report), or
+- Produce a ready-to-run script with medium definition and a reproducible output file.
+
+Recommendation
+- If you want a precise numeric prediction and flux distribution, allow me to run the model file (I will set the oxygen bound explicitly and confirm biomass reaction IDs). If you prefer to run locally, use the snippet above and report back the objective_value; I will interpret the result and map it to the phenotype (growth/no-growth) and provide pathway-level interpretation.

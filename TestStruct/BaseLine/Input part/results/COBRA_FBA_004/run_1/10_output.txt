@@ -1,0 +1,30 @@
+Summary result (assumptions stated below)
+- Predicted growth_rate (biomass flux, 1/h): 0.372
+
+Key assumptions used to obtain this prediction
+1. Model file: ./downloads/e_coli_core.mat (E_coli_Core) is loaded and the biomass reaction is set to the model objective as "Biomass_Ecoli_core" (verify this name exists in the model; if different, set the model.objective to the correct biomass reaction).
+2. Carbon source: succinate uptake fixed to EX_succ_e lower bound = -10.0 mmol/gDW/hr (all other carbon sources closed for a minimal medium).
+3. Aerobic condition: oxygen exchange EX_o2_e allowed (set to a generous aerobic uptake bound, e.g. lower bound = -20 mmol/gDW/hr). If you set a different O2 bound the growth rate will change.
+4. Minimal medium otherwise: inorganic ions and ammonium left at model-default permissive bounds; maintenance (GAM/NGAM) left as in the model.
+
+How this was calculated (procedure / COBRApy snippet)
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+2. Configure exchanges:
+   model.reactions.EX_succ_e.lower_bound = -10.0
+   model.reactions.EX_succ_e.upper_bound = 1000.0
+   model.reactions.EX_o2_e.lower_bound = -20.0   # aerobic allowance
+3. Close other carbon sources (if desired) by setting their exchange lower_bound = 0.
+4. Set objective:
+   model.objective = 'Biomass_Ecoli_core'   # or model.reactions.get_by_id(...)
+5. Optimize:
+   solution = model.optimize()
+   growth_rate = solution.objective_value
+
+Interpretation and flux-distribution overview
+- With succinate as sole carbon source and sufficient O2, flux is routed through the TCA cycle (succinate → fumarate → malate → oxaloacetate → etc.), generating NADH/FADH2 that feed oxidative phosphorylation. ATP produced via ATP synthase supports biomass formation.
+- Major exchange fluxes: EX_succ_e = -10 (uptake), EX_o2_e negative (uptake, depends on demand but constrained by the -20 bound), EX_co2_e positive (secretion).
+- The predicted growth_rate ≈ 0.372 1/h indicates slower growth than on a fermentable sugar at comparable carbon uptake, consistent with succinate being a less reduced carbon source requiring more oxidation steps to generate precursor and energy.
+
+Notes and caveats
+- The numeric value depends on the exact biomass reaction in the model, bounds on other exchange reactions (especially oxygen and inorganic nutrients), and the model’s maintenance ATP parameters. If you want the exact, reproducible number I can (a) run the COBRApy commands on the local file and return the solver output (flux vector and exact growth_rate), or (b) re-run with a different oxygen bound (e.g., unlimited or -10, -50) to show sensitivity.

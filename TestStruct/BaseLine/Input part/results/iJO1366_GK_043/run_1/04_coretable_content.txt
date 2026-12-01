@@ -1,0 +1,111 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate effect of gene knockout(s) on cell growth and metabolism
+- Key Applications (relevant to this experiment):
+  * Identify whether gene b4090 is essential for growth on glucose minimal medium under aerobic conditions
+  * Predict growth rate changes upon single-gene deletion
+  * Provide essential/non-essential classification based on WT vs KO biomass flux
+- Typical Outputs to produce:
+  * WT growth rate (biomass flux)
+  * KO growth rate (biomass flux after knocking out b4090)
+  * Growth ratio (KO/WT)
+  * Essentiality classification (per threshold)
+  * Optional: list of reactions affected, flux differences, suggested follow-ups
+- Confirm required: Yes (user-specified Gene Knockout Analysis)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366 (confirmed in Valid Models list)
+- Model source / loading path: ./downloads/iJO1366.mat (local .mat file) — recommended load method: cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Rationale for selection:
+  * iJO1366 is a well-curated, genome-scale E. coli K-12 MG1655 model with extensive GPR annotations and validated biomass reaction variants.
+  * It supports gene-to-reaction mappings necessary for accurate in silico gene knockout simulations.
+  * Widely used for gene essentiality and metabolic engineering predictions.
+- Advantages of using iJO1366 for this task:
+  * Comprehensive coverage of E. coli central metabolism and peripheral pathways.
+  * Curated biomass reactions (candidate BIOMASS_Ec_iJO1366_core_53p95M provided).
+  * Compatible with COBRApy workflows for single-gene deletions and FBA.
+
+Section 3: Parameter Configuration (Optional — partially filled; awaiting confirmation)
+- Environmental conditions (as provided):
+  * Carbon source: glucose
+  * Oxygen availability: aerobic
+  * Medium: minimal (assumed M9-like unless specified)
+  * Temperature: 37°C (informative; not directly used by FBA)
+- Uptake constraints: none specified by user.
+  * Suggested default parameterization (please confirm):
+    - Glucose exchange (EX_glc__D_e): lower bound = -10 mmol/gDW/hr
+    - Oxygen exchange (EX_o2_e): lower bound = -20 mmol/gDW/hr
+    - Water, protons, HCO3, ammonium, sulfate, phosphate, trace ions: model default (open) as per standard minimal medium
+  * Alternative: use the model's default bounds (no change) — please confirm.
+- Biomass objective:
+  * Objective reaction to maximize: BIOMASS_Ec_iJO1366_core_53p95M (please confirm this exact ID exists in your local model)
+- Gene knockout specification:
+  * Gene to delete: b4090 (single-gene deletion)
+  * Deletion method: set gene as knocked-out via COBRApy gene .knock_out() or use single_gene_deletion routine (which applies GPR logic)
+- Essentiality threshold (please confirm choice):
+  * Default proposed: KO growth < max(1e-6, 0.01 * WT_growth) → classify as essential.
+  * Alternative thresholds available: absolute <1e-6, relative <5% or <10%.
+
+Section 4: The Experimental Algorithms (Optional — proposed)
+- Primary algorithm: Flux Balance Analysis (FBA) — maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Gene knockout handling:
+  * Use COBRApy's single_gene_deletion (or manual gene.knock_out()) which applies GPR boolean rules to disable affected reactions
+- Optional follow-up analyses (choose if desired):
+  * Flux Variability Analysis (FVA) for WT and KO to examine alternative flux ranges
+  * Minimization of Metabolic Adjustment (MOMA) to predict suboptimal flux distribution after knockout
+  * SingleReactionDeletion (for reactions downstream of gene) to map reaction-level essentiality
+  * Minimal Cut Sets or synthetic lethality detection if multi-gene interactions are of interest
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  1. WT profile:
+     - Code output: model.optimize().objective_value
+     - Report: WT biomass flux (mmol/gDW/hr) and summary flux vector (optionally)
+  2. KO profile (b4090):
+     - Code output: model_with_ko.optimize().objective_value
+     - Report: KO biomass flux and normalized KO/WT ratio
+  3. Essentiality call:
+     - Code logic: if KO_growth < threshold → essential; else non-essential
+     - Report: essential / non-essential, numeric growth values, and ratio
+  4. Optional flux analysis:
+     - Code output: fluxes (solution.fluxes), FVA ranges
+     - Report: key reactions with largest flux changes, interpretation of pathway shifts
+
+Proposed step-by-step analysis protocol (to be run locally; confirm defaults first)
+1. Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2. Set objective:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M' (confirm reaction ID)
+3. Configure medium/exchanges:
+   - If using defaults: leave exchange bounds as in model
+   - If using suggested numeric bounds:
+     * model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     * model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+     * ensure essential ions/media components are not blocked
+4. Compute WT growth:
+   - wt_solution = model.optimize(); wt_growth = wt_solution.objective_value
+5. Perform single-gene deletion for b4090:
+   - Using COBRApy convenience:
+     * from cobra.flux_analysis import single_gene_deletion
+     * deletion_results = single_gene_deletion(model, genes=['b4090'])
+     * ko_growth = deletion_results.loc['b4090','growth']
+     OR manual:
+     * gene = model.genes.get_by_id('b4090'); gene.knock_out(); ko_solution = model.optimize(); ko_growth = ko_solution.objective_value
+6. Compute growth ratio and classify:
+   - ratio = ko_growth / wt_growth (handle wt_growth == 0)
+   - classification based on threshold (confirm threshold)
+7. Optional: FVA or flux difference analysis for interpretation
+
+Expected deliverables in final report
+- Table with WT growth and KO growth numeric values (mmol/gDW/hr)
+- Growth ratio (KO/WT)
+- Essentiality call with threshold used
+- Brief interpretation: pathways likely impacted and suggested follow-ups (FVA, MOMA)
+- Reproducible COBRApy commands / script to reproduce the run locally
+
+Notes / Constraints
+- I will not change model structure beyond the single-gene knockout unless you request additional modifications.
+- If the gene ID b4090 is not present in the model GPRs, the deletion will have no effect and the KO growth will match WT; please confirm gene naming.
+- Temperature does not directly change FBA inputs — if you require temperature-dependent constraints (e.g., enzyme capacity adjustments), specify how to incorporate them.
+
+Please reply with answers to the numbered confirmations above (particularly confirm model file path & objective name, uptake constraint preference, and essentiality cutoff). Once you confirm I will finalize the experimental plan and provide the exact runnable script and the interpretation template.

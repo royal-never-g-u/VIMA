@@ -1,0 +1,590 @@
+============================================================
+ORIGINAL USER REQUEST
+============================================================
+You are Biomni, a biomedical AI agent specialising in metabolic modelling tasks.
+Perform the following GeneKnockout experiment for the Yeast5 model.
+Analyse the scenario, execute the necessary reasoning steps, and produce a detailed response.
+Whenever possible, relate your conclusions back to the provided interpretation.
+
+NOTE: No local model file found for Yeast5. You have network access and can download the model.
+Recommended method: Use COBRApy's built-in model loader which automatically downloads from BiGG Models:
+  model = cobra.io.load_model('{model_id}')  # Replace {model_id} with actual model ID (e.g., 'iAF1260')
+Alternatively, you can use requests.get() to download from:
+  - BiGG Models: https://bigg.ucsd.edu/static/models/{model_id}.xml
+  - Or search for other reliable sources
+Make sure to handle the response status code (200) and save the file content properly.
+
+=== Experimental Request ===
+Task Type: Gene Knockout Analysis
+
+Please perform a Gene Knockout Analysis on the Yeast5 metabolic model for Saccharomyces cerevisiae.
+
+Experiment Setup:
+- Organism: Saccharomyces cerevisiae BY4741
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C
+
+Gene Knockouts:
+- YCL052C
+
+Uptake Constraints:
+No specific uptake constraints specified
+
+Computational Parameters:
+- Objective: maximize biomass production
+- Objective function: BIOMASS_SC5_notrace
+- Optimization method: FBA
+- essentiality_threshold: 0.05 fraction of maximum growth rate (growth rate below 5% of maximum is considered essential)
+
+- gene_knockout: YCL052C
+
+Expected Result Type: essentiality
+Please determine the essentiality of the knocked out gene(s) and provide the result indicating whether the gene is essential or non-essential for growth under the specified conditions. Essentiality should be determined by comparing the growth rate with and without the gene deletion.
+
+
+============================================================
+PROCESSED INFORMATION (from InputProcessor)
+============================================================
+
+--- Experimental Plan (CoreTable) ---
+Model: Yeast5
+Task Type: Gene Knockout Analysis (ID: 2)
+
+--- CoreTable.txt Content ---
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications included in this experiment:
+  - Identify whether YCL052C is essential in Saccharomyces cerevisiae BY4741 under minimal aerobic glucose conditions
+  - Predict impact of YCL052C deletion on biomass production (growth rate)
+- Typical Outputs expected:
+  - Wild-type growth rate (flux through biomass objective)
+  - Knockout growth rate (flux through biomass objective) for YCL052C
+  - Essentiality call: essential or non-essential (based on 0.05 threshold)
+- Interpretation rule:
+  - essential if (growth_after_knockout) <= 0.05 * (growth_wildtype)
+  - non-essential otherwise
+- Notes:
+  - User requested objective function name: BIOMASS_SC5_notrace (model-specific; mapping may be required)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: Unavailable / Not in supported Valid Models list
+  - Action: Suggest alternative model
+- Suggested substitute model: iMM904 (from Valid Models list)
+  - Rationale for substitution:
+    - iMM904 is a well-known, curated S. cerevisiae genome-scale metabolic model suitable for BY4741 analyses.
+    - Available via BiGG model repository and supported by COBRApy loader (cobra.io.load_model('iMM904')).
+    - Contains gene–reaction associations enabling single-gene knockout simulations.
+  - Advantages of using iMM904:
+    - Mature, widely-used reconstruction with mapped gene IDs for S. cerevisiae reference strains
+    - Compatible with COBRApy and BiGG automatic download
+    - Supports FBA, gene deletion and other constraint-based analyses
+- If user insists on Yeast5:
+  - Status: Unsupported (cannot proceed with Yeast5). Will request that user either accept iMM904 or provide an accessible model file and confirm support.
+
+# Section 3: Parameter Configuration (Optional — pending user confirmation)
+- Experimental conditions (from user):
+  - Organism: Saccharomyces cerevisiae BY4741
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 30°C (not directly used in standard FBA unless temperature-dependent parameters are explicitly modeled)
+- Uptake constraints — defaults proposed (please confirm or provide alternatives):
+  - Close all exchanges initially (set exchange lower bounds = 0)
+  - Glucose (EX_glc__D_e): lower_bound = -10 mmol·gDW⁻¹·h⁻¹
+  - Oxygen (EX_o2_e): lower_bound = -20 mmol·gDW⁻¹·h⁻¹
+  - Essential inorganic metabolites/exchanges (NH4, Pi, SO4, H2O, K+, Mg2+, Ca2+, Fe2+, etc.): lower_bound = -1000 (non-limiting) or model defaults
+- Maintenance parameters:
+  - GAM / NGAM: Not specified by user. Will use model defaults unless user provides explicit GAM/NGAM values.
+- Objective:
+  - Maximize biomass production
+  - Objective function requested: BIOMASS_SC5_notrace — availability to be checked in chosen model; fallback to model default biomass reaction if absent.
+
+# Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) to be used (as requested):
+  - FBA (Flux Balance Analysis) — primary optimization method to obtain WT and knockout growth rates
+- Optional additional analyses (suggested, confirm if desired):
+  - Single-gene deletion analysis using COBRApy (single_gene_deletion)
+  - Flux Variability Analysis (FVA) for key reactions to understand alternative pathways (optional)
+  - MOMA (Minimization of Metabolic Adjustment) if you want non-optimal re-adjustment behavior after knockout (optional)
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - Predicted wild-type growth rate -> model.optimize().objective_value (float, e.g., 0.37 h^-1)
+  - Predicted growth rate after YCL052C deletion -> model.optimize() on knockout model or output from single_gene_deletion (growth value)
+  - Growth fraction = growth_knockout / growth_wildtype -> computed numeric ratio
+  - Essentiality call -> boolean based on threshold (<= 0.05)
+  - Additional outputs that can be included:
+    - Flux vector (solution.fluxes) for WT and KO (to highlight pathway changes)
+    - List of reactions with large flux changes
+    - Gene presence/absence or mapping report (if gene id not found)
+- Recommended report structure:
+  1. Methods: model used (iMM904), source (BiGG), exchange bounds, objective, tool versions (COBRApy version)
+  2. Results: WT growth, KO growth, growth fraction, essentiality call, flux changes
+  3. Discussion: biological interpretation and caveats (model substitution, biomass reaction mapping, missing parameters)
+  4. Supplementary: runnable code, error logs, gene-to-reaction mapping table
+
+# Suggested Runnable COBRApy Protocol (to execute the experiment in your environment)
+- High-level steps (COBRApy):
+  1. Load model from BiGG:
+     - model = cobra.io.load_model('iMM904')
+  2. Identify and set biomass reaction:
+     - if 'BIOMASS_SC5_notrace' in model.reactions: model.objective = 'BIOMASS_SC5_notrace'
+     - else: use model.objective = model.objective (or explicitly set to model.reactions.get_by_id('<model_biomass_id>'))
+  3. Configure minimal aerobic glucose medium:
+     - for rxn in model.exchanges: rxn.lower_bound = 0
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+     - set essential inorganic exchanges to permissive bounds if present
+  4. Wild-type FBA:
+     - wt_solution = model.optimize()
+     - wt_growth = wt_solution.objective_value
+  5. Single gene knockout:
+     - Use cobra.flux_analysis.single_gene_deletion(model, ['YCL052C'], method='fba')
+     - OR perform manual knockout:
+         - if 'YCL052C' in model.genes:
+             with model:
+                 model.genes.get_by_id('YCL052C').knock_out()
+                 ko_solution = model.optimize()
+                 ko_growth = ko_solution.objective_value
+  6. Essentiality decision:
+     - growth_fraction = ko_growth / wt_growth (handle wt_growth == 0)
+     - essential if growth_fraction <= 0.05 -> report "essential"
+     - else -> "non-essential"
+- Error handling recommendations:
+  - If the gene is not found in the model, report mapping error and optionally attempt synonym lookup.
+  - If the biomass reaction requested is absent, report mapping and use model default with explicit note.
+
+# Experiment-specific parameters (filled from user request)
+- Organism: Saccharomyces cerevisiae BY4741
+- Gene(s) to delete: YCL052C
+- Objective: maximize biomass production
+- Objective reaction requested: BIOMASS_SC5_notrace (model-dependent)
+- Optimization method: FBA
+- essentiality_threshold: 0.05 (5% of WT growth)
+- Medium specification: minimal, glucose carbon, aerobic
+- Uptake constraints: none explicitly provided by user (defaults proposed above)
+
+# Pending confirmations required from user (actions to proceed)
+- Accept substitute model iMM904 in place of Yeast5? (Yes / No)
+- Biomass mapping behavior: Attempt mapping to BIOMASS_SC5_notrace or use model default if absent? (Attempt mapping / Use default)
+- Uptake bounds: accept proposed glucose = -10, O2 = -20, inorganic exchanges permissive? (Accept / Provide numbers)
+- Gene mapping behavior if gene not found: Attempt alias mapping (A) or abort (B)? (Choose A or B)
+- Output format preference: Runnable COBRApy script (recommended) or high-level protocol only?
+
+Once you confirm these points I will:
+- finalize the checklist with confirmed parameter values,
+- produce a ready-to-run COBRApy script with robust checks and the explicit essentiality output, and
+- produce the concise interpretation you requested (essential/non-essential) based on the computed growth fraction logic.
+
+--- Generated Configuration File (REFERENCE ONLY) ---
+⚠️ WARNING: This configuration file contains DEFAULT VALUES and SETUP PARAMETERS.
+⚠️ DO NOT use values like BASELINE_GROWTH_RATE, template defaults, or other config 
+   parameters as your answer. These are for experimental setup, NOT actual results.
+
+The following configuration file was generated based on the experimental plan:
+(Provided for context about experimental setup, but do not copy values from it)
+
+"""
+Gene Deletion Analysis Template Configuration
+This file contains all configurable slots for the Gene Deletion analysis template.
+Agent system can modify these values to customize the analysis.
+
+This configuration file serves as the central repository for all Gene Deletion template parameters.
+Each slot is documented with its purpose, expected values, and impact on the analysis.
+"""
+
+# Context / user info inferred from the Experimental Plan
+USER_RESEARCH_FOCUS = "Gene Knockout Analysis"
+USER_ORGANISM = "Saccharomyces cerevisiae BY4741"
+USER_PRECISION_LEVEL = "standard"
+
+# =============================================================================
+# GENE KNOCKOUT SPECIFICATION
+# =============================================================================
+# These slots specify which genes to knock out
+
+# SLOT: Genes to knock out
+# Purpose: Specifies which gene(s) to knock out in the analysis
+# Format: List of gene IDs as strings
+# Impact: These specific genes will be knocked out and effects analyzed
+GENE_KNOCKOUT_LIST = ["YCL052C"]
+
+# =============================================================================
+# MEDIUM CONFIGURATION
+# =============================================================================
+# These slots configure the growth medium conditions
+
+# SLOT: Carbon source exchange reaction
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+
+# SLOT: Carbon uptake rate (mmol/gDW/h)
+CARBON_UPTAKE_RATE = 10.0
+
+# SLOT: Oxygen availability ("aerobic" or "anaerobic")
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate (mmol/gDW/h); ignored if anaerobic
+OXYGEN_UPTAKE_RATE = 20.0
+
+# SLOT: Medium type
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Inorganic exchanges to open (permissive unlimited uptake)
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_k_e", "EX_mg2_e",
+    "EX_ca2_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# SLOT: Block alternative carbon sources (True for single carbon source minimal medium)
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+
+# =============================================================================
+# ESSENTIALITY ANALYSIS
+# =============================================================================
+# These slots control gene essentiality determination
+
+# SLOT: Essentiality threshold (relative fraction of WT growth)
+# Interpretation per experimental plan: gene is essential if KO_growth <= 0.05 * WT_growth
+# Represented here as the fractional threshold (0.05 = 5%)
+ESSENTIALITY_THRESHOLD = 0.05
+
+# SLOT: Calculate wildtype baseline (True to compute WT under specified conditions)
+CALCULATE_WILDTYPE_BASELINE = True
+
+# SLOT: Baseline growth rate (if CALCULATE_WILDTYPE_BASELINE = False)
+BASELINE_GROWTH_RATE = None
+
+# =============================================================================
+# OUTPUT CONFIGURATION SLOTS
+# =============================================================================
+
+FIGURE_SIZE = (16, 12)
+DPI = 300
+
+# =============================================================================
+# GENE SELECTION PARAMETER SLOTS
+# =============================================================================
+
+MAX_GENES_TO_ANALYZE = 500
+GENE_SELECTION_STRATEGY = "representative"
+FOCUS_PATHWAYS = ['glycolysis', 'tca_cycle', 'fermentation', 'amino_acid_metabolism']
+EXCLUDE_ESSENTIAL_GENES = True
+MIN_GROWTH_RATE_THRESHOLD = 0.1
+
+# =============================================================================
+# KNOCKOUT EFFECT CLASSIFICATION SLOTS
+# =============================================================================
+
+LETHAL_THRESHOLD = 0.01
+SEVERE_EFFECT_THRESHOLD = 0.1
+MODERATE_EFFECT_THRESHOLD = 0.8
+MILD_EFFECT_THRESHOLD = 0.95
+
+# =============================================================================
+# TARGET PRODUCTS CONFIGURATION SLOTS
+# =============================================================================
+
+TARGET_PRODUCTS = {
+    'EX_succ_e': {
+        'name': 'Succinate',
+        'priority': 1,
+        'target_improvement': 10.0,
+        'min_production_rate': 5.0
+    },
+    'EX_lac__L_e': {
+        'name': 'L-Lactate', 
+        'priority': 2,
+        'target_improvement': 15.0,
+        'min_production_rate': 10.0
+    },
+    'EX_ac_e': {
+        'name': 'Acetate',
+        'priority': 3, 
+        'target_improvement': 20.0,
+        'min_production_rate': 15.0
+    },
+    'EX_etoh_e': {
+        'name': 'Ethanol',
+        'priority': 4,
+        'target_improvement': 25.0,
+        'min_production_rate': 12.0
+    },
+    'EX_for_e': {
+        'name': 'Formate',
+        'priority': 5,
+        'target_improvement': 30.0,
+        'min_production_rate': 50.0
+    },
+    'EX_pyr_e': {
+        'name': 'Pyruvate',
+        'priority': 6,
+        'target_improvement': 18.0,
+        'min_production_rate': 8.0
+    }
+}
+
+# =============================================================================
+# KEY REACTIONS CONFIGURATION SLOTS
+# =============================================================================
+
+KEY_REACTIONS = [
+    # Preferred biomass reaction requested in plan (model-dependent)
+    'BIOMASS_SC5_notrace',
+    # Core exchanges and central metabolism to track
+    'EX_glc__D_e',
+    'EX_o2_e',
+    'EX_co2_e',
+    'EX_h2o_e',
+    # Representative energy / respiration reactions (IDs may differ by model)
+    'ATPS4m',        # ATP synthase (model-dependent ID)
+    'CYTBO3_4pp'     # Cytochrome oxidase (model-dependent ID)
+]
+
+# =============================================================================
+# PATHWAY KEYWORDS CONFIGURATION SLOTS
+# =============================================================================
+
+PATHWAY_KEYWORDS = [
+    'pgi', 'pfk', 'fba', 'tpi', 'gapdh', 'pyk', 'eno',
+    'cs', 'acont', 'icd', 'akgdh', 'sucoas', 'sdh', 'fum', 'mdh',
+    'ppc', 'pck', 'mae', 'pps',
+    'ack', 'pta', 'ldh', 'adh', 'pfl'
+]
+
+# =============================================================================
+# OPTIMIZATION CONSTRAINTS SLOTS
+# =============================================================================
+
+OPTIMIZATION_CONSTRAINTS = {
+    'min_biomass_rate': 0.05,
+    'max_biomass_rate': 0.9,
+    'glucose_uptake_rate': 10.0,
+    'oxygen_uptake_rate': 20.0,
+    # Use model defaults for maintenance ATP unless explicitly provided
+    'maintenance_atp': None
+}
+
+# =============================================================================
+# VISUALIZATION CONFIGURATION SLOTS
+# =============================================================================
+
+COLOR_SCHEME = {
+    'growth_curve': 'navy',
+    'knockout_effects': 'steelblue',
+    'product_bars': 'lightgreen',
+    'essential': 'red',
+    'non_essential': 'green',
+    'beneficial': 'orange'
+}
+
+PLOT_LABELS = {
+    'main_title': 'Gene Deletion Analysis Results',
+    'knockout_effects': 'Gene Knockout Effect Distribution',
+    'growth_analysis': 'Growth Rate vs Growth Ratio',
+    'product_optimization': 'Beneficial Knockouts by Product',
+    'improvement_distribution': 'Production Improvement Distribution',
+    'essentiality_analysis': 'Gene Essentiality Analysis',
+    'analysis_summary': 'Analysis Summary'
+}
+
+# =============================================================================
+# VALIDATION SLOTS
+# =============================================================================
+
+REQUIRED_REACTIONS = [
+    'EX_glc__D_e',
+    'EX_o2_e'
+]
+
+# Baseline growth rate for knockout analysis (None: compute from model)
+BASELINE_GROWTH_RATE = None
+
+# =============================================================================
+# ERROR HANDLING SLOTS
+# =============================================================================
+
+CONTINUE_ON_MISSING_REACTIONS = True
+SHOW_MISSING_REACTION_WARNINGS = True
+
+# =============================================================================
+# PERFORMANCE SLOTS
+# =============================================================================
+
+MAX_TOP_KNOCKOUTS = 10
+MAX_PRODUCT_CANDIDATES = 100
+SAVE_INTERMEDIATE_RESULTS = True
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    warnings = []
+    
+    # Check new critical parameters
+    if not GENE_KNOCKOUT_LIST:
+        warnings.append("GENE_KNOCKOUT_LIST is empty - will use gene selection strategy instead")
+    
+    if not CARBON_SOURCE_EXCHANGE:
+        errors.append("CARBON_SOURCE_EXCHANGE cannot be empty")
+    
+    if CARBON_UPTAKE_RATE <= 0:
+        errors.append("CARBON_UPTAKE_RATE must be positive")
+    
+    if OXYGEN_AVAILABILITY not in ["aerobic", "anaerobic"]:
+        errors.append("OXYGEN_AVAILABILITY must be 'aerobic' or 'anaerobic'")
+    
+    if OXYGEN_UPTAKE_RATE < 0:
+        errors.append("OXYGEN_UPTAKE_RATE must be non-negative")
+    
+    if MEDIUM_TYPE not in ["minimal", "rich", "custom"]:
+        errors.append("MEDIUM_TYPE must be 'minimal', 'rich', or 'custom'")
+    
+    if ESSENTIALITY_THRESHOLD <= 0:
+        errors.append("ESSENTIALITY_THRESHOLD must be positive")
+    
+    if BASELINE_GROWTH_RATE is not None and BASELINE_GROWTH_RATE < 0:
+        errors.append("BASELINE_GROWTH_RATE must be positive or None")
+    
+    # Check if lists are not empty (for optional parameters)
+    if not TARGET_PRODUCTS:
+        warnings.append("TARGET_PRODUCTS is empty - product optimization will be skipped")
+    if not KEY_REACTIONS:
+        warnings.append("KEY_REACTIONS is empty")
+    if not PATHWAY_KEYWORDS:
+        warnings.append("PATHWAY_KEYWORDS is empty")
+    if not INORGANIC_EXCHANGES:
+        warnings.append("INORGANIC_EXCHANGES is empty - may cause medium issues")
+    
+    # Check if thresholds are positive
+    if LETHAL_THRESHOLD <= 0:
+        errors.append("LETHAL_THRESHOLD must be positive")
+    if SEVERE_EFFECT_THRESHOLD <= 0:
+        errors.append("SEVERE_EFFECT_THRESHOLD must be positive")
+    if MIN_GROWTH_RATE_THRESHOLD < 0:
+        errors.append("MIN_GROWTH_RATE_THRESHOLD must be non-negative")
+    
+    # Check if ratios are in valid range
+    if not (0 < MODERATE_EFFECT_THRESHOLD < 1):
+        errors.append("MODERATE_EFFECT_THRESHOLD must be between 0 and 1")
+    if not (0 < MILD_EFFECT_THRESHOLD < 1):
+        errors.append("MILD_EFFECT_THRESHOLD must be between 0 and 1")
+    
+    # Check if max values are positive
+    if MAX_GENES_TO_ANALYZE <= 0:
+        errors.append("MAX_GENES_TO_ANALYZE must be positive")
+    if MAX_PRODUCT_CANDIDATES <= 0:
+        errors.append("MAX_PRODUCT_CANDIDATES must be positive")
+    if MAX_TOP_KNOCKOUTS <= 0:
+        errors.append("MAX_TOP_KNOCKOUTS must be positive")
+    
+    return errors, warnings
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    errors, warnings = validate_config()
+    return {
+        'context': {
+            'research_focus': USER_RESEARCH_FOCUS,
+            'organism': USER_ORGANISM,
+            'precision_level': USER_PRECISION_LEVEL
+        },
+        'gene_knockout': {
+            'genes': GENE_KNOCKOUT_LIST,
+            'count': len(GENE_KNOCKOUT_LIST)
+        },
+        'medium': {
+            'carbon_source': CARBON_SOURCE_EXCHANGE,
+            'carbon_uptake_rate': CARBON_UPTAKE_RATE,
+            'oxygen_availability': OXYGEN_AVAILABILITY,
+            'oxygen_uptake_rate': OXYGEN_UPTAKE_RATE,
+            'medium_type': MEDIUM_TYPE,
+            'block_alternative_carbons': BLOCK_ALTERNATIVE_CARBON_SOURCES,
+            'inorganic_exchanges': len(INORGANIC_EXCHANGES)
+        },
+        'essentiality': {
+            'essentiality_threshold': ESSENTIALITY_THRESHOLD,
+            'calculate_wt_baseline': CALCULATE_WILDTYPE_BASELINE,
+            'baseline_growth_rate': BASELINE_GROWTH_RATE
+        },
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI
+        },
+        'analysis': {
+            'max_genes_to_analyze': MAX_GENES_TO_ANALYZE,
+            'gene_selection_strategy': GENE_SELECTION_STRATEGY,
+            'focus_pathways': FOCUS_PATHWAYS,
+            'exclude_essential_genes': EXCLUDE_ESSENTIAL_GENES,
+            'min_growth_rate_threshold': MIN_GROWTH_RATE_THRESHOLD
+        },
+        'thresholds': {
+            'lethal_threshold': LETHAL_THRESHOLD,
+            'severe_effect_threshold': SEVERE_EFFECT_THRESHOLD,
+            'moderate_effect_threshold': MODERATE_EFFECT_THRESHOLD,
+            'mild_effect_threshold': MILD_EFFECT_THRESHOLD
+        },
+        'target_products': {
+            'count': len(TARGET_PRODUCTS),
+            'products': list(TARGET_PRODUCTS.keys())
+        },
+        'key_reactions': {
+            'count': len(KEY_REACTIONS),
+            'reactions': KEY_REACTIONS
+        },
+        'pathway_keywords': {
+            'count': len(PATHWAY_KEYWORDS),
+            'keywords': PATHWAY_KEYWORDS
+        },
+        'validation': {
+            'errors': errors,
+            'warnings': warnings
+        }
+    }
+
+if __name__ == "__main__":
+    # Print configuration summary when run directly
+    summary = get_config_summary()
+    print("Gene Deletion Analysis Configuration Summary:")
+    print("=" * 60)
+    
+    for section, config in summary.items():
+        print(f"\n{section.upper()}:")
+        if isinstance(config, dict):
+            for key, value in config.items():
+                print(f"  {key}: {value}")
+        else:
+            print(f"  {config}")
+    
+    errors = summary['validation']['errors']
+    warnings = summary['validation']['warnings']
+    
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  ❌ {error}")
+    
+    if warnings:
+        print(f"\nVALIDATION WARNINGS:")
+        for warning in warnings:
+            print(f"  ⚠️  {warning}")
+    
+    if not errors:
+        print(f"\n✅ Configuration is valid!")
+
+============================================================
+INSTRUCTIONS
+============================================================
+Based on the original request and your understanding, provide a direct answer to the user's question.
+
+REMEMBER:
+- Answer based on the user's request and your knowledge, NOT from configuration values.
+- Configuration file values (like BASELINE_GROWTH_RATE) are setup parameters, not results.
+- Provide your answer through reasoning, not by copying values from the config file.

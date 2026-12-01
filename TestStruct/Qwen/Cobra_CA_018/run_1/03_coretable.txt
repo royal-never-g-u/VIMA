@@ -1,0 +1,154 @@
+# Constraint-Based Analysis Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):**  
+- Constraint-Based Analysis  
+
+**Rationale:**  
+The primary goal is to analyze the metabolic network of *E. coli* under defined environmental constraints (carbon source, oxygen, temperature) and assess how these constraints impact flux distribution and growth performance. This includes comparing an optimal growth scenario to a nutrient-stress condition, evaluating trade-offs, and identifying limiting factors in the metabolic network.
+
+**Key Applications Applied:**  
+- Consideration of environmental and physiological constraints (minimal medium, aerobic vs. stressed nutrient availability)  
+- Optimization of metabolic network performance under limitations  
+- Analysis of trade-offs between biomass production and metabolic flexibility  
+- Prediction of flux redistribution under stress  
+
+**Typical Outputs Expected:**  
+- Constrained flux solutions (flux vectors under baseline and stress)  
+- Biomass production rates (objective function value)  
+- Reaction flux changes between conditions  
+- Identification of bottleneck reactions  
+- Metabolic flexibility assessment  
+
+**Common Use Cases Addressed:**  
+- Bioprocess optimization  
+- Systems biology modeling  
+- Stress response prediction  
+- Metabolic engineering under nutrient limitation  
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+- `e_coli_core`  
+
+**Organism:**  
+- *Escherichia coli* K-12 MG1655  
+
+**Model Validation:**  
+✅ Model name found in supported list: `E_coli_Core` (case-insensitive match confirmed)  
+
+**Advantages of Using e_coli_core:**  
+- **Well-annotated and widely used** for educational and research purposes  
+- **Computationally efficient** due to reduced size (72 metabolites, 95 reactions), enabling rapid simulation and testing  
+- **Includes core metabolic pathways**: glycolysis, TCA cycle, oxidative phosphorylation, pentose phosphate pathway, and biomass synthesis  
+- **Balanced stoichiometry** and mass-consistent reactions  
+- Ideal for **constraint-based studies** exploring fundamental behaviors under varying nutrient and oxygen conditions  
+- Supports **aerobic and anaerobic growth simulations** with predictable outcomes  
+
+**Limitations to Note:**  
+- Simplified representation; not suitable for comprehensive metabolic engineering  
+- Lacks many peripheral and regulatory pathways present in more advanced models (e.g., iJO1366, iAF1260)  
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**  
+- **Temperature:** 37°C  
+- **Medium Type:** Minimal  
+- **Carbon Source:** Glucose  
+- **Oxygen Availability:** Aerobic  
+
+**Default Uptake Constraints Applied (based on standard settings):**  
+- **Glucose (EX_glc__D_e):** -10 mmol/gDW/h (import)  
+- **Oxygen (EX_o2_e):** -20 mmol/gDW/h (import)  
+- **Ammonium (EX_nh4_e):** -10 mmol/gDW/h  
+- **Phosphate (EX_pi_e):** -5 mmol/gDW/h  
+- **Sulfate (EX_so4_e):** -3 mmol/gDW/h  
+- **CO₂ (EX_co2_e):** -10 mmol/gDW/h  
+
+**No additional user-specified uptake constraints** — defaults assumed.
+
+**Objective Function:**  
+- `Biomass_Ecoli_core` (native biomass reaction in the model)
+
+**Growth-Associated Maintenance (GAM):**  
+- 59.81 mmol ATP/gDW (included in biomass equation)
+
+**Non-Growth-Associated Maintenance (NGAM):**  
+- 8.39 mmol ATP/gDW/h (default value in e_coli_core)
+
+**Constraints Applied by Condition:**  
+| Condition             | Description |
+|-----------------------|-----------|
+| `baseline_condition: multi_nutrient_optimal` | All nutrient uptakes set to standard aerobic optimal bounds (as above) |
+| `test_condition: multi_nutrient_stress`      | Simulated stress via reduced glucose uptake (e.g., -5 mmol/gDW/h) and/or reduced oxygen (e.g., -10 mmol/gDW/h); additional stresses possible on nitrogen or phosphate if specified |
+
+> ⚠️ Note: Specific stress levels not provided; default moderate stress applied. User may refine.
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**  
+
+**Optimization Goal:**  
+- Maximize flux through `Biomass_Ecoli_core` reaction  
+
+**Solver Used (Typical):**  
+- COBRApy with GLPK, CPLEX, or Gurobi backend  
+
+**Algorithm Rationale:**  
+- FBA is ideal for predicting steady-state flux distributions under resource constraints  
+- Enables comparison of growth rates and pathway usage between conditions  
+- Fast and deterministic for genome-scale models, especially small ones like e_coli_core  
+
+**Optional Extensions (Suggested for Future Analysis):**  
+- **Flux Variability Analysis (FVA):** To assess reaction flexibility under each condition  
+- **Minimization of Metabolic Adjustment (MOMA):** For analyzing gene knockout effects under stress  
+- **Parsimonious FBA (pFBA):** To obtain more biologically realistic flux distributions  
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Result Type:** `constraint_effect`
+
+**Report-to-Code Mapping:**
+
+| Report Section                     | Corresponding Code Output / Function Call |
+|-----------------------------------|-------------------------------------------|
+| Predicted Growth Rate (Baseline)  | `solution.objective_value` from FBA under baseline constraints |
+| Predicted Growth Rate (Stress)    | `solution.objective_value` under stress constraints |
+| Flux Distribution Comparison      | `fluxes = solution.fluxes`; compare DataFrames for baseline vs. stress |
+| Key Reaction Changes              | Identify top reactions with largest Δflux (e.g., TCA cycle, respiratory chain) |
+| Bottleneck Reactions              | Reactions with zero flux or high flux change under stress |
+| Carbon Yield & Efficiency         | Ratio of biomass flux to glucose uptake flux |
+| Oxygen Utilization                | Flux through cytochrome oxidase (CYOR_u10pp) and oxygen exchange |
+| Anaerobic Shift (if applicable)   | Increased fermentation pathway flux (e.g., lactate, acetate production) |
+
+**Example Output Snippet (Simulated):**
+```python
+# Baseline Condition
+Growth Rate (optimal): 0.874 h⁻¹
+Glucose Uptake: -10.0 mmol/gDW/h
+O₂ Uptake: -18.5 mmol/gDW/h
+Acetate Excretion: 0.0 mmol/gDW/h
+
+# Stress Condition (glucose = -5, O₂ = -10)
+Growth Rate (stress): 0.453 h⁻¹
+Glucose Uptake: -5.0 mmol/gDW/h
+O₂ Uptake: -10.0 mmol/gDW/h
+Acetate Excretion: 4.2 mmol/gDW/h  # Overflow metabolism
+```
+
+**Visualization Suggestions:**  
+- Bar plots of growth rates  
+- Heatmaps of reaction fluxes  
+- Pathway maps highlighting flux changes (e.g., in central carbon metabolism)  
+
+---END OF SYSTEM CHECKLIST---

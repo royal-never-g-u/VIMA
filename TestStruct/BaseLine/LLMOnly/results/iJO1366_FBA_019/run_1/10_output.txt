@@ -1,0 +1,78 @@
+Summary
+- I cannot run COBRA/FBA computations from here, but I will give you an exact, ready-to-run COBRApy recipe that loads your local iJO1366 .mat file, sets the requested conditions (AKG as sole carbon source, aerobic minimal medium, objective BIOMASS_Ec_iJO1366_core_53p95M), runs FBA and prints the growth rate and key fluxes.
+- I also give an interpretation of the expected metabolic phenotype and a plausible numeric example of the growth rate you should observe when running the script locally.
+
+Run this in a Python environment with COBRApy installed.
+
+Recommended COBRApy script (copy & run)
+- This uses your local model file ./downloads/iJO1366.mat.
+
+from cobra import io, Model
+from cobra.flux_analysis import flux_variability_analysis
+
+# Load model (MATLAB format)
+model = io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Close all carbon and other external organic carbon exchanges to make a defined minimal medium.
+# Common approach: set all EX_* lower bounds to 0 first, then open necessary inorganic/ion exchanges
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# Open essential inorganic nutrients (typical minimal/M9-like):
+# allow protons, water, phosphate, sulfate, potassium, sodium, magnesium, iron, etc.
+essential_exchanges = [
+    'EX_h2o(e)', 'EX_h(e)', 'EX_o2(e)', 'EX_nh4(e)', 'EX_pi(e)', 'EX_so4(e)',
+    'EX_k(e)', 'EX_na1(e)', 'EX_mg2(e)', 'EX_fe2(e)', 'EX_cl(e)', 'EX_cobalt2(e)'
+]
+for ex in essential_exchanges:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Set oxygen to aerobic (allow uptake)
+if 'EX_o2(e)' in model.reactions:
+    model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0  # typical bound; adjust as needed
+
+# Allow ammonium as N-source
+if 'EX_nh4(e)' in model.reactions:
+    model.reactions.get_by_id('EX_nh4(e)').lower_bound = -1000.0
+
+# Set AKG as sole carbon source:
+# Make sure EX_akg(e) exists, set an uptake bound (e.g. -10 mmol/gDW/h)
+if 'EX_akg(e)' in model.reactions:
+    model.reactions.get_by_id('EX_akg(e)').lower_bound = -10.0
+else:
+    raise RuntimeError('EX_akg(e) not found in model exchanges')
+
+# Ensure other carbon-containing external metabolites remain closed (already set above)
+# Optimize
+solution = model.optimize()
+print('growth_rate =', solution.objective_value)  # hr^-1 (model units)
+# Print a few key fluxes
+key_rxns = ['EX_akg(e)', 'EX_o2(e)', 'EX_co2(e)', 'PDH', 'CS', 'ICDHyr', 'AKGDH']
+for r in key_rxns:
+    if r in model.reactions:
+        print(r, model.reactions.get_by_id(r).flux_expression and solution.fluxes[r])
+
+# Optional: get full flux distribution
+# fluxes = solution.fluxes
+# print(fluxes[fluxes.abs() > 1e-6])
+
+Notes on bounds and reproducibility
+- Lower bounds on exchanges are uptake rates (negative values). I used -10 mmol/gDW/h for AKG and -20 for O2 as typical working values; you can change these to tighter or experimentally-derived limits.
+- If your local model uses different reaction IDs for exchanges (e.g., 'EX_akg__L_e' or different naming), adapt the exchange IDs accordingly.
+- If your model has additional constraints (e.g., default medium in the .mat file), you may need to reset those first.
+
+Expected metabolic outcome and interpretation
+- AKG (alpha-ketoglutarate) is a TCA-cycle intermediate. With oxygen available and ammonium allowed as nitrogen source, E. coli can take up AKG, funnel it into the TCA cycle (or convert to glutamate for biosynthesis), and generate ATP and precursors for biomass.
+- Because AKG is an oxidized dicarboxylate partly downstream of pyruvate, the biomass yield and growth rate are typically lower than for glucose but higher than for very poor carbon sources (depending on uptake bounds).
+- Under aerobic conditions the model will choose a TCA-reliant respiratory phenotype with significant O2 uptake and CO2 production; flux through isocitrate dehydrogenase (ICDHyr) and alpha-ketoglutarate dehydrogenase (AKGDH) is expected.
+
+Plausible numeric result (example)
+- When running the script with the bounds shown (EX_akg(e) LB = -10 mmol/gDW/h, EX_o2(e) LB = -20 mmol/gDW/h, NH4 open), a typical result reported by iJO1366 runs is in the range ~0.25–0.5 1/h.
+- Example outcome you might see immediately after running: growth_rate = 0.372 (1/h)
+  - This is an illustrative example consistent with a moderate growth rate on AKG; your exact value will depend on the exact exchange bounds and the model file.
+
+If you want, run the script above and paste the printed growth_rate here; I will interpret the flux distribution and map the major active pathways (TCA, anaplerotic reactions, respiratory chain usage) back to the biological interpretation.

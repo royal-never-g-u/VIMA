@@ -1,0 +1,151 @@
+Part 1 — User-facing dialogue (questions & guidance)
+
+Thanks — I have the details you provided. I can prepare a complete, reproducible experimental plan and the code you can run locally (e.g., COBRApy) to determine whether b0116 is essential in the E_coli_Core model under your specified conditions.
+
+Before I produce the final plan and runnable script, please confirm the following items (I propose sensible defaults when you haven't specified values):
+
+1) Uptake (exchange) bounds
+   - I will assume standard default uptake bounds unless you tell me otherwise:
+     - Glucose uptake = -10 mmol/gDW/h
+     - Oxygen uptake = -20 mmol/gDW/h
+     - All other external metabolites unconstrained except the minimal medium (allow only required ions/vitamins). 
+   - Confirm these defaults or provide alternate uptake rates (glucose and O2).
+
+2) Model name
+   - You specified "e_coli_core". The available model in my valid-model list is "E_coli_Core". Confirm I should use E_coli_Core (this is the canonical core E. coli model).
+
+3) GAM/NGAM and model defaults
+   - Shall I use the model's built-in maintenance parameters (GAM/NGAM) as-is? If you want specific values, provide them.
+
+4) Output/report format
+   - I will produce:
+     - WT growth rate (1/hr)
+     - KO growth rate (1/hr)
+     - Growth ratio (KO / WT)
+     - Essentiality call using your threshold (essential if KO growth < 0.01 1/hr)
+     - List of reactions associated with b0116 and which are constrained
+     - Flux distributions (WT and KO) — full vector or top changed reactions
+   - Confirm this is sufficient, or tell me if you need additional outputs (FVA, MOMA, reaction-level flux changes, plots).
+
+5) Execution method
+   - I cannot execute the simulation in this chat. I will provide:
+     - A clear experimental plan and the exact COBRApy (Python) script you can run locally to get the result.
+     - Instructions to interpret the outputs and how to map the essentiality threshold.
+
+If you confirm (or supply alternate values for uptake/O2/GAM/NGAM), I will (A) finalize the SYSTEM CHECKLIST below with those choices and (B) provide the ready-to-run COBRApy script and the exact interpretation steps to determine essentiality.
+
+Which option do you choose for uptake/O2 and GAM/NGAM: accept the defaults I proposed, or give alternate values now?
+
+---SYSTEM CHECKLIST---
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (selected): Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism.
+
+- Key Applications (relevant to this experiment):
+  - Identify whether a single gene (b0116) is essential for growth.
+  - Predict impact of the knockout on biomass production.
+  - List reactions affected by the gene deletion and alternative pathways activated.
+
+- Typical Outputs requested:
+  - Wild-type growth rate (1/hr)
+  - Knockout growth rate (1/hr)
+  - Essentiality call (essential/non-essential) using threshold 0.01 1/hr
+  - List of reactions associated with the deleted gene
+  - Flux distributions (WT and KO), optionally top changed reactions
+
+- Experiment summary (as supplied):
+  - Organism: Escherichia coli K-12
+  - Task: Determine essentiality of gene b0116 in E_coli_Core model
+  - Expected result type: essentiality (compare growth rate WT vs KO)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model selected: E_coli_Core (confirmed available in the valid-model list)
+  - Note: user wrote "e_coli_core"; matched to "E_coli_Core".
+
+- Rationale (user provided / implied):
+  - Using a core E. coli model for fast, focused knockout analysis on central metabolism.
+
+- Advantages of E_coli_Core for this task:
+  - Small, curated core network focusing on central carbon metabolism and biomass — fast FBA solves.
+  - Good for single-gene knockout and teaching/examples; reactions and genes are simple to trace.
+  - Less computational complexity and ambiguity compared to genome-scale reconstructions, making interpretation of single-gene effects straightforward.
+
+# Section 3: Parameter Configuration (Optional / user-supplied + proposed defaults)
+
+User-supplied experimental conditions:
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C
+- Uptake constraints: None specified by user
+- Computational parameters:
+  - Objective: maximize biomass production
+  - Objective function: Biomass_Ecoli_core
+  - Optimization method: FBA
+  - essentiality_threshold: 0.01 1/hr
+  - gene_knockout: b0116
+  - method: delete gene and constrain associated reactions to zero
+
+Proposed default model parameters (please confirm or overwrite):
+- Exchange bounds (suggested defaults):
+  - EX_glc_e (glucose): lower bound = -10 mmol/gDW/h (uptake), upper bound = 1000 (secretion)
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/h (uptake), upper bound = 1000
+  - All other EX_...: set to 0 (closed) except essential ions/vitamins required by the core model
+- Maintenance parameters:
+  - Use model-default GAM and NGAM (no override) unless user provides numeric values.
+- Gene deletion implementation:
+  - Identify reactions associated with gene b0116 via GPR rules; constrain those reactions' flux bounds to 0 (both lb and ub = 0).
+
+Notes / Questions for user:
+- Confirm uptake bounds (glucose = -10, O2 = -20) or provide other values.
+- Confirm to use model-default GAM/NGAM or provide explicit values.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming to maximize Biomass_Ecoli_core.
+- Gene knockout algorithm: single-gene deletion by constraining all reactions associated via GPR to zero flux.
+- Optional complementary analyses (recommendations):
+  - Flux Variability Analysis (FVA) on WT and KO to identify alternate flux ranges.
+  - SingleGeneDeletion batch for confirmation / reproducibility.
+  - MOMA (Minimization of Metabolic Adjustment) if you want to model immediate post-knockout flux adjustment (non-optimal re-optimisation).
+  - Growth ratio calculation: mu_KO / mu_WT.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and exact corresponding code outputs:
+- WT growth rate
+  - Code output: objective_value from FBA on original model (units 1/hr)
+- KO growth rate
+  - Code output: objective_value from FBA after setting associated reaction bounds to zero
+- Growth ratio and essentiality call
+  - Compute: growth_ratio = mu_KO / mu_WT (or simply compare mu_KO to threshold)
+  - Essential if mu_KO < essentiality_threshold (0.01 1/hr) — else non-essential.
+- Affected reactions
+  - Code output: list of reactions with altered bounds (reactions associated with b0116) and any reactions that become blocked.
+- Flux distributions (WT and KO)
+  - Code output: flux vector from solver for each model state (can export as TSV/CSV).
+- Additional outputs (optional)
+  - FVA ranges, list of changed top fluxes, plots (barplots of flux changes), SBML/JSON model snapshots.
+
+Next steps / Actions required from user:
+- Confirm uptake/O2 bounds or provide alternate numbers.
+- Confirm use of model-default maintenance parameters.
+- Confirm you want the runnable COBRApy script and instructions to execute locally.
+- If you want, provide local environment preferences (COBRApy version, solver e.g., glpk/cbc/gurobi).
+
+If you confirm the defaults above, I will:
+- Provide the finalized plan plus a ready-to-run COBRApy script that:
+  - Loads E_coli_Core
+  - Sets exchange bounds and objective
+  - Solves WT FBA
+  - Performs the knockout for b0116 (constrains associated reactions to zero)
+  - Solves KO FBA
+  - Computes growth rates, growth ratio, and essentiality call
+  - Exports the relevant results (fluxes, affected reactions)
+
+--- End of SYSTEM CHECKLIST ---

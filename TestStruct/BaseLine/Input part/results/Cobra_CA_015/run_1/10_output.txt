@@ -1,0 +1,85 @@
+Summary / assumptions
+- I will treat the nitrogen source as ammonium (EX_nh4_e).
+- I assume a glucose-limited, aerobic minimal medium. To make the comparison concrete I use the following working bounds (please confirm or change these if you want me to run the model):
+  - Glucose uptake: EX_glc__D_e = -10 mmol/gDW/h
+  - Oxygen uptake: EX_o2_e = -20 mmol/gDW/h
+  - Baseline nitrogen (nitrogen_moderate): EX_nh4_e = -10 mmol/gDW/h
+  - Test nitrogen (nitrogen_minimal): EX_nh4_e = -1 mmol/gDW/h
+- Objective: maximize Biomass_Ecoli_core.
+
+If you want different numeric bounds, tell me and I will adapt the analysis. Below I give the exact analysis plan, the expected (qualitative) results and interpretation, and the outputs you should collect for a formal constraint-effect report.
+
+Analysis plan (steps to run)
+1. Load the e_coli_core model and set the objective to Biomass_Ecoli_core.
+2. Apply environment/exchange bounds for the baseline scenario:
+   - Set EX_glc__D_e and EX_o2_e to the chosen uptake limits.
+   - Set EX_nh4_e = baseline (nitrogen_moderate).
+   - Close (or leave at model defaults) other carbon sources per minimal medium.
+3. Run FBA and record:
+   - Optimal objective value (biomass growth rate).
+   - Full flux vector.
+   - Dual/shadow price for the ammonium metabolite or ammonium exchange (if solver provides).
+4. Repeat with EX_nh4_e = test (nitrogen_minimal). Run FBA and record same outputs.
+5. Compute constraint effect metrics:
+   - Absolute and percent change in biomass (test vs baseline).
+   - Identify top reactions with largest absolute flux change (e.g., top 10).
+   - For a set of reactions of interest (nitrogen assimilation: GLUDy, GLNS, Gln transport; amino acid biosynthesis; central carbon: PFK, PYK, PDH, CS, AKGDH; excretion: EX_ac_e), compute flux difference and relative change.
+6. Optional: run FVA (flux variability analysis) for the reactions above under both conditions to assess alternate pathways and robustness; compute shadow prices / reduced costs for EX_nh4_e and biomass to quantify marginal value of ammonia.
+7. Summarize pathway-level effects and biological interpretation.
+
+Expected qualitative results and mechanistic interpretation
+1. Biomass decrease under nitrogen limitation
+   - Reducing the allowable NH4 uptake from a “moderate” to a “minimal” rate will reduce the maximal biomass flux (objective). Ammonium is a direct precursor for amino acids and nucleotides; when its uptake becomes limiting, biomass production is constrained.
+   - The biomass change will typically be substantial and monotonic with the NH4 bound: the tighter the NH4 bound, the lower the achievable growth rate.
+
+2. Direct effects on nitrogen assimilation pathways
+   - Flux through ammonium uptake (EX_nh4_e) will saturate the imposed upper bound in both conditions (i.e., uptake equals the bound).
+   - Fluxes through ammonium assimilation reactions (e.g., glutamate dehydrogenase GLUDy, glutamine synthetase GS/GLNS or equivalent reactions in the core model) will drop in the low-N condition. These reactions are bottlenecks connecting inorganic N to biomass precursors, so their reduced flux is the proximate cause of lower biomass.
+
+3. Downstream reductions in biosynthetic pathways
+   - Flux into amino-acid biosynthesis branches (especially glutamate/glutamine-derived amino acids: proline, arginine, histidine, etc.) will decline.
+   - Nucleotide and protein precursor fluxes will be reduced because they depend on N-containing building blocks.
+
+4. Redistribution of carbon flux
+   - With the same glucose uptake but reduced ability to assimilate N, carbon that would have been channeled into biomass precursors is left in central metabolism. Depending on the model constraints, the network may:
+     - Increase respiration (TCA and electron transport) to oxidize excess reducing equivalents (so oxygen consumption per glucose may increase); or
+     - Divert carbon to secreted products (e.g., acetate) if overflow pathways are available and energetically favorable.
+   - The exact direction (more respiration vs more excretion) depends on model stoichiometry and ATP/maintenance requirements. In many aerobic FBA solutions under N-limitation the model increases energy-generating fluxes (TCA, oxidative phosphorylation) relative to biosynthesis.
+
+5. Shadow price / dual values
+   - The dual (shadow) price associated with ammonium will indicate its marginal value to the objective: ammonium scarcity produces a non-zero shadow price, indicating biomass would increase if additional NH4 were available.
+   - Sign convention: typically a positive marginal value for added NH4 (or a negative reduced cost depending on solver sign) signals it is a limiting resource for growth.
+
+6. Pathway-level key reactions to report
+   - Ammonium uptake (EX_nh4_e)
+   - GLUDy (glutamate dehydrogenase) and GLNS (glutamine synthetase)
+   - Key amino-acid branch reactions (e.g., reactions making glutamate-derived amino acids)
+   - Central carbon: PFK, PYK, PDH, CS, AKGDH
+   - ATP maintenance (ATPM) — may take a relatively larger share of flux under low growth
+   - Exchange reactions for acetate (EX_ac_e) and CO2 (EX_co2_e) to observe carbon excretion shifts
+   - Respiratory electron transport reactions (NADH dehydrogenase, cytochrome oxidase equivalents)
+
+Concrete outputs to collect for the report
+- Baseline (nitrogen_moderate): biomass objective value (hr^-1), flux vector.
+- Test (nitrogen_minimal): biomass objective value, flux vector.
+- Delta biomass = test - baseline, and percent change.
+- Table of top 10 reactions by absolute flux change (reaction id, baseline flux, test flux, delta, subsystem).
+- Shadow price for NH4 (and for biomass if available).
+- FVA ranges for selected reactions (baseline vs test) to show pathway flexibility.
+- Short interpretive summary: which pathways lost flux, which gained, and how that maps to physiology.
+
+Mapping back to the provided interpretation (CoreTable)
+- CoreTable expected outputs included constrained flux solutions, trade-off analyses and regulatory impact assessments. The above plan gives precisely those outputs: constrained FBA solutions under two nitrogen constraints, delta flux analysis to reveal trade-offs (growth vs respiration / excretion), and shadow prices to quantify the regulatory/physiological impact of N limitation.
+- CoreTable suggested focusing on nitrogen assimilation and central metabolism; the recommended reactions and pathways to inspect match that intention.
+
+Suggested next steps / choices for me
+- I can run this analysis and produce numerical results (biomass values, reaction lists, FVA tables and shadow prices) if you confirm:
+  - Use of the local model file ./downloads/e_coli_core.mat, and
+  - The numeric uptake bounds above (or provide alternatives).
+- Also tell me whether you want the optional FVA and essentiality analyses included.
+
+If you confirm those items I will run the analyses and return:
+- A concise results table (baseline vs test biomass and percent change),
+- Top changed reactions with interpretation,
+- Shadow prices and FVA summaries,
+- A brief written biological interpretation tying results to nitrogen limitation physiology.

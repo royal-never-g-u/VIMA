@@ -1,0 +1,27 @@
+Short answer — conditional:
+- If the iJO1366 model already contains an extracellular exchange and a transport/uptake pathway for the dipeptide L-ala-L-glu (i.e., an EX reaction for the dipeptide plus a functional transporter/peptidase to yield alanine and glutamate intracellularly), then the model will predict growth under aerobic minimal conditions because alanine and glutamate can be catabolized to central metabolites (pyruvate and α‑ketoglutarate) and support biomass formation.  
+- If the model does not contain an exchange/transport reaction for L-ala-L-glu, it will predict no growth unless you add or enable uptake (or instead permit uptake of free L‑alanine and L‑glutamate).
+
+Reasoning (concise):
+- Metabolic feasibility: Alanine → pyruvate and glutamate → α‑ketoglutarate feed glycolysis/TCA and provide carbon, reducing power and precursors; under aerobic conditions these can support biosynthesis and ATP generation. So biologically E. coli can grow on mixtures of alanine and glutamate as sole carbon sources.
+- Model dependency: The iJO1366 prediction depends on whether the specific dipeptide exchange/transport and intracellular peptidase reactions are present and enabled. Some reconstructions include dipeptide transport (e.g., Dpp system) and dipeptide exchange reactions; others do not expose all peptide exchanges by default. If the dipeptide cannot enter the model, biomass flux will remain zero.
+- Practical constraints: Also ensure inorganic nutrients typical of minimal medium (H2O, PO4, SO4, NH4 or allow dipeptide as N source) and a nonzero O2 uptake bound are open in the model; otherwise lack of nutrients or oxygen can also prevent growth.
+
+How you (or I) can confirm with the iJO1366 model
+1) Quick checks in the cobra model:
+   - Search for an exchange reaction for the dipeptide (names to try): substrings like "ala", "glu", "ala__glu", "alaLglu", "lalaglu", or explicit "EX_" reactions. Also search for Dpp/opp transporter reactions or peptidase activities.
+   - If Exchange exists: set its lower bound to a negative uptake (e.g., -10 mmol/gDW/h) and set an aerobic O2 uptake (e.g., EX_o2_e lb = -20) and run model.optimize(). If objective_value > 1e-6 → growth predicted.
+   - If Exchange missing: either add an exchange + transport + intracellular peptidase (split dipeptide → ala + glu) or allow uptake of EX_ala__L_e and EX_glu__L_e and rerun FBA.
+
+2) Suggested minimal code snippet (for you to run locally):
+   - load model (cobra.io.load_matlab_model or load_model), inspect reaction ids containing "ala" or "glu" or "pep".
+   - if you find an exchange reaction id ex_id for L‑ala‑L‑glu: model.reactions.get_by_id(ex_id).lower_bound = -10
+   - set O2 uptake: model.reactions.get_by_id("EX_o2_e").lower_bound = -20
+   - optimize: sol = model.optimize(); check sol.objective_value and sol.fluxes["EX_o2_e"], sol.fluxes[ex_id]
+
+If you want, I can:
+- run this check and report the numeric biomass flux and the active exchange/transport reactions (I can execute the model if you permit me to run code or confirm that I should use the local ./downloads/iJO1366.mat file), or
+- prepare a ready-to-run Python script that performs the checks, attempts automatic detection of the correct exchange for L‑ala‑L‑glu, and returns growth/no-growth plus diagnostics.
+
+Recommendation
+- If your goal is a definitive prediction now, allow me to run the model (I will: 1) detect/enable the L‑ala‑L‑glu exchange if present, 2) set aerobic minimal medium bounds, 3) run FBA and report the biomass flux). Otherwise, enable uptake of free L‑alanine and L‑glutamate in the model as a quick test — growth is expected in that case.

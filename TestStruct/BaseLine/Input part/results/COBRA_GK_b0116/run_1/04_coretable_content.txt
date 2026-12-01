@@ -1,0 +1,75 @@
+# Experimental Plan — Metabolic Modeling Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Type: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications:
+  - Identify essential and non-essential genes for survival
+  - Analyze impact of gene knockout on metabolite synthesis and growth
+  - Predict synthetic lethality and alternative pathways
+- Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+- Confirmed by user: Yes (user requested gene knockout analysis for b0116)
+- Essentiality determination rule: Compare WT and KO growth rates; gene is essential if KO growth < essentiality_threshold (0.01 1/hr)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: e_coli_core
+- Validated against available list: E_coli_Core is in the Valid Models list (case-insensitive match to user input)
+- Confirmed selection: pending user confirmation (model is available and acceptable)
+- Rationale / Advantages of E_coli_Core (internal knowledge):
+  - Small, well-curated core model capturing central carbon metabolism and biomass reaction
+  - Fast to simulate — ideal for single-gene knockouts and teaching/quick testing
+  - Good for assessing essentiality under minimal aerobic glucose conditions
+  - Less complexity than genome-scale reconstructions, reducing ambiguity in gene–reaction mapping
+- Local model file path (user-provided): ./downloads/e_coli_core.mat
+
+Section 3: Parameter Configuration (Optional) — current state
+- Organism: Escherichia coli K-12 (user provided)
+- Carbon source: glucose (user provided)
+- Oxygen availability: aerobic (user provided)
+- Medium type: minimal (user provided)
+- Temperature: 37°C (provided; not used directly in FBA)
+- Uptake constraints: No explicit uptake constraints specified by user
+  - Pending decision: use model default exchange bounds or specify glucose uptake (suggest default commonly used: glucose uptake = -10 mmol·gDW^-1·hr^-1). Please confirm.
+- Maintenance parameters:
+  - GAM / NGAM: not provided — using model defaults unless user supplies values
+- Objective: maximize biomass production
+- Objective function name: Biomass_Ecoli_core (user provided)
+- essentiality_threshold: 0.01 1/hr (user provided)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA) (user specified)
+- Gene knockout method: delete gene and constrain associated reactions to zero (user specified)
+- Implementation plan in COBRApy:
+  - Load model via cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  - Set objective to Biomass_Ecoli_core
+  - WT solution: model.optimize()
+  - Gene deletion: cobra.manipulation.delete_model_genes(model_copy, ['b0116']) or manual constraint to zero for associated reactions
+  - KO solution: ko_model.optimize()
+  - Compute growth rates and compare to threshold
+- Optional additional analyses (not requested, offered as extensions):
+  - Flux Variability Analysis (FVA) on reactions associated with the gene
+  - Reaction-level flux comparisons pre/post KO
+  - Single and double knockout scanning for synthetic lethality
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  - WT growth rate — model.optimize().objective_value
+  - KO growth rate — ko_model.optimize().objective_value
+  - Essentiality call — comparison of KO_growth < essentiality_threshold => "essential" else "non-essential"
+  - Reactions associated with gene — gene.reactions or printed list via model.genes.get_by_id('b0116').reactions
+  - Flux table — {reaction.id: flux} from solution.fluxes for WT and KO
+  - If requested: list of changed reactions and their flux deltas
+- Expected final deliverable: short report containing
+  - WT growth rate (1/hr)
+  - KO growth rate (1/hr)
+  - Essentiality classification (essential / non-essential)
+  - List of reactions disabled by the gene deletion and any alternative flux rerouting observed
+
+Notes and next actions (for the user)
+- I cannot execute the local file from here. To proceed, please select:
+  A) I will run a supplied COBRApy script locally (I will give it to you) — fastest option
+  B) I want a script that downloads the model from BiGG instead
+  C) I will run specific commands manually and paste results back for interpretation
+- Also confirm glucose uptake bound (model default or numeric value).
+
+Once you reply with the above choices, I will produce the exact COBRApy script and the expected interpretation logic, or wait for your pasted outputs to classify b0116 as essential/non-essential.

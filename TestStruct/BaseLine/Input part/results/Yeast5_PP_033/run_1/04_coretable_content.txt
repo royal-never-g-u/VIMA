@@ -1,0 +1,107 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (user-selected / inferred): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Provided experiment classification: Phenotype Prediction (selected by user)
+  - User-provided experimental context:
+    * Organism: Saccharomyces cerevisiae BY4741
+    * Carbon source: glucose
+    * Oxygen availability: aerobic
+    * Medium type: minimal
+    * Temperature: 30°C
+    * Uptake constraints: glutamic acid supplementation: absent (minimal medium lacking glutamic acid)
+    * gene_knockout: YOL121C
+    * Objective: maximize biomass production
+    * Objective function (user-specified): BIOMASS_SC5_notrace
+    * Optimization method: FBA
+    * Expected result type: growth_phenotype
+
+Notes / Questions (to be resolved before run):
+- Confirm whether BIOMASS_SC5_notrace exists in the chosen model (see Section 2).
+- Confirm biomass flux threshold to call "growth" vs "no growth" (default proposed: >1e-6 or >=0.01).
+- Confirm exchange reaction ID(s) for glucose, oxygen, and glutamate in the chosen model or allow automatic mapping.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Requested model: Yeast5
+  - Status: NOT SUPPORTED (Yeast5 is not in the list of Valid Models)
+  - Action: Suggest alternative model(s) for Saccharomyces cerevisiae from Valid Models list.
+
+- Recommended substitute model: iMM904
+  - Reasoning / advantages:
+    * iMM904 is a well-established genome-scale model for Saccharomyces cerevisiae, widely used for phenotype prediction and gene knockout studies.
+    * It is available in BiGG and compatible with COBRApy's model loader for automatic download.
+    * iMM904 contains comprehensive GPRs (gene–protein–reaction rules) which facilitates gene knockout simulations using systematic yeast gene names (e.g., YOL121C) in many cases.
+    * Good community support and documentation; many prior phenotype-prediction studies use iMM904 as a baseline.
+  - Status of selection: Pending user confirmation (user must approve substitution of Yeast5 → iMM904).
+  - If user declines iMM904, alternative suggestions from the Valid Models list can be provided (user must specify).
+
+- Model mapping considerations:
+  * Biomass reaction name/ID: user requested BIOMASS_SC5_notrace — must be mapped/confirmed with iMM904's biomass reaction ID.
+  * Exchange reaction IDs: may differ between Yeast5 and iMM904; plan includes auto-detection of likely exchange reactions (search by metabolite name substrings like 'glc', 'o2', 'glu', 'glutamate') unless user supplies IDs.
+
+Section 3: Parameter Configuration (Optional — fill if user confirms)
+
+- Provided / proposed parameter values:
+  * Growth medium: minimal (only minimal ions and water + glucose as carbon source)
+  * Glucose uptake bound (suggested default): -10 mmol/gDW/hr (lower bound = uptake)
+  * Oxygen uptake bound (suggested default for aerobic): -20 mmol/gDW/hr (or unconstrained negative bound to allow respiration)
+  * Glutamic acid availability: False → set EX_glu... exchange flux = 0 (closed). Exact exchange ID(s) to close: to be confirmed (e.g., EX_glu__L_e, EX_glutamate_e).
+  * Objective: maximize biomass reaction (user-provided ID BIOMASS_SC5_notrace) — to be mapped/confirmed in chosen model.
+  * Gene knockout implementation: full knockout of gene YOL121C via model.gene (remove/gene.knock_out or set associated reactions to 0 according to GPR logic). Confirm gene ID mapping.
+  * Maintenance parameters (GAM/NGAM): keep model defaults unless user requests adjustment for 30°C.
+
+- Items requiring user confirmation:
+  * Accept default uptake bounds for glucose and oxygen? (yes/no or supply numeric values)
+  * Provide exact exchange reaction IDs for glucose, oxygen, glutamate if known.
+  * Confirm biomass reaction ID to use in iMM904 or allow automatic best-match mapping.
+  * Confirm gene systematic names mapping for YOL121C in the selected model.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms requested / planned:
+  * Primary method: Flux Balance Analysis (FBA) — maximize biomass reaction.
+  * Optional additional analyses (user can request):
+    - Flux Variability Analysis (FVA) to evaluate alternative flux ranges for biomass/supporting reactions.
+    - Single gene deletion simulation (already requested for YOL121C).
+    - MOMA (Minimization of Metabolic Adjustment) if the user wants knockouts evaluated under a non-optimal post-knockout assumption.
+  - Current selection: FBA with single gene knockout of YOL121C.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Desired report contents (user-specified / suggested):
+  * Growth phenotype decision (grow / no grow) derived from biomass flux value.
+    - Mapping: if optimized BIOMASS reaction flux > threshold → "growth". Default threshold proposed: 1e-6 (numeric) or a practical threshold (e.g., >=0.01 1/hr). User choice required.
+  * Predicted growth rate: numeric biomass flux (units: 1/hr or model units).
+  * Optimization solver status: optimal / infeasible / unbounded.
+  * Flux distribution (full or filtered list of key reactions).
+  * Confirmation that glutamate exchange is closed and that YOL121C was knocked out.
+  * If growth is not possible: list of reactions/precursors missing or blocked, and brief mechanistic explanation (e.g., essential pathway requiring glutamate).
+  * If requested: essential gene list including YOL121C consequence, and suggested compensatory pathways.
+
+- Mapping between code outputs and report sections:
+  * COBRApy optimization result -> solution.objective_value → used for growth phenotype decision and reported growth rate.
+  * solution.status -> solver status reported.
+  * solution.fluxes -> flux distribution for report.
+  * gene knockout procedure -> simulation before/after biomass comparison and gene essentiality call.
+  * Exchange reaction bounds -> used to define nutrient availability and to be explicitly recorded in the report.
+
+Next actions / checklist for user:
+1. Confirm substitution: Use iMM904 instead of Yeast5? (required to proceed)
+2. Confirm or provide:
+   - Biomass reaction ID in iMM904 (or allow automatic mapping)
+   - Exchange reaction IDs or accept defaults/glucose = -10, oxygen = -20, glutamate closed
+   - Confirm gene ID mapping for YOL121C or allow me to search in the model
+   - Growth threshold to call "growth"
+   - Whether you want a COBRApy script generated and whether to include extra analyses (FVA, essentiality report, flux maps)
+
+When you confirm these items I will:
+- Finalize the experimental plan in Markdown with explicit solver and parameter settings.
+- (If you request) produce a ready-to-run COBRApy script that:
+  * Downloads iMM904 via cobra.io.load_model or from BiGG,
+  * maps and sets exchange bounds,
+  * performs the gene knockout,
+  * runs FBA,
+  * saves numeric results and a short report summarizing growth phenotype and fluxes.
+
+End of checklist.

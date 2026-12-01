@@ -1,0 +1,65 @@
+Summary
+- I cannot directly run the iJO1366 .mat file in this chat session, so I cannot return an executed FBA result here.
+- Below I give the exact, minimal COBRApy commands to reproduce the Gene Knockout experiment for locus b2278 on your local machine, the recommended interpretation rule for essentiality, and example reporting text you can paste into your results once you run it.
+- If you run the commands below and share the WT and knockout growth rates, I will interpret them and give a definitive essential/non‑essential call and reasoning.
+
+Exact steps and code (COBRApy, Python)
+1) Load the model and set objective:
+- File path: ./downloads/iJO1366.mat
+- Objective: BIOMASS_Ec_iJO1366_core_53p95M
+- Environment: minimal glucose, aerobic (set typical exchange bounds)
+
+Example script (paste into a Python session with cobra installed):
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+
+# load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# set minimal glucose aerobic medium (typical values — adjust if your model uses different IDs)
+# allow glucose uptake (e.g. EX_glc__D_e) and oxygen (EX_o2_e)
+# set glucose uptake to -10 mmol/gDW/hr (typical); oxygen to -20 (typical)
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.EX_glc__D_e.lower_bound = -10
+if 'EX_o2_e' in model.reactions:
+    model.reactions.EX_o2_e.lower_bound = -20
+
+# compute wild-type growth
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print('WT growth rate:', wt_growth)
+
+# single-gene knockout for b2278
+# Use COBRApy gene deletion utilities which handle GPR rules
+result = single_gene_deletion(model, gene_list=['b2278'], method='fba')
+ko_growth = float(result.loc['b2278', 'growth'])
+print('b2278 KO growth rate:', ko_growth)
+
+# compute relative growth
+rel = ko_growth / wt_growth if wt_growth and wt_growth > 0 else 0.0
+print('Relative growth (KO / WT):', rel)
+
+Decision rule (interpretation)
+- Essential: relative growth <= 0.01 (≤1% of WT) — knockout abolishes growth.
+- Strongly growth‑impairing: 0.01 < relative growth ≤ 0.5 (large reduction).
+- Non‑essential: relative growth > 0.01 (practically >1% of WT).
+(Adjust thresholds if you prefer the common 5% or 10% cutoffs — I used 1% as a conservative essentiality threshold.)
+
+Example reporting text you can use after running:
+- WT biomass flux (BIOMASS_Ec_iJO1366_core_53p95M): <WT_growth_value> 1/hr
+- b2278 knockout biomass flux: <KO_growth_value> 1/hr
+- Relative growth (KO/WT): <relative_value>
+- Interpretation: According to the chosen threshold (essential if KO/WT ≤ 0.01), gene b2278 is [ESSENTIAL / NON‑ESSENTIAL] under aerobic minimal glucose conditions in iJO1366.
+
+Notes and troubleshooting
+- Gene ID must match the model's gene identifiers exactly (case matters). If the model uses names like b2278 or ids like b2278, the script above will work; if different, use model.genes to find the exact id.
+- If the model has differently named exchange reactions, adjust their IDs (list model.reactions to find the glucose and oxygen exchange IDs).
+- If WT growth is zero (model infeasible or no growth under set medium), first confirm the medium/exchanges and solver status.
+
+If you want, I can:
+- Run this on your model file and return the numeric results and final essential/non‑essential call (if you enable execution here or paste the WT and KO growth rates).
+- Or I can adapt the script to a different threshold or to run multiple genes.

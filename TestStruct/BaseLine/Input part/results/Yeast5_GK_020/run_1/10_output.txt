@@ -1,0 +1,115 @@
+Summary / immediate issue
+- I cannot find a supported Yeast5 reconstruction to run directly. Yeast5 is not available in the validated model list in the plan.
+- Recommendation: use the well-curated S. cerevisiae model iMM904 as an alternative (common for gene knockout analysis). If you prefer a different Saccharomyces model (iND750, iYO844, etc.) tell me which one.
+
+Before I run anything I need your confirmation for two points
+1) Accept using iMM904 as the model instead of Yeast5? (recommended)
+2) Confirm medium uptake bounds I should apply:
+   - Glucose EX_glc__D_e lower bound = -10 mmol/gDW/h
+   - Oxygen EX_o2_e lower bound = -20 mmol/gDW/h
+   (If you prefer other values or to use the model defaults, say so.)
+
+What I will do once you confirm
+1. Load the chosen model via COBRApy (cobra.io.load_model).
+2. Set the medium: minimal + glucose and oxygen uptake as above (close alternative carbons).
+3. Ensure the biomass objective (use BIOMASS_SC5_notrace if present; otherwise use the model default objective).
+4. Compute WT FBA: WT_growth = model.optimize().objective_value.
+5. Check whether gene YDL015C exists in the model and list its associated reactions (via GPR mapping).
+6. Simulate the single-gene knockout:
+   - Use cobra.manipulation.delete_model_genes(['YDL015C']) (or set flux bounds of associated reactions to 0 if required).
+   - Re-optimize to get KO_growth.
+7. Decide essentiality: if KO_growth < 0.05 * WT_growth then classify YDL015C as essential; otherwise non-essential.
+8. Report: WT_growth, KO_growth, ratio KO/WT, essentiality call, list of disabled reactions, and brief interpretation.
+
+Runnable COBRApy script (ready to run locally or on a server)
+- This script follows the procedure above. Edit uptake bounds if you want different values.
+
+from cobra import Model, Reaction, Metabolite
+import cobra
+from cobra.flux_analysis.deletion import single_gene_deletion
+
+# ---- Config ----
+model_id = 'iMM904'   # change if you want a different model
+gene_to_knock = 'YDL015C'
+glc_ex = 'EX_glc__D_e'
+o2_ex = 'EX_o2_e'
+glc_lb = -10.0   # mmol/gDW/h
+o2_lb = -20.0    # mmol/gDW/h
+essentiality_threshold = 0.05  # 5%
+
+# ---- Load model ----
+model = cobra.io.load_model(model_id)
+
+# ---- Set medium ----
+if glc_ex in model.exchanges:
+    model.reactions.get_by_id(glc_ex).lower_bound = glc_lb
+else:
+    print(f"Warning: {glc_ex} not found in model; please adjust exchange id.")
+if o2_ex in model.exchanges:
+    model.reactions.get_by_id(o2_ex).lower_bound = o2_lb
+else:
+    print(f"Warning: {o2_ex} not found in model; please adjust exchange id.")
+
+# Close alternative carbon sources (optional)
+for rxn in model.exchanges:
+    if rxn.id != glc_ex and rxn.id.startswith('EX_'):
+        # naive filter: allow essential inorganics (model defaults remain)
+        if 'glc' in rxn.id or 'o2' in rxn.id:
+            continue
+        # optionally keep inorganics; here we keep common inorganic exchanges if needed
+        # otherwise: rxn.lower_bound = 0.0
+
+# ---- Objective handling ----
+bm_name = 'BIOMASS_SC5_notrace'
+if bm_name in model.reactions:
+    model.objective = model.reactions.get_by_id(bm_name)
+else:
+    print(f"{bm_name} not present; using model default objective: {model.objective.expression}")
+
+# ---- Wild-type optimization ----
+wt_solution = model.optimize()
+WT_growth = wt_solution.objective_value
+print('WT growth =', WT_growth)
+
+# ---- Check gene presence and associated reactions ----
+gene_present = gene_to_knock in [g.id for g in model.genes]
+if not gene_present:
+    print(f"Gene {gene_to_knock} not found in model gene list.")
+else:
+    gene_obj = model.genes.get_by_id(gene_to_knock)
+    associated_rxns = set([r.id for r in gene_obj.reactions])
+    print(f"Gene {gene_to_knock} found. Associated reactions: {sorted(associated_rxns)}")
+
+# ---- Knockout ----
+from cobra.manipulation.delete import delete_model_genes
+model_ko = model.copy()
+if gene_present:
+    delete_model_genes(model_ko, [gene_to_knock])  # disables reactions according to GPRs
+else:
+    print("Cannot delete gene not present in model; KO not performed.")
+
+ko_solution = model_ko.optimize()
+KO_growth = ko_solution.objective_value
+print('KO growth =', KO_growth)
+
+# ---- Essentiality call ----
+ratio = KO_growth / WT_growth if WT_growth and WT_growth > 0 else 0.0
+essential = (ratio < essentiality_threshold)
+print(f'KO/WT = {ratio:.4f}')
+print('Essential (KO growth < 5% WT)?', essential)
+
+# ---- Optional: list flux changes ----
+# Compare WT and KO fluxes, list reactions with large change:
+if WT_growth and KO_growth is not None:
+    wt_fluxes = wt_solution.fluxes
+    ko_fluxes = ko_solution.fluxes
+    changed = (wt_fluxes - ko_fluxes).abs()
+    big_changes = changed[changed > 1e-6].sort_values(ascending=False)
+    print('Top changed reactions:', big_changes.head(20))
+
+Notes and important caveats
+- If YDL015C is not present in the chosen model, I will not be able to simulate its knockout directly. Many reconstructions omit some systematic gene IDs or use alternative gene names — I can attempt to map synonyms (common name vs systematic ORF) if you want.
+- Biomass reaction names differ between models. If BIOMASS_SC5_notrace is absent, analysis uses the model's default biomass. This may change WT growth magnitude but not qualitative essential/non-essential calls in most cases.
+- FBA assumes optimal cellular objective (max biomass) and ignores regulation/post-transcriptional effects. Predictions are model-dependent and should be interpreted accordingly.
+
+If you confirm (1) using iMM904 and (2) the uptake bounds above (or provide alternative choices), I will proceed and give you the full numeric result (WT growth, KO growth, KO/WT, essentiality call and disabled reactions) and an interpretation.

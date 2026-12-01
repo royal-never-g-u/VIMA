@@ -1,0 +1,44 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config was incomplete: original generated Config only contained {'model_name','task_type'} and omitted critical numeric bounds and parameters required to reproduce the run (carbon-source uptake rate, oxygen uptake, objective reaction id, growth_threshold, medium composition).",
+    "Ambiguous / inconsistent reaction IDs: the Input and report used multiple forms ('EX_glyc(e)', 'EX_glyc_e', 'EX_glyc_e' in script). Model reaction IDs in iAF1260 typically use underscore form (e.g., 'EX_glyc_e' and 'EX_o2_e'). This mismatch risks KeyError at execution.",
+    "Carbon source bound unspecified / set to 'unlimited' textually: 'unlimited' must be mapped to a numeric bound. The run used -1000 for glycerol in the narrative but that was not recorded in the Config. Using 'unlimited' without a numeric value is not reproducible.",
+    "Sole-carbon constraint missing: glucose/other carbon sources were not explicitly closed in the Config. To ensure glycerol is sole carbon source, EX_glc_e and other organic carbon uptake reactions must be set to 0.",
+    "Medium composition not fully specified: inorganics (NH4, PO4, SO4, etc.) were left 'unconstrained' in prose but not explicitly included in the Config — this can lead to ambiguity in reproducing the exact condition.",
+    "Some biologically relevant parameters were not included in the Config (GAM given in Input context but not present in generated Config)."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "E. coli",
+    "GLUCOSE_UPTAKE": 0.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "CARBON_SOURCE": "EX_glyc_e",
+    "GLYCEROL_UPTAKE": -10.0,
+    "GROWTH_THRESHOLD": 0.01,
+    "BIOMASS_REACTION": "Ec_biomass_iAF1260_core_59p81M",
+    "INORGANIC_EXCHANGES": {
+      "EX_nh4_e": -1000.0,
+      "EX_pi_e": -1000.0,
+      "EX_so4_e": -1000.0,
+      "EX_k_e": -1000.0,
+      "EX_na1_e": -1000.0,
+      "EX_h_e": -1000.0
+    },
+    "NOTES": "Use COBRApy naming (underscores). If a reaction id differs in your local model, list model.reactions and adapt the IDs."
+  },
+  "corrected_instructions": "Append these instructions to the original checklist so the SimpleAIAgent regenerates the experiment exactly: 1) Load iAF1260 and confirm reaction IDs (print model.reactions). 2) Set the objective to 'Ec_biomass_iAF1260_core_59p81M' (or the exact biomass id present in your model). 3) Close glucose and other organic carbon uptake: set EX_glc_e.lower_bound = 0.0 and any other EX_* uptake for alternate carbons = 0.0 to ensure glycerol is the sole carbon source. 4) Set glycerol uptake to a realistic, reproducible numeric bound: model.reactions.get_by_id('EX_glyc_e').lower_bound = -10.0 mmol/gDW/hr (this is within a typical E. coli range of 5-20). If you want an 'unlimited' setting for exploratory runs keep -1000 but record it explicitly. 5) Set oxygen uptake for aerobic conditions: model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0 mmol/gDW/hr (adjust if you have measured O2 uptake). 6) Ensure inorganic nutrients are available by setting their exchange lower bounds to -1000 (or to experimental values). 7) Keep GAM = 59.81 (model default in iAF1260) unless you intentionally override maintenance parameters. 8) Run FBA (solver='highs' recommended) and compare solution.objective_value to growth_threshold = 0.01 to call viability. 9) If a KeyError occurs for any reaction ID, list model.reactions and adapt the IDs; if the biomass ID is missing, choose the model's biomass reaction and record its id. 10) Save fluxes to CSV and include the exact exchange bounds used in the output metadata for reproducibility.",
+  "corrections_made": [
+    "1. Added explicit numeric glycerol uptake (GLYCEROL_UPTAKE = -10.0 mmol/gDW/hr) instead of textual 'unlimited' so runs are reproducible and biologically realistic.",
+    "2. Added explicit oxygen uptake (OXYGEN_UPTAKE = -20.0 mmol/gDW/hr) for aerobic condition (previously implied but not set in Config).",
+    "3. Closed glucose uptake (GLUCOSE_UPTAKE = 0.0) to enforce glycerol as the sole carbon source; previously glucose closure was not specified.",
+    "4. Standardized reaction IDs to COBRApy naming convention ('EX_glyc_e', 'EX_o2_e') and called out that IDs must be verified in the local model to avoid KeyError.",
+    "5. Added GROWTH_THRESHOLD = 0.01 and BIOMASS_REACTION name to the Config so the decision rule (viable/non-viable) is reproducible.",
+    "6. Explicitly listed major inorganic exchange bounds (INORGANIC_EXCHANGES) to remove ambiguity about 'minimal medium' composition.",
+    "7. Added GAM = 59.81 (model energy parameter) in the Config to capture relevant energetic assumptions."
+  ],
+  "explanation": "What was wrong and how it was fixed: The original experiment execution produced an OK run, but the generated Config was too sparse and ambiguous for reproducible re-runs. Key missing items were numeric exchange bounds, explicit closure of alternative carbon sources, and consistent reaction IDs. Those omissions create risks of KeyError or different results when re-running. To fix this I added explicit, biologically reasonable numeric bounds (glycerol uptake = -10 mmol/gDW/hr; oxygen = -20 mmol/gDW/hr), closed glucose uptake to ensure glycerol is the sole carbon source, standardized reaction IDs to the COBRApy underscore format to avoid KeyError, included the biomass reaction id and growth threshold for the viability decision, and listed inorganic exchange settings for minimal medium reproducibility. These changes are conservative (only parameters required for reproducibility were added/clarified) and align with typical E. coli ranges and the user's original request (glycerol aerobic minimal medium)."
+}

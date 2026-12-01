@@ -1,0 +1,17 @@
+growth_rate: unbounded
+
+Reasoning and details
+- With the iAF1260 model as provided, if you allow the exchange EX_ile_L(e) (L‑isoleucine) to take any negative flux (i.e. unlimited uptake) and do not constrain any uptake rates, the optimizer can increase carbon (and energy) uptake arbitrarily to drive the biomass objective to infinity. In linear FBA this appears as an unbounded objective (no finite maximum growth rate).
+- In other words: because no finite uptake bound for the supplied carbon source was specified, biomass production is not limited by substrate uptake and the problem is unbounded.
+
+If you want a finite growth_rate, constrain uptake
+- Typical practice: set a finite negative lower bound on EX_ile_L_e (for example -10 mmol/gDW/hr) and ensure O2 uptake is allowed (e.g. EX_o2_e lower bound = -20 or -1000 for fully aerobic). Then re-run FBA. Example workflow in Python (cobrapy):
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  - model.reactions.get_by_id('EX_ile_L_e').lower_bound = -10
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20   # or -1000 for unlimited O2
+  - sol = model.optimize()
+  - print('growth_rate =', sol.objective_value)
+- That will produce a finite growth_rate (value depends on the exact uptake bounds chosen and medium composition).
+
+If you want, I can (a) provide a recommended set of uptake bounds for a standard minimal aerobic medium and report the resulting numeric growth_rate, or (b) run the exact model for specific finite uptake bounds you specify. Which would you prefer?

@@ -1,0 +1,116 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task type (selected): Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism.
+
+- Key Applications (selected / relevant):
+  - Identify essential and non-essential genes for survival.
+  - Analyze impact of gene knockouts on metabolite synthesis.
+  - Predict synthetic lethality and gene interactions (if extended).
+
+- Typical Outputs:
+  - Essential gene lists, growth impact scores, alternative pathway identification.
+
+- Common Use Cases:
+  - Drug discovery, synthetic biology, evolutionary studies.
+
+Notes: User-provided objective aligns directly with the "Gene Knockout Analysis" category. Essentiality will be determined by comparison of growth rates (WT vs KO) and thresholding at 0.01 1/hr.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Model(s) requested: iAF1260
+
+- Model availability check:
+  - iAF1260 is in the supported model list: (VALID: E_coli_Core, Recon1, Recon3D, iAF1260, ...). Confirmed.
+
+- Organism:
+  - Escherichia coli K-12 MG1655 (user-specified)
+
+- Rationale / Advantages of using iAF1260 (recommended wording):
+  - iAF1260 is a genome-scale E. coli K-12 metabolic reconstruction that is well-curated and commonly used for gene essentiality and knockout simulations.
+  - It contains a wide coverage of metabolic reactions, transporters and gene-to-reaction associations suitable for gene knockout studies.
+  - Using iAF1260 enables comparability with literature and multiple analysis tools (COBRApy, COBRA Toolbox).
+
+- Model file:
+  - User must confirm SBML / MAT file path or allow fetching the standard iAF1260 model. (Pending)
+
+# Section 3: Parameter Configuration (Optional — filled where specified)
+
+Experimental conditions (from user):
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (metadata)
+- Uptake Constraints:
+  - EX_glc_e: lower bound = -10.0 mmol/gDW/hr (glucose uptake)
+  - EX_o2_e: lower bound = -20.0 mmol/gDW/hr (oxygen uptake)
+- Biomass / Objective:
+  - Objective: maximize biomass objective function
+  - Objective function: Ec_biomass_iAF1260_core_59p81M (user-specified)
+- Maintenance parameters:
+  - GAM/NGAM: not specified by user — will use model defaults unless user requests custom values
+- Knockout implementation:
+  - gene_knockout: b0908
+  - affected_reactions: ['PSCVT']
+  - method: reactions associated with knocked out gene are constrained to zero flux (set bounds = 0)
+
+- Essentiality threshold:
+  - essentiality_threshold = 0.01 1/hr (user-specified). If KO growth < threshold => essential.
+
+Notes / TODO:
+- Confirm exact reaction ID naming in the model (PSCVT vs PSCVT_c / PSCVT_e etc.) and gene ID mapping — model files can differ in naming; please provide model file or confirm mapping.
+- Confirm use of model defaults for GAM/NGAM or specify custom values.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms requested / planned:
+- Primary optimization method: Flux Balance Analysis (FBA) — user-specified.
+- Knockout method: set affected reaction bounds to zero then run FBA to get mu_ko.
+- Classification rule: compare mu_ko to essentiality_threshold (0.01 1/hr).
+
+Optional/Recommended additional algorithms (suggested):
+- Flux Variability Analysis (FVA) to assess alternative routes.
+- MOMA (Minimization of Metabolic Adjustment) or ROOM for alternate knockout-response predictions (if you want non-optimal adaptation behaviour).
+- Single Gene Deletion batch (if you plan to extend to multiple genes).
+
+Please confirm if you want any of the optional algorithms included.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding code outputs / file locations:
+
+- Report metadata:
+  - Contents: model name, model file path, date, solver, user-specified conditions (glucose uptake, O2 uptake, medium, temperature)
+  - Code mapping: stored as a JSON/YAML header written by the script.
+
+- Wild-type growth:
+  - Contents: WT maximum growth rate (mu_wt) and WT flux vector
+  - Code mapping: model.objective_value (COBRApy), solution.fluxes -> saved to CSV (wt_fluxes.csv)
+
+- Knockout growth:
+  - Contents: KO maximum growth rate (mu_ko) and KO flux vector
+  - Code mapping: after constraining PSCVT bounds to 0, run FBA -> model.objective_value; solution.fluxes -> saved to CSV (ko_fluxes.csv)
+
+- Essentiality call:
+  - Contents: classification: "essential" if mu_ko < 0.01 1/hr else "non-essential"; absolute and relative growth reduction reported.
+  - Code mapping: computed from mu_wt and mu_ko in script; saved to summary CSV (essentiality_summary.csv) and printed.
+
+- Additional analyses (if requested):
+  - FVA outputs -> fva_results.csv
+  - MOMA results -> moma_fluxes.csv
+
+- Logs:
+  - solver status, solver messages, and any errors -> log file (run_log.txt)
+
+Next steps for me (pending your confirmations above):
+1. Confirm knockout implementation method (reaction bounds vs gene deletion).
+2. Confirm availability/path of the iAF1260 model file or permission to fetch a canonical iAF1260 model.
+3. Choose solver (GLPK recommended for out-of-the-box; CPLEX/Gurobi recommended for performance).
+4. Confirm whether to include optional analyses (FVA, MOMA) and additional outputs (full flux vectors, CSV/plots).
+
+Once you confirm, I will produce:
+- A step-by-step experimental protocol,
+- A ready-to-run COBRApy script implementing the knockout and classification (with comments and instructions for installing dependencies and selecting solver),
+- A suggested output/report template tying code outputs to report sections.

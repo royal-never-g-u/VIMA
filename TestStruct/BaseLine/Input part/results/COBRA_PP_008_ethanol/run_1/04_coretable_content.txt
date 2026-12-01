@@ -1,0 +1,92 @@
+# Experimental Plan (filled form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category: Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- Key Applications (relevant to this experiment):
+  - Analyze the effect of ethanol as sole carbon source on growth
+  - Predict growth phenotype in minimal, aerobic medium at 37°C
+- Typical Outputs: Predicted growth rate (biomass flux), condition-specific flux distribution (optional), yes/no growth call based on threshold
+- Use case: Determine whether E. coli K-12 can grow on ethanol in the e_coli_core model
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model requested by user: e_coli_core
+- Validated model name (mapped): E_coli_Core (from internal valid models list)
+- Confirmation: E_coli_Core is available and selected.
+- Rationale / Advantages of E_coli_Core:
+  - Compact, well-curated core model capturing central carbon metabolism (glycolysis, TCA, PPP, biomass core).
+  - Fast to simulate — suitable for quick phenotype scans and conceptual experiments.
+  - Clear reaction and metabolite naming makes debugging and interpretation easier.
+- Caveat:
+  - The E_coli_Core model is a reduced core model. It may not include peripheral or strain-specific pathways required for ethanol assimilation (e.g., dedicated alcohol dehydrogenase + acetaldehyde dehydrogenase + acetate/acetyl-CoA activation routes). If ethanol assimilation reactions are missing, the model will predict no growth on ethanol even if a full-genome-scale model would permit growth.
+- Suggested alternative (if ethanol assimilation is important): Use a full GSM like iJO1366 or iML1515 (both are in the internal valid list: iJO1366, iML1515). These include more transporters and peripheral enzymes and are more likely to represent ethanol utilization pathways.
+
+Section 3: Parameter Configuration (Optional — filled with provided inputs and recommended defaults)
+
+- Organism: Escherichia coli K-12
+- Model file path (local): ./downloads/e_coli_core.mat
+- Temperature: 37°C (informational; not directly used by standard FBA)
+- Medium type: minimal
+- Carbon source and uptake:
+  - EX_etoh_e = -10.0 mmol/gDW/hr (user-specified)
+- Oxygen availability:
+  - Aerobic (user-specified). Recommended bound: EX_o2_e = -20.0 mmol/gDW/hr (please confirm). Alternatively leave unconstrained.
+- Biomass objective:
+  - Objective reaction: Biomass_Ecoli_core (user-specified). Confirm exact reaction identifier in model.
+- Optimization and thresholds:
+  - Optimization method: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass production
+  - growth_threshold: 0.01 1/hr (used to call "growth" vs "no growth")
+- Maintenance parameters:
+  - GAM/NGAM: not specified — will use model defaults unless provided.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: FBA (linear programming: maximize biomass flux)
+- Optional downstream analyses (if desired):
+  - Flux Variability Analysis (FVA) — to measure flexibility of fluxes under optimal growth
+  - Single-gene/reaction essentiality analysis — to identify dependencies for growth on ethanol
+  - Gap-filling or pathway presence check — to determine if ethanol assimilation reactions exist; if missing, suggest candidate reactions for addition
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report section: Predicted growth phenotype
+  - Code output: objective value from model.optimize() (biomass flux, units mmol/gDW/hr interpreted as 1/hr)
+  - Decision rule: if biomass_flux >= growth_threshold (0.01 1/hr) => "growth"; else "no growth"
+- Report section: Flux table (optional)
+  - Code output: model.optimize().fluxes — list of reaction fluxes under optimized biomass objective
+- Report section: Diagnostic (if no growth)
+  - Code output and analysis:
+    - Check for non-zero flux through EX_etoh_e and any ethanol-processing reactions (e.g., ETHOHtx, ALCDx, etc.)
+    - Report dead-end metabolites and missing reactions
+    - Suggest gap-filling reactions or alternative models
+- Expected files/commands (COBRApy example to run locally):
+  - Load model:
+    - import cobra
+    - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  - Set bounds:
+    - model.reactions.get_by_id('EX_etoh_e').lower_bound = -10.0
+    - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0  # or leave default
+  - Set objective:
+    - model.objective = 'Biomass_Ecoli_core'
+  - Run FBA:
+    - solution = model.optimize()
+    - biomass = solution.objective_value
+  - Decision:
+    - growth = biomass >= 0.01
+
+Notes / Next actions required from user (confirm these so I can finalize prediction and runnable script)
+1. Confirm that "Biomass_Ecoli_core" is the exact biomass reaction identifier in your model file.
+2. Confirm oxygen uptake bound: use EX_o2_e = -20.0 mmol/gDW/hr (recommended) or specify another value / leave unconstrained.
+3. Confirm whether you want me to:
+   - (A) produce final plan + executable commands you can run locally and a reasoned prediction (no code run here), or
+   - (B) only produce the plan without prediction, or
+   - (C) provide guidance to switch to a larger model (iJO1366 / iML1515) if ethanol assimilation is desired.
+4. If you want, provide GAM/NGAM or any additional exchange bounds for inorganic nutrients.
+
+Once you confirm 1–3, I will finalize:
+- A concise step-by-step protocol with the exact COBRApy commands to run on ./downloads/e_coli_core.mat
+- My reasoned prediction of growth/no-growth based on the model structure (and indicate when model limitations may make the prediction uncertain)
+- Suggested follow-ups if the model predicts no growth (e.g., switch model, add reactions).

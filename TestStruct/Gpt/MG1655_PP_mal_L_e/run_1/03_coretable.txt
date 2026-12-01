@@ -1,0 +1,128 @@
+# ---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Phenotype Prediction
+
+- Core Purpose:
+  - Predict cell phenotypes under different environmental conditions.
+
+- Key Applications (relevant to this experiment):
+  - Analyze the effect of nutrient limitation (L‑malate as sole carbon source) on growth.
+  - Predict whether E. coli K‑12 MG1655 can grow aerobically on L‑malate in a minimal medium.
+
+- Typical Outputs:
+  - Predicted growth rate (biomass flux), condition-specific flux distribution, active uptake fluxes.
+
+- Decision rule provided by user:
+  - growth_threshold = 0.01 1/hr (viable growth if predicted biomass ≥ 0.01 h^-1)
+
+Notes / Pending confirmations:
+- Confirm biomass reaction ID exists in model: Ec_biomass_iAF1260_core_59p81M (user to confirm).
+- Confirm numeric uptake bounds for EX_mal_L(e) and O2 (user to confirm or accept recommended defaults).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user:
+  - iAF1260 (E. coli K‑12 MG1655) — model name validated against internal list (iAF1260 is available).
+
+- Rationale / Advantages of using iAF1260 (recommended language for the plan):
+  - iAF1260 is a genome-scale reconstruction tailored for E. coli K-12 strains; it is well-curated for central carbon metabolism and includes many exchange and transport reactions necessary to test alternative carbon sources such as L‑malate.
+  - It contains a curated biomass reaction and reaction stoichiometry appropriate for FBA predictions of growth phenotypes.
+  - Compatible with standard constraint‑based frameworks (COBRA, COBRApy, MATLAB COBRA Toolbox), enabling FBA, FVA, and knockout analyses.
+
+- Biomass reaction:
+  - User-provided: Ec_biomass_iAF1260_core_59p81M (user confirmation needed)
+
+Section 3: Parameter Configuration (Optional / Provided by user)
+
+- Environment and experimental setup (user provided):
+  - Organism: Escherichia coli K‑12 MG1655
+  - Temperature: 37 °C (note: temperature is not explicitly used by FBA stoichiometric models but recorded for experimental context)
+  - Medium type: minimal
+  - Carbon source: L‑malate (EX_mal_L(e): unlimited — numeric bound to be confirmed)
+  - Oxygen availability: aerobic (O2 uptake bound to be confirmed)
+  - Uptake constraints: EX_mal_L(e) "unlimited" (recommend numeric bound option)
+  - All other exchange uptakes: not explicitly specified (recommend setting other organic carbon sources to 0)
+  - growth_threshold: 0.01 h^-1
+
+- Recommended default parameter translations (to be applied unless user specifies otherwise):
+  - EX_mal_L(e): lower bound = -1000 mmol·gDW^-1·hr^-1 (represents unlimited uptake)
+  - OTHER organic carbon EX_*: lower bound = 0 (prevent alternative carbon sources)
+  - O2 (EX_o2(e) or EX_o2(e) id in model):
+    - Option A (recommended realistic): lower bound = -20 mmol·gDW^-1·hr^-1
+    - Option B (unlimited): lower bound = -1000 mmol·gDW^-1·hr^-1
+  - Inorganic/minimal medium exchanges to open (M9-like standard):
+    - EX_nh4(e) (ammonium): allow uptake (e.g., lower bound = -1000)
+    - EX_pi(e) (phosphate): allow uptake
+    - EX_so4(e) (sulfate): allow uptake
+    - EX_k(e) / EX_k(e) id: allow
+    - EX_na1(e) / EX_mg2(e) / EX_ca2(e) as present in model: allow
+    - EX_h2o(e), EX_h(e): allow
+  - Ensure proton and water exchange are allowed as per model defaults.
+
+Section 4: The Experimental Algorithms (Optional / Provided by user)
+
+- Algorithm specified by user:
+  - FBA (Flux Balance Analysis) — optimization objective: maximize biomass objective function.
+
+- Optimization specifics:
+  - Objective: maximize Ec_biomass_iAF1260_core_59p81M
+  - Optimization method: linear programming (FBA)
+  - Growth viability threshold: predicted growth rate ≥ 0.01 h^-1 → "growth"
+  - Optional follow-ups (user may request):
+    - Flux Variability Analysis (FVA) to get ranges for biomass and uptake fluxes
+    - Sensitivity analysis on O2 or malate uptake rate
+    - Gene knockout analysis if growth unexpectedly fails
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Mapping of report sections to expected code outputs:
+  - Predicted growth phenotype (report): Determined from objective value of the FBA solution (model.objective_value). If objective_value ≥ 0.01 h^-1 → "grows"; else → "no growth".
+  - Predicted growth rate (report): Numeric biomass flux (units: h^-1 if model uses that convention).
+  - Malate uptake (report): Flux through EX_mal_L(e) exchange reaction (negative value indicates uptake).
+  - Oxygen uptake (report): Flux through EX_o2(e).
+  - Flux distribution (report): Full flux vector (list of reactions with non-zero fluxes), can be supplied as .csv.
+  - Active transporters / uptake reactions (report): Exchange reactions with non-zero uptake fluxes.
+  - Diagnostic checks (report): Infeasibility messages, LP solver status, shadow prices (dual variables) for mass balances if relevant.
+
+Simulation workflow (executable plan — to be run with COBRApy or a similar COBRA-compatible solver):
+
+1. Load iAF1260 model (SBML / MAT file).
+2. Verify biomass reaction ID: Ec_biomass_iAF1260_core_59p81M exists.
+3. Set objective to Ec_biomass_iAF1260_core_59p81M.
+4. Apply exchange bounds:
+   - Set EX_mal_L(e) lower bound = user-confirmed value (recommended -1000).
+   - Set all other organic carbon source EX_* uptake bounds to 0.
+   - Set oxygen uptake (EX_o2(e)) lower bound = user-confirmed value (recommended -20 or -1000).
+   - Set minimal medium inorganic exchanges to allow uptake (NH4, Pi, SO4, K, Mg, H2O, H).
+5. Run FBA (maximize biomass).
+6. Inspect solution status:
+   - If optimal and biomass_flux ≥ 0.01 → conclude "growth predicted".
+   - If optimal and biomass_flux < 0.01 → conclude "no growth predicted".
+   - If infeasible or solver failure → report solver message and check constraints.
+7. (Optional) Run FVA and sensitivity on O2 and EX_mal_L(e) to determine robustness.
+
+Example decision threshold (explicit):
+- biomass_flux (model.objective_value)
+  - >= 0.01 h^-1 → Growth phenotype: YES
+  - < 0.01 h^-1 → Growth phenotype: NO
+
+Files and outputs to save:
+- FBA solution summary (objective value, solver status)
+- Flux vector (.csv)
+- Exchange fluxes table (.csv)
+- (Optional) FVA ranges (.csv)
+
+Pending items requiring user reply:
+- Confirm biomass reaction ID exists in model.
+- Confirm numeric uptake bounds for EX_mal_L(e) and O2, or accept recommended defaults.
+- Confirm minimal medium selection (M9-like default vs. custom).
+- Confirm whether to include runnable code snippet.
+
+Next steps:
+- After you confirm items 1–6 in Part 1, I will finalize the plan with explicit numeric bounds and provide either:
+  - A fully detailed runnable protocol (including a COBRApy code snippet you can paste and run), or
+  - A formal experimental plan with the exact LP constraints to hand to your computational pipeline.
+
+--- End of checklist ---

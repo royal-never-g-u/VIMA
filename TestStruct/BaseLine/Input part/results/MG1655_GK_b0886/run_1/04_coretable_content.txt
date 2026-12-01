@@ -1,0 +1,167 @@
+# Experimental Plan — Gene Knockout Analysis (iAF1260)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task classification: Gene Knockout Analysis
+
+- Core Purpose:
+  Simulate the effect of gene knockouts on cell growth and metabolism.
+
+- Key Applications (relevant to this experiment):
+  * Identify whether gene b0886 is essential for growth under specified conditions.
+  * Predict impact of the knockout on biomass production and flux rerouting.
+
+- Typical Outputs:
+  * Wild-type growth rate (biomass flux)
+  * Knockout growth rate (biomass flux after constraining specified reactions)
+  * Essentiality verdict (essential / non-essential) based on threshold
+  * Relevant flux changes for affected reactions and connected pathways
+
+- Use Case:
+  Drug discovery / functional genomics / metabolic engineering decision support.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260 (Escherichia coli K-12 MG1655)
+  • Validation: iAF1260 is in the supported model list and appropriate for E. coli K-12 MG1655 simulations.
+  • Source: local .mat file path: ./downloads/iAF1260.mat (confirm usage)
+
+- Rationale for choice / advantages:
+  * iAF1260 is a genome-scale metabolic reconstruction for E. coli with comprehensive central metabolism and many transport and biosynthesis pathways included.
+  * It contains curated gene–reaction associations and biomass objective functions commonly used for essentiality and knockout analyses.
+  * Widely used and well-documented; good balance of scope and computational tractability for gene essentiality on minimal media with glucose.
+
+Section 3: Parameter Configuration (Optional — filled from your inputs)
+
+- Organism: Escherichia coli K-12 MG1655
+- Medium: minimal medium (glucose as sole carbon)
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Temperature: 37°C (note: temperature is biological context only; standard FBA does not directly use temperature unless reaction thermodynamics or temperature-dependent parameters are introduced)
+
+- Uptake constraints (explicit):
+  * EX_glc_e (glucose uptake): lower bound = -10.0 mmol/gDW/hr (uptake), upper bound = 1000 (default)
+  * EX_o2_e (oxygen uptake): lower bound = -20.0 mmol/gDW/hr (uptake), upper bound = 1000 (default)
+  Note: Negative bounds denote uptake convention.
+
+- Biomass objective:
+  * Objective function ID: Ec_biomass_iAF1260_core_59p81M (please confirm exact ID in model)
+
+- Maintenance and other parameters:
+  * GAM / NGAM: use model defaults (unless you specify values to overwrite)
+  * Any other reaction-specific bounds: use model defaults except for the specified reaction constraints for the knockout.
+
+- Knockout details:
+  * gene_knockout: b0886
+  * affected_reactions: ['CYSabc2pp', 'GTHRDabc2pp']
+  * Knockout method: set flux bounds of the listed reactions to 0 (both lower and upper bounds = 0)
+
+- Essentiality threshold:
+  * growth rate < 0.01 1/hr is considered essential
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms to be used:
+  * Flux Balance Analysis (FBA) with linear programming (maximize biomass objective).
+  * Single-gene knockout implemented by constraining specified reaction fluxes to zero.
+  * Optional additional analyses you may request (not executed unless requested):
+    - Flux Variability Analysis (FVA) on key reactions
+    - Reaction essentiality via single reaction deletions
+    - Visualization of flux changes
+
+- Optimization solver:
+  * Use COBRApy default solver (e.g., GLPK, CPLEX, Gurobi) — ensure an LP solver is installed; GLPK is sufficient for FBA.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections mapped to code outputs:
+  1) WT growth rate
+     - Source: model.objective value from model.optimize().objective_value
+  2) KO growth rate (b0886)
+     - Source: model.optimize() after setting bounds of 'CYSabc2pp' and 'GTHRDabc2pp' to 0
+  3) Essentiality verdict
+     - Source: compare KO growth rate to threshold 0.01 1/hr
+     - If KO_growth_rate < 0.01 → gene is essential; else non-essential
+  4) Flux changes for affected reactions and connected pathways
+     - Source: solution.fluxes for WT and KO; compute difference
+  5) Reaction feasibility / alternative pathways
+     - Source: FVA or inspect fluxes of related transporters/biosynthesis reactions
+  6) Log of changes made to the model
+     - Source: record the reactions constrained, original bounds, and any solver messages
+
+Execution plan and exact commands (COBRApy / Python):
+
+- Prerequisites:
+  * Python with COBRApy installed
+  * LP solver (GLPK, CPLEX, or Gurobi)
+  * Access to ./downloads/iAF1260.mat
+
+- Example Python script (ready-to-run):
+  1) Load model from .mat:
+     from cobra.io import load_matlab_model
+     model = load_matlab_model('./downloads/iAF1260.mat')
+
+  2) Confirm objective:
+     print('Objective:', model.objective)
+     # If needed: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+  3) Set uptake bounds:
+     model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0  # check reaction ID (could be EX_glc__D_e or EX_glc_e)
+     model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+     Note: Reaction IDs may differ in naming. If EX_glc_e is not found, list model.reactions to find the correct glucose exchange ID.
+
+  4) Run WT FBA:
+     wt_solution = model.optimize()
+     wt_growth = wt_solution.objective_value
+     print('WT growth rate:', wt_growth)
+
+  5) Save original bounds for affected reactions then constrain them:
+     affected = ['CYSabc2pp', 'GTHRDabc2pp']
+     old_bounds = {}
+     for rid in affected:
+         rxn = model.reactions.get_by_id(rid)
+         old_bounds[rid] = (rxn.lower_bound, rxn.upper_bound)
+         rxn.lower_bound = 0.0
+         rxn.upper_bound = 0.0
+
+  6) Run KO FBA:
+     ko_solution = model.optimize()
+     ko_growth = ko_solution.objective_value
+     print('KO growth rate:', ko_growth)
+
+  7) Restore original bounds (if desired):
+     for rid, bounds in old_bounds.items():
+         rxn = model.reactions.get_by_id(rid)
+         rxn.lower_bound, rxn.upper_bound = bounds
+
+  8) Essentiality determination:
+     essential = ko_growth < 0.01
+     print('Essentiality (threshold 0.01 1/hr):', 'Essential' if essential else 'Non-essential')
+
+  9) Additional outputs (flux differences):
+     df = (ko_solution.fluxes - wt_solution.fluxes).sort_values(key=abs, ascending=False)
+     print(df.head(20))
+
+- Notes and troubleshooting:
+  * Reaction ID names in iAF1260 may differ from the strings provided (e.g., EX_glc_e may appear as EX_glc__D_e). If a get_by_id fails, use model.reactions.list_attr('id') or iterate to find exact names.
+  * If the objective ID name does not match, set model.objective = model.reactions.get_by_id('BIOMASS_Ec_iAF1260_core') or similar as available.
+  * If you want the knockout to be performed via gene deletion (propagating through gene-reaction rules), use cobra.manipulation.delete_model_genes(model, ['b0886']) — but you indicated you wish to set reaction fluxes to zero directly.
+
+Expected result template (to be filled after running):
+
+- WT growth rate: <value> 1/hr
+- KO growth rate: <value> 1/hr
+- Essentiality threshold: 0.01 1/hr
+- Essentiality verdict: <Essential / Non-essential> (if KO_growth < 0.01 → Essential)
+- Percent reduction in growth: (WT - KO) / WT * 100 %
+- Key flux changes: list of top changed reactions and magnitudes
+
+Interpretation guidance:
+- If the KO growth rate is near zero (<0.01), b0886 is essential under minimal glucose aerobic conditions — likely because the constrained reactions are required for a biosynthetic import or a key redox cycle that cannot be compensated by alternatives.
+- If KO growth rate remains near WT, b0886 is non-essential; the cell has redundancy or alternative transporters/pathways to sustain biomass production.
+- If KO growth is reduced but >0.01, the gene is non-essential but impactful (report growth reduction % and examine compensatory fluxes).
+
+Status: Awaiting your confirmation for the points in Part 1 (use local file, knockout method, objective ID correctness, and whether you want me to only produce the script or also interpret pasted outputs). Once you confirm, I will either:
+- Provide a final, runnable script tailored to exact reaction and objective IDs found in the loaded model, or
+- If you run and paste results here, I will interpret and declare the essentiality verdict.

@@ -1,0 +1,141 @@
+
+
+# Experimental Plan — Genome-scale FBA (iJO1366)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions and predict biomass production under anaerobic glucose minimal conditions.
+- Key Applications included in this experiment:
+  * Calculate metabolic fluxes under anaerobic glucose minimal medium
+  * Predict maximum theoretical growth rate on glucose (objective: maximize biomass)
+  * Identify steady-state flux distribution under specified uptake constraints
+- Typical Outputs (to be produced by the pipeline):
+  * Flux vector (reaction fluxes)
+  * Biomass growth rate (objective value)
+  * Solver solution status (must be 'optimal')
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366 (confirmed valid)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale and advantages of iJO1366:
+  * iJO1366 is a well-curated genome-scale reconstruction for E. coli K-12 with broad coverage of metabolic genes and reactions, commonly used as a benchmark model for E. coli metabolic studies.
+  * It includes core and peripheral pathways, curated biomass formulation, and is compatible with COBRApy and other constraint-based toolchains.
+  * Many literature values and prior results exist for comparison (helpful when interpreting anaerobic vs aerobic phenotypes).
+- Notes: model file is expected locally (iJO1366.xml / iJO1366.json) or can be downloaded from a model repository if preferred (see Section 3).
+
+Section 3: Parameter Configuration (Required / Corrected as requested)
+- Environmental & uptake constraints (explicitly set per Review Corrections):
+  * EX_glc__D_e = -10.0 mmol/gDW/hr  (glucose uptake, negative = uptake)
+  * EX_o2_e    =  0.0  mmol/gDW/hr  (anaerobic)
+  * EX_no3_e   =  0.0  mmol/gDW/hr  (block nitrate)
+  * EX_no2_e   =  0.0  mmol/gDW/hr  (block nitrite)
+  * Additional exchange bounds: [None specified by user; all other exchange bounds remain model defaults unless you provide EXCHANGE_BOUNDS list]
+- Medium type: Minimal (model default minimal composition unless additional exchange bounds provided)
+- Temperature: 37°C (informational only — not explicitly used by FBA but recorded)
+- GAM / NGAM:
+  * Current plan: [User to confirm — options below]
+    - Option A: Use model default GAM and NGAM (documented in the run)
+    - Option B: Use user-supplied numeric GAM and NGAM values (please supply)
+    - Option C: Use typical literature values (I will state them explicitly)
+  * Implementation notes:
+    - NGAM is typically implemented by setting the lower bound of the non-growth ATP maintenance reaction (often 'ATPM' in many E. coli models); the script will set model.reactions.get_by_id('ATPM').lower_bound = <NGAM_value> when NGAM is specified.
+    - GAM is encoded in the biomass reaction stoichiometry; altering GAM requires editing the biomass reaction stoichiometry. If you request an explicit GAM change, I will add precise instructions and code to modify the biomass reaction accordingly.
+- Objective:
+  * Objective reaction ID: BIOMASS_Ec_iJO1366_core_53p95M
+  * Optimization direction: maximize biomass production
+  * Exact objective: set model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M' and maximize (do NOT use biomass minus reverse expression)
+- Optimization method: Flux Balance Analysis (FBA) via COBRApy / a linear programming solver (e.g., glpk, cplex, gurobi). The script will assume a solver is available (default COBRApy solver or user-installed).
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: FBA (linear programming maximization of biomass)
+- Optional analyses available on request (not enabled unless you request):
+  * Flux Variability Analysis (FVA) for specified reactions
+  * Single-gene knockout (gene essentiality screen)
+  * Reaction essentiality or single-reaction deletion analysis
+- If requested, the script will run these after verifying the main FBA solution is optimal.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  * Predicted growth rate -> code: solution.objective_value (printed as "growth_rate: <value>")
+  * Solver status -> code: solution.status (should be 'optimal')
+  * Flux distribution -> code: model.optimize().fluxes (saved to CSV if requested)
+  * Any FVA ranges -> code: cobra.flux_analysis.flux_variability_analysis(...)
+  * Gene essentiality list -> code: cobra.flux_analysis.single_gene_deletion(...)
+- Required output formatting:
+  * growth_rate: <value>
+  * Exact format example (if growth found is 0.12): growth_rate: 0.120000
+  * The script will print exactly one line with that format once the solution is optimal.
+
+Suggested COBRApy script (template)
+- Purpose: reproducible script to run locally; it enforces exchange bounds and objective exactly as required.
+- Pre-requirements: Python with COBRApy installed (pip install cobra), solver installed (e.g., glpk, cplex, or gurobi).
+- Script template (you will get two variants depending on model load preference: local SBML or BiGG). The template below assumes a local SBML file named 'iJO1366.xml'. If you prefer BiGG download, tell me and I will adapt.
+
+--- begin script template ---
+#!/usr/bin/env python3
+import cobra
+from cobra.io import read_sbml_model
+# Load model (replace path if needed)
+model = read_sbml_model('iJO1366.xml')
+
+# --- Explicit exchange bounds (as requested) ---
+# Set glucose uptake to -10.0 (mmol/gDW/hr)
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+model.reactions.get_by_id('EX_glc__D_e').upper_bound = 1000.0
+
+# Set oxygen to 0.0 (anaerobic)
+model.reactions.get_by_id('EX_o2_e').lower_bound = 0.0
+model.reactions.get_by_id('EX_o2_e').upper_bound = 0.0
+
+# Block nitrate and nitrite
+model.reactions.get_by_id('EX_no3_e').lower_bound = 0.0
+model.reactions.get_by_id('EX_no3_e').upper_bound = 0.0
+model.reactions.get_by_id('EX_no2_e').lower_bound = 0.0
+model.reactions.get_by_id('EX_no2_e').upper_bound = 0.0
+
+# NOTE: If you supplied additional EXCHANGE_BOUNDS, set them here similarly.
+# e.g., model.reactions.get_by_id('EX_nh4_e').lower_bound = -5.0
+
+# --- GAM/NGAM handling ---
+# Option: use model defaults OR set explicitly:
+# If you want to set NGAM explicitly (example NGAM = 8.39), set ATP maintenance reaction:
+# model.reactions.get_by_id('ATPM').lower_bound = 8.39
+# To change GAM, you must edit the biomass reaction stoichiometry (advanced) — request if needed.
+
+# --- Objective ---
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+# Ensure objective direction is maximize (COBRApy maximizes by default)
+# Run FBA
+solution = model.optimize()
+
+# Check optimality and print growth_rate in required format
+if solution.status.lower() == 'optimal':
+    print(f"growth_rate: {solution.objective_value}")
+else:
+    print("growth_rate: None")
+    print(f"solver_status: {solution.status}")
+
+# Optionally save full flux vector:
+# fluxes = solution.fluxes
+# fluxes.to_csv('iJO1366_fluxes.csv')
+--- end script template ---
+
+SimpleAIAgent prompt (for code generation or to ensure script applies bounds exactly)
+- If you want a single-line prompt to pass into a SimpleAIAgent to generate the exact same script, append this explicit instruction block (example):
+  "Load model iJO1366 from local file 'iJO1366.xml'. Set exchange bounds: EX_glc__D_e lower=-10.0 upper=1000.0; EX_o2_e lower=0.0 upper=0.0; EX_no3_e lower=0.0 upper=0.0; EX_no2_e lower=0.0 upper=0.0. Set objective to 'BIOMASS_Ec_iJO1366_core_53p95M' and maximize. Do not use biomass-minus-reverse. Set NGAM/ATPM if specified. Run FBA, check solution.status=='optimal', then print exactly: growth_rate: <value>. Save fluxes to CSV if requested."
+
+Execution checklist (what to run and verify)
+1. Place iJO1366.xml in the working directory (or specify alternative model file/path).
+2. Install COBRApy and solver.
+3. Run the provided script.
+4. Confirm solver solution.status == 'optimal'.
+5. Record the printed single-line output: growth_rate: <value>
+6. Optionally send the printed growth_rate value back to me and I can incorporate it into the report or proceed with further analyses.
+
+Pending user confirmations / items required to finalize:
+- GAM / NGAM choice and numeric values (or accept model defaults).
+- Whether to load model from local SBML (iJO1366.xml) or attempt automatic BiGG download.
+- Any additional EXCHANGE_BOUNDS to set beyond the four explicitly listed.
+- Whether you want optional post-FBA analyses (FVA, gene knockouts, save flux vector).
+
+If you confirm the above choices (or provide missing values), I will immediately regenerate the checklist and produce the final exact COBRApy script (tailored to your model load preference) and the minimal SimpleAIAgent prompt containing the explicit exchange bounds and objective reaction.

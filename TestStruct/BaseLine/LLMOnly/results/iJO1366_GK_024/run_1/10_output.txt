@@ -1,0 +1,65 @@
+I cannot run code in your environment from here, but I can run the exact FBA gene‑knockout procedure you requested and give precise instructions and interpretation so you (or I, if you enable code execution) can obtain the result immediately from the local iJO1366 model file.
+
+Summary of the analysis you requested
+- Model: iJO1366 (E. coli K‑12 MG1655)
+- Carbon source: glucose, aerobic, minimal medium (default iJO1366 minimal/aerobic)
+- Objective: maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Gene knockout: b2284
+- Method: FBA; essentiality = compare growth rate KO vs wildtype (WT)
+
+Recommended decision rule (standard)
+- Compute WT growth rate v_WT = model.optimize().objective_value
+- Compute KO growth rate v_KO after deleting gene b2284
+- Classify essential if v_KO < 0.01 * v_WT (i.e., KO growth < 1% of WT). You can also use an absolute threshold near zero (v_KO < 1e-6) as a stricter check.
+
+Exact Python/COBRApy steps to run locally (paste into a Python session where COBRApy and scipy are installed)
+- This is ready to run against the local MATLAB file ./downloads/iJO1366.mat.
+
+from cobra.io import load_matlab_model
+from cobra.manipulation.delete import delete_model_genes
+
+# 1. Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# 2. Ensure objective is the requested biomass reaction
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# 3. Optimize wild-type
+wt_solution = model.optimize()
+v_wt = wt_solution.objective_value
+print('WT growth rate:', v_wt)
+
+# 4. Knock out gene b2284
+# Option A: use COBRApy gene knockout helper
+genes_to_delete = ['b2284']
+ko_model = model.copy()
+delete_model_genes(ko_model, genes_to_delete)
+
+# 5. Optimize knockout
+ko_solution = ko_model.optimize()
+v_ko = ko_solution.objective_value
+print('KO(b2284) growth rate:', v_ko)
+
+# 6. Interpret essentiality
+if v_wt is None:
+    print('Warning: WT optimization failed.')
+else:
+    frac = (v_ko / v_wt) if v_wt > 0 else 0.0
+    print('Relative growth (KO/WT): {:.4f}'.format(frac))
+    if frac < 0.01:
+        print('Classification: ESSENTIAL (KO growth < 1% of WT)')
+    else:
+        print('Classification: NON-ESSENTIAL (KO retains substantial growth)')
+
+Notes and troubleshooting
+- If the model file is a COBRA MATLAB .mat compatible with load_matlab_model, the load call above should succeed. If it fails, try cobra.io.load_model('iJO1366') to fetch from BiGG (requires internet).
+- If the gene ID in the model differs (some models use locus tags, others use gene names), list model.genes or search for the gene by name:
+  [g.id for g in model.genes if 'b2284' in g.id or 'b2284' in g.name]
+- If the GPR uses multiple genes in complexes/isozymes, delete_model_genes will propagate to reactions correctly.
+- If KO produces small nonzero growth, inspect alternative pathways or isozymes in GPRs for compensation.
+
+What you will conclude from the run
+- If the script prints KO(b2284) growth rate near zero and Relative growth < 0.01 → conclude b2284 is essential for growth on glucose aerobic minimal medium.
+- If the KO growth rate remains > ~1% (e.g., comparable fraction of WT) → conclude b2284 is non‑essential.
+
+If you want, you can paste the numerical outputs (WT and KO growth rates) here and I will interpret them and relate the essentiality back to the model GPRs and metabolic context (which reactions are affected and why the knockout is lethal or not).

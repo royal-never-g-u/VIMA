@@ -1,0 +1,114 @@
+# Experimental Plan (Constraint-Based Analysis) — iMM904 (S. cerevisiae)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Constraint-Based Analysis
+- Core Purpose: Analyze metabolic network under environmental/physiological constraints and quantify their effects on flux distributions and objective (biomass).
+- Specific Objective: Paired constraint-based comparison of sulfate availability (sulfate_high vs sulfate_low) to determine effects on growth and flux distribution.
+- Typical outputs to produce: 
+  - Growth rates (objective values) for each condition
+  - Flux vectors for each condition
+  - Flux differences (test - baseline) and percent changes
+  - Flux Variability Analysis (FVA) ranges per reaction (min/max) at specified optimality thresholds
+  - Essential gene list (single-gene deletion analysis) with growth impact scores
+  - Reaction/pathway-level summaries of affected subsystems
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model to use: iMM904 (explicitly selected as Yeast5 replacement; iMM904 is on the supported model list)
+- Model validation vs user request:
+  - Original request: Yeast5 (not available)
+  - Replacement chosen: iMM904 (supported)
+- Rationale & advantages of iMM904:
+  - iMM904 is a genome-scale reconstruction for Saccharomyces cerevisiae with broad usage in the literature.
+  - Well-curated reaction and gene associations, suitable for BY4741 analyses as a close S. cerevisiae strain model.
+  - Compatible with COBRA software (COBRApy, COBRA Toolbox) and contains native biomass reactions and exchange reactions required for uptake constraints.
+- Biomass objective handling:
+  - Requested objective: BIOMASS_SC5_notrace
+  - Plan: if BIOMASS_SC5_notrace is absent in iMM904, set the model-native biomass reaction as the objective automatically (please confirm).
+  - If you supply the model file containing BIOMASS_SC5_notrace, it will be used instead.
+
+Section 3: Parameter Configuration (Required / Explicit)
+
+- Organism: Saccharomyces cerevisiae BY4741 (contextual)
+- Temperature: 30°C (not directly used by standard FBA but recorded as experimental condition)
+- Medium: Minimal medium; uptake bounds set explicitly below
+- Carbon source: glucose (D-glucose exchange)
+- Oxygen availability: aerobic
+
+Uptake / Exchange bounds (explicit numeric values to be set before each run):
+- EX_glc__D_e (D-glucose uptake) = -10 mmol gDW^-1 h^-1
+- EX_o2_e (Oxygen uptake) = -10 mmol gDW^-1 h^-1
+- EX_so4_e (Sulfate exchange) 
+  - Baseline condition (sulfate_high): EX_so4_e = -1000 mmol gDW^-1 h^-1 (effectively unconstrained)
+  - Test condition (sulfate_low): EX_so4_e = -1 mmol gDW^-1 h^-1
+- Other exchanges: default model bounds unless you specify additional constraints
+- Maintenance parameters:
+  - Use model defaults for GAM / NGAM embedded in iMM904 unless you request specific numeric GAM/NGAM values.
+
+Objective and optimization:
+- Objective: maximize biomass production
+- Objective function: attempt to use 'BIOMASS_SC5_notrace'; if not present, use model-native biomass (e.g., iMM904's biomass reaction ID)
+- Optimization method: Flux Balance Analysis (FBA) using a standard LP solver (e.g., GLPK, CPLEX, Gurobi). Ensure solver tolerances are set to default/high accuracy.
+
+Section 4: The Experimental Algorithms (Optional / Included)
+
+Planned analyses and algorithms:
+1. Paired FBA runs:
+   - Condition A (baseline): sulfate_high with EX_so4_e = -1000
+   - Condition B (test): sulfate_low with EX_so4_e = -1
+   - For each condition: run FBA, save objective value (growth rate) and full flux vector.
+
+2. Flux Variability Analysis (FVA):
+   - Compute min/max flux for each reaction at 100% of optimal biomass (i.e., objective constrained to optimal value).
+   - Optionally compute FVA at 90% of optimum to capture near-optimal alternative flux distributions (confirm preference).
+   - Output: FVA_min, FVA_max arrays for each condition.
+
+3. Reaction-level comparison:
+   - Compute delta_flux = flux_test - flux_baseline for every reaction.
+   - Rank reactions by absolute delta_flux and percent change relative to baseline flux magnitude (handle small baseline values carefully).
+   - Map top-ranked reactions to KEGG/Model subsystems to identify affected pathways.
+
+4. Essentiality analysis (single-gene deletion):
+   - For each gene in iMM904, simulate gene knockout (gene->reaction logic) and compute growth under baseline and test conditions (or at least test condition). Determine essential genes where growth < threshold.
+   - Default essentiality threshold: growth < 0.01 * WT_growth (1% of wild-type) — confirm if you want this changed.
+   - Output: essential gene lists with growth ratios and classification (essential / non-essential / condition-specific).
+
+5. Secondary analyses (optional):
+   - Parsimonious FBA (pFBA) to get a single parsimonious flux solution per condition.
+   - Flux sampling for probabilistic flux distributions (if desired; computationally heavier).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding code outputs:
+- Methods: record model (iMM904), solver, versions, uptake bounds, objective reaction used
+- Results:
+  - Growth rates table:
+    - Source code outputs: solution.objective_value (COBRApy) or solution.f (MATLAB)
+  - Flux table (per condition):
+    - Source: solution.fluxes (COBRApy) or solution.v (MATLAB)
+  - FVA ranges:
+    - Source: fva_min, fva_max arrays (COBRApy: flux_variability_analysis)
+  - Delta flux summary:
+    - Derived: flux_test - flux_baseline arrays and top N reactions
+  - Essential gene lists:
+    - Source: single gene deletion outputs (growth after deletion vs WT)
+  - Figures:
+    - Bar plot of growth rates
+    - Volcano-like plot: delta_flux vs baseline flux magnitude or reaction subsystem
+    - Pathway heatmap for significantly changed subsystems
+- Files to export:
+  - CSV: growth_rates.csv, flux_baseline.csv, flux_test.csv, fva_baseline.csv, fva_test.csv, delta_flux.csv, essential_genes.csv
+  - Optional: MATLAB .mat or pickle files for full model+solution saving
+
+Implementation / Runnable steps (high-level):
+- Load iMM904 into COBRApy or COBRA Toolbox
+- Verify presence of requested objective; if absent, set model.objective to native biomass
+- Set exchange bounds exactly as listed
+- Run FBA for baseline; save solution
+- Run FBA for test; save solution
+- Run FVA for both conditions (100% optimum; optionally 90%)
+- Run single-gene deletion analysis under desired condition(s)
+- Aggregate results, compute deltas, generate tables and plots
+
+Notes and constraints:
+- I cannot execute simulations in this environment. I will provide exact COBRApy (Python) and/or COBRA Toolbox (MATLAB) code snippets to run the analysis locally and produce the listed outputs. Please indicate your preferred environment in the dialogue above so I include the appropriate script.
+- Please confirm (1) how to handle 'BIOMASS_SC5_notrace' if missing, (2) FVA and essentiality thresholds, and (3) preferred runtime environment (COBRApy or MATLAB). Once confirmed, I will append the full, ready-to-run script and finalize the checklist.

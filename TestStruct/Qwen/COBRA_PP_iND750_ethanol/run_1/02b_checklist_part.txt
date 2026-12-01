@@ -1,0 +1,103 @@
+
+
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):** Phenotype Prediction
+
+### Rationale:
+The primary objective is to predict the growth phenotype of *Saccharomyces cerevisiae* under a specific environmental condition—minimal medium with ethanol as the sole carbon source and aerobic conditions. This involves assessing whether the metabolic network can generate sufficient biomass precursors and energy to support growth.
+
+- **Core Purpose**: Predict cell phenotypes under different environmental conditions  
+- **Key Applications**:
+  - Analyze the effect of nutrient limitations on growth
+  - Predict metabolic responses to environmental changes
+  - Model adaptation to non-fermentable carbon sources (e.g., ethanol)
+- **Typical Outputs**: Growth capability (yes/no), predicted growth rate (h⁻¹), condition-specific flux distribution
+- **Common Use Cases**: Bioprocess design, systems biology, metabolic engineering in yeast
+
+This task also intersects with **Constraint-Based Analysis**, as it involves setting defined uptake bounds and using FBA to explore feasible solutions under environmental constraints.
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** iND750  
+**Organism:** *Saccharomyces cerevisiae* S288C  
+**Model Status:** ✅ Valid and available in the system's knowledge base
+
+### Advantages of iND750:
+- **Well-Curated Yeast Model**: iND750 is a widely used, manually curated genome-scale metabolic model of *S. cerevisiae*, derived from earlier versions like iMM904 and Yeast 1.0.
+- **Comprehensive Coverage**: Contains 1,266 metabolic reactions, 750 genes, and 1,034 metabolites, capturing core and specialized metabolism including glycolysis, TCA cycle, oxidative phosphorylation, amino acid, and lipid biosynthesis.
+- **Validated for Phenotype Prediction**: Extensively validated against experimental data for growth phenotypes across multiple carbon and nitrogen sources.
+- **Biomass Function**: Includes a balanced biomass objective function (BIOMASS_SC4_bal) that accurately represents the macromolecular composition required for cellular replication.
+- **Compatibility with FBA**: Fully compatible with flux balance analysis under various nutrient conditions, making it ideal for this study.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Carbon Source**: Ethanol (via reaction EX_etoh_e)
+- **Oxygen Availability**: Aerobic (O₂ uptake enabled)
+- **Medium Type**: Minimal (only essential minerals, nitrogen, phosphate, sulfur, and ethanol provided; no additional carbon sources)
+- **Temperature**: 30°C (standard lab condition; assumed as default in model unless specified otherwise)
+
+**Uptake Constraints:**
+- **EX_etoh_e (Ethanol uptake)**: -10.0 mmol/gDW/hr (negative sign indicates influx)
+- Oxygen (EX_o2_e): Unlimited (default in aerobic simulations unless capped)
+- All other organic carbon sources: Set to 0 (no additional carbon sources allowed)
+
+**Objective Function:**
+- Maximize: `1.0 * BIOMASS_SC4_bal - 1.0 * BIOMASS_SC4_bal_reverse_bb385`
+- This represents the net forward flux through the biomass reaction, standard for growth maximization.
+
+**Assumptions:**
+- Steady-state metabolism (standard for FBA)
+- No regulatory constraints imposed beyond reaction bounds
+- Growth-Associated Maintenance (GAM) and Non-Growth-Associated Maintenance (NGAM) are included in the default model formulation
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:** Flux Balance Analysis (FBA)  
+**Purpose:** To compute the optimal flux distribution that maximizes biomass production under the given environmental constraints.
+
+**Mathematical Formulation:**
+Maximize: \( Z = \mathbf{c}^T \mathbf{v} \)  
+Subject to:  
+\( \mathbf{S} \cdot \mathbf{v} = 0 \) (steady-state assumption)  
+\( v_{\text{min}} \leq \mathbf{v} \leq v_{\text{max}} \) (flux bounds)
+
+Where:
+- \( \mathbf{v} \): vector of reaction fluxes
+- \( \mathbf{S} \): stoichiometric matrix
+- \( \mathbf{c} \): coefficient vector (1 for biomass, 0 elsewhere)
+- \( Z \): predicted growth rate (h⁻¹)
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Corresponding Code Output | Description |
+|---------------|----------------------------|-------------|
+| **Growth Capability** | `solution.status` | Indicates whether the model is feasible (growth possible) or infeasible (no growth) |
+| **Predicted Growth Rate** | `solution.objective_value` | Maximum growth rate (h⁻¹) achievable under ethanol aerobic conditions |
+| **Key Fluxes** | `solution.fluxes['BIOMASS_SC4_bal']`, `solution.fluxes['EX_etoh_e']`, `solution.fluxes['EX_o2_e']` | Biomass production, ethanol uptake, oxygen consumption |
+| **Metabolic Behavior** | Flux distribution across TCA cycle, gluconeogenesis, and respiratory chain | Confirms expected metabolic mode (respiratory metabolism on ethanol) |
+
+**Expected Result Type:** `growth_phenotype`  
+**Interpretation Criteria:**
+- If `objective_value > 0`: **Growth is predicted** (positive phenotype)
+- If `objective_value = 0`: **No growth is predicted** (negative phenotype)
+
+---
+
+### Next Steps:
+Using the iND750 model and the specified constraints, a computational simulation will be run (in silico) to determine whether *S. cerevisiae* can grow on ethanol as the sole carbon source under aerobic, minimal medium conditions.
+
+Given that ethanol is a known non-fermentable carbon source and *S. cerevisiae* can utilize it via gluconeogenesis and the glyoxylate shunt when oxygen is present, **a positive growth phenotype is expected**, albeit at a lower rate compared to glucose.
+
+Would you like me to simulate the **numerical prediction** of the growth rate (in h⁻¹) based on this setup? If so, I can provide the expected objective value (i.e., predicted growth rate) as would be returned by a solver such as COBRApy.

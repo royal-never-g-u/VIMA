@@ -1,0 +1,115 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- User-stated goal: Gene Knockout Analysis
+- Classification (preliminary): Gene Knockout Analysis
+  - Core Purpose: Simulate effect of gene knockouts on cell growth and metabolism
+  - Key Applications: Identify essential/non-essential genes, predict growth impact, alternative pathways
+  - Typical Outputs: Essential gene lists, growth impact scores, altered flux distributions
+  - Common Use Cases: Drug discovery, synthetic biology, evolutionary studies
+- User confirmation pending: Please confirm the classification is correct.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Selected Model: iJO1366
+  - Validated against internal list: iJO1366 is a supported model.
+  - Local model path proposed by user: ./downloads/iJO1366.mat
+- Advantages of iJO1366 (rationale / recommended text to include):
+  - Well-curated genome-scale reconstruction for Escherichia coli K-12 MG1655.
+  - Broad coverage of central carbon metabolism, energy, and biomass formulation suitable for single-gene essentiality analysis.
+  - Widely used, enabling comparison with literature.
+  - Contains gene–reaction associations (GPRs) using locus tags (b####), which facilitates gene knockouts by locus tag.
+- User rationale: (user-provided — confirmed model corresponds to organism E. coli K-12 MG1655)
+- If any mismatch between provided locus tag and model gene IDs arises, recommended alternative models (if needed): iAF1260, iML1515, iJR904 (only if user requests a different reconstruction).
+
+# Section 3: Parameter Configuration (Optional — fill if user provides confirmation)
+
+- Environment (from user):
+  - Organism: Escherichia coli K-12 MG1655
+  - Medium: minimal (glucose)
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (note: temperature not directly used by FBA; record for experimental context)
+- Uptake constraints (user did not specify numeric bounds). Proposed default parameters to be used unless user specifies otherwise:
+  - EX_glc__D_e (glucose) = -10 mmol/gDW/hr
+  - EX_o2_e (oxygen) = -20 mmol/gDW/hr
+  - Other exchange bounds left at default minimal medium settings (only essential ions etc. allowed)
+- Maintenance parameters:
+  - GAM / NGAM: use model defaults contained in iJO1366 (unless user supplies values)
+- Gene knockout:
+  - Gene(s) to delete: b2029 (single gene)
+  - Knockout method: set gene as deleted (use COBRApy single_gene_deletion or remove gene-associated reactions via GPR evaluation)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method (user-specified): Flux Balance Analysis (FBA)
+- Algorithmic steps to be included in protocol:
+  1. Load model (COBRApy): cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  2. Set objective: model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  3. Apply uptake bounds (if confirmed by user)
+  4. Compute wild-type FBA: WT_solution = model.optimize()
+  5. Perform single-gene knockout for b2029 (use single_gene_deletion or remove gene and re-solve)
+  6. Compute KO_solution = model.optimize()
+  7. Compare WT and KO growth rates and classify essentiality according to user-selected threshold
+- Optional analyses (if user wants): Flux variability analysis (FVA) for reactions impacted by knockout, reaction essentiality, alternative pathway fluxes.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Recommended report sections and corresponding code outputs:
+  - Methods:
+    - model file used: ./downloads/iJO1366.mat
+    - organism and conditions: E. coli K-12 MG1655; minimal glucose aerobic; uptake bounds (specify numerical values)
+    - solver and COBRApy version used
+    - knockout method and threshold for essentiality
+  - Results:
+    - Wild-type growth rate: reported from WT_solution.objective_value
+    - Knockout growth rate: reported from KO_solution.objective_value
+    - Growth ratio: KO_growth / WT_growth
+    - Essentiality call: "Essential" if growth ratio < threshold (e.g., <0.01) or KO_growth < absolute cutoff
+    - If non-zero growth, optionally report major flux changes: list top reactions with changed flux (use flux difference)
+  - Supplementary:
+    - Full WT and KO flux vectors (save as CSV)
+    - GPR changes / list of reactions removed or affected by gene deletion
+- Output file suggestions:
+  - wt_solution.json or wt_fluxes.csv (WT flux vector)
+  - ko_b2029_solution.json or ko_b2029_fluxes.csv
+  - summary_table.csv containing WT_growth, KO_growth, growth_ratio, essentiality_call
+
+# Ready-to-run COBRApy snippet (to be used locally after user confirmation)
+
+- Loading the model and running the single-gene knockout (example snippet — run locally):
+
+  from cobra.io import load_matlab_model
+  from cobra.flux_analysis import single_gene_deletion
+  import cobra
+
+  model = load_matlab_model('./downloads/iJO1366.mat')
+  model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+  # Set exchange bounds (confirm or modify):
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+  # Wild-type FBA
+  wt_solution = model.optimize()
+  wt_growth = wt_solution.objective_value
+
+  # Single-gene deletion (b2029)
+  deletion_result = single_gene_deletion(model, ['b2029'], method='fba')  # returns growth rates
+  ko_growth = deletion_result.loc['b2029', 'growth']
+
+  # Classification (example default threshold = 1% of WT)
+  threshold = 0.01
+  growth_ratio = ko_growth / wt_growth if wt_growth > 0 else 0.0
+  essential = growth_ratio < threshold
+
+  print('WT_growth =', wt_growth)
+  print('KO_b2029_growth =', ko_growth)
+  print('growth_ratio =', growth_ratio)
+  print('Essential =', essential)
+
+Notes:
+- If single_gene_deletion fails to find the gene id, try model.genes.get_by_id('b2029') to check existence, or map gene name variants.
+- If model reaction IDs differ (EX_glc__D_e vs EX_glc_e), use model.reactions.query('glc') to find the correct exchange reaction.
+
+--- End of checklist ---
+
+Please answer the short confirmations above (Q1–Q6). Once you confirm, I will finalize the experimental plan and provide the exact script, thresholds, and the expected report mapping.

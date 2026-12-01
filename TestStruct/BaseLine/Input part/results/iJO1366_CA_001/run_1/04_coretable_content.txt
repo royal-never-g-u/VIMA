@@ -1,0 +1,100 @@
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network performance under environmental/physiological constraints and quantify how constraints affect flux distributions and metabolic objectives.
+  - Rationale for classification: The experiment compares aerobic (baseline) vs anaerobic (oxygen constrained) conditions and examines constraint effects on biomass production and flux distribution.
+- Experiment objective (from user):
+  - Objective: maximize biomass production
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+  - Optimization method: FBA
+  - constraint_parameter: oxygen_availability
+  - baseline_value: aerobic
+  - test_value: anaerobic
+- Expected result type: constraint_effect (compare fluxes, growth, and byproduct secretion between conditions)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: iJO1366
+  - Validation: iJO1366 is in the supported model list (valid).
+  - Local file path suggested by user: ./downloads/iJO1366.mat
+  - Recommended load command (COBRApy):
+    model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Advantages of iJO1366 for this task:
+  - Genome-scale reconstruction for E. coli K-12 MG1655 — well curated for central carbon metabolism and byproduct secretion.
+  - Includes comprehensive exchange reactions and biomass reaction(s) appropriate for biomass maximization studies.
+  - Widely used and benchmarked for aerobic vs anaerobic growth and mixed acid fermentation studies — suitable to assess oxygen constraint effects.
+
+Section 3: Parameter Configuration (Optional — fill when confirmed)
+- Organism: Escherichia coli K-12 MG1655
+- Medium: minimal (glucose as carbon source)
+- Temperature: 37°C (informative; not an explicit model parameter for FBA unless kinetic/temperature corrections are used)
+- Uptake constraints (user stated none explicitly). Recommended defaults to ensure reproducibility:
+  - Glucose uptake: EX_glc__D_e.bounds = (-10.0, 1000.0) mmol/gDW/h
+  - Oxygen uptake (aerobic baseline): EX_o2_e.bounds = (-20.0, 1000.0) mmol/gDW/h (or leave as model default)
+  - Oxygen uptake (anaerobic test): EX_o2_e.bounds = (0.0, 1000.0)
+  - Other nutrients: allow essential minimal salts; keep default model bounds for other exchanges unless user specifies otherwise.
+- Notes:
+  - COBRA convention: negative lower bound is uptake. Confirm reaction IDs (EX_glc__D_e, EX_o2_e) exist in your model. If IDs differ, they must be adapted.
+
+Section 4: The Experimental Algorithms (Optional — fill when confirmed)
+- Primary algorithm: Flux Balance Analysis (FBA) to maximize biomass objective.
+- Additional (recommended) algorithms:
+  - Flux Variability Analysis (FVA) for reactions/exchanges of interest to quantify alternative flux ranges under each oxygen condition.
+  - Optional: Parsimonious FBA (pFBA) to find minimal flux solutions consistent with the same biomass yield and highlight pathway usage.
+  - Optional: Reaction essentiality/gene knockout scans (single deletions) to see changed essential sets under anaerobic vs aerobic conditions.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — fill when confirmed)
+- Proposed report sections and corresponding code outputs:
+  1) Summary table: condition (aerobic/anaerobic), biomass flux (objective value), interpretation.
+     - Code outputs: solution.objective_value (FBA result).
+  2) Exchange flux comparison: EX_glc__D_e, EX_o2_e, EX_ac_e, EX_lac__L_e, EX_etoh_e, etc.
+     - Code outputs: solution.fluxes.loc[[list_of_exchange_reactions]]
+  3) Full flux distribution snapshots for each condition (saved as CSV).
+     - Code outputs: solution.fluxes.to_csv('fluxes_aerobic.csv'), etc.
+  4) FVA ranges for reactions of interest (pre/post oxygen constraint).
+     - Code outputs: cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=1.0)
+  5) Reaction/pathway-level differences and interpretation (fold-change, increase/decrease).
+     - Derived from comparison of flux vectors.
+  6) Optional essentiality comparison (list of essential reactions/genes per condition).
+     - Derived from single_reaction_deletion or single_gene_deletion analysis results.
+
+Planned step-by-step experimental protocol (executable with COBRApy)
+1) Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2) Verify biomass reaction exists:
+   - print([r.id for r in model.reactions if 'BIOMASS' in r.id])
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # confirm ID
+3) Set medium and uptake bounds (example defaults):
+   - model.reactions.EX_glc__D_e.bounds = (-10.0, 1000.0)
+   - model.reactions.EX_o2_e.bounds = (-20.0, 1000.0)   # baseline aerobic
+   - (Ensure other essential exchange reactions are left open for minimal medium)
+4) Baseline FBA (aerobic):
+   - solution_aero = model.optimize()
+   - record solution_aero.objective_value and solution_aero.fluxes
+5) Test FBA (anaerobic):
+   - model.reactions.EX_o2_e.bounds = (0.0, 1000.0)   # block oxygen uptake
+   - solution_anaer = model.optimize()
+   - record solution_anaer.objective_value and solution_anaer.fluxes
+6) Compare:
+   - Compute relative biomass change: growth_ratio = sol_anaer/sol_aero
+   - Compare key exchanges: delta_EX_ac_e = sol_anaer['EX_ac_e'] - sol_aero['EX_ac_e'], etc.
+   - Export fluxes to CSV for both conditions.
+7) Optional FVA:
+   - fva_aero = cobra.flux_analysis.flux_variability_analysis(model_aero_copy, reaction_list, fraction_of_optimum=1.0)
+   - fva_anaer = cobra.flux_analysis.flux_variability_analysis(model_anaer_copy, reaction_list, fraction_of_optimum=1.0)
+8) Interpret results and map to biological expectations:
+   - Expect reduced biomass under anaerobic conditions.
+   - Expect increased secretion of fermentation products (acetate, ethanol, lactate, formate) under anaerobic growth.
+   - Expect shifts in central carbon pathway fluxes (reduced TCA flux, increased fermentation/fermentative pathways).
+
+Example COBRApy code template (user can run locally)
+- Note: replace reaction IDs if they differ in your model. This is a compact template — I can expand to a full script if you confirm.
+
+# End of checklist.
+
+Notes and limitations
+- I cannot execute the model or return numeric results in this session. If you want numeric outputs, I will provide a ready-to-run Python script and interpret typical outcomes qualitatively. You can then run it locally (using the provided ./downloads/iJO1366.mat path) and return the outputs; I will help interpret them in detail.
+- Please confirm the items in the Quick confirmations/questions list (especially biomass reaction ID and whether to use recommended uptake bounds and FVA). After your confirmation I will provide:
+  - The finalized checklist (updated),
+  - A complete runnable script (COBRApy) with CSV export and optional plotting commands,
+  - A concise interpretation template to map the outputs to the experimental report.

@@ -1,0 +1,21 @@
+Short answer: the iJO1366 model is predicted NOT to grow on extracellular 3gmp (3′-guanosine monophosphate) as the sole carbon source in aerobic minimal medium, unless additional transport/dephosphorylation reactions are enabled. Reason: the model contains intracellular purine salvage and ribose-utilisation reactions that could supply carbon, but by default it lacks a pathway that brings 3gmp from the extracellular compartment into a metabolically usable intracellular form (dephosphorylated nucleoside or transported nucleotide). Without that transport/dephosphorylation, biomass cannot be produced and FBA will give zero biomass flux.
+
+Rationale and supporting points
+- What would be needed biologically: to use extracellular 3gmp as carbon source E. coli must (a) remove the phosphate (3gmp → guanosine + Pi) or transport 3gmp across the membrane, (b) convert guanosine to guanine + ribose-1-phosphate (purine nucleoside phosphorylase, pnp), and (c) funnel ribose-1-phosphate into the pentose phosphate pathway to supply central carbon metabolism. E. coli has intracellular enzymes for steps (b) and (c).
+- Typical modelling situation in iJO1366: many BiGG/GEM reconstructions include intracellular salvage reactions but do not include a default exchange + uptake + periplasmic phosphatase route for every phosphorylated nucleotide. Thus an exchange reaction for 3gmp[e] may exist (allowing it to be present in the medium), but a transport/periplasmic dephosphorylation reaction that yields cytosolic guanosine/ribose is often missing. That missing link prevents flux from the extracellular 3gmp pool into central metabolism and hence prevents biomass formation.
+- Oxygen and minimal medium: aerobic conditions provide respiratory capacity, so if the model is given a usable carbon skeleton (ribose) and necessary salts/minerals, it could grow. The problem is not redox or oxygen but the entry of carbon from 3gmp into metabolism.
+
+How to verify or enable growth in the model (recommended simulation steps)
+1. Set the model objective to BIOMASS_Ec_iJO1366_core_53p95M and ensure oxygen and necessary inorganic ions have non-limiting uptake bounds appropriate for aerobic minimal medium.
+2. Allow uptake of extracellular 3gmp by setting the EX_3gmp(e) exchange lower bound to a negative uptake value (e.g., -10 mmol·gDW^-1·h^-1). Run FBA. If biomass = 0, there is no complete uptake/processing route.
+3. If you observe no growth, add one of the following minimal network elements and re-optimize:
+   - a periplasmic/extracellular nucleotidase reaction: 3gmp_e → guanosine_e + pi_e (or 3gmp_p → guanosine_p + pi_p), plus a guanosine import reaction guanosine_e → guanosine_c; OR
+   - a direct transport reaction 3gmp_e → 3gmp_c, plus a cytosolic 3gmp phosphatase 3gmp_c → guanosine_c + pi_c.
+   After adding either route, the existing purine nucleoside phosphorylase (pnp) and downstream ribose-1P → ribose-5P reactions allow entry to central metabolism. Re-run FBA.
+4. If growth appears after adding such reactions, that confirms the bottleneck was transport/dephosphorylation rather than central metabolism.
+
+Interpretation relative to the model
+- If you run the unmodified iJO1366 model and set the medium to minimal aerobic with EX_3gmp(e) allowed for uptake, you should expect zero biomass flux (no growth). This is consistent with the interpretation that extracellular 3gmp is not usable by the model unless transport or extracellular dephosphorylation is explicitly represented.
+- If you add explicit transport/dephosphorylation and allow uptake, the model can in principle grow because salvage/pentose-phosphate pathways supply carbon and energy for biomass synthesis.
+
+If you want, I can provide the exact minimal reaction additions (stoichiometry and suggested gene associations) to enable growth in iJO1366 and the exact parameter values to use so you can reproduce the simulation and report the predicted biomass flux.

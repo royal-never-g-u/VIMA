@@ -1,0 +1,66 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Specific user objective: Predict whether E. coli K-12 MG1655 (iJO1366 model) can grow on acetate (EX_ac_e = -10 mmol/gDW/hr) in an aerobic minimal medium at 37°C by maximizing biomass via FBA.
+  - Typical outputs expected: Growth phenotype (yes/no), predicted growth rate (biomass flux), condition-specific flux distribution (optional)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iJO1366
+  - Valid model (checked against allowed list): Yes — iJO1366 is on the validated list.
+  - Local file path provided: ./downloads/iJO1366.mat (to be confirmed by user)
+  - Advantages of iJO1366 for this task:
+    - Genome-scale, well-curated E. coli K-12 MG1655 reconstruction widely used for phenotype prediction.
+    - Comprehensive metabolic coverage including pathways relevant for acetate utilization (TCA cycle, glyoxylate shunt, acetate assimilation).
+    - Good community validation for single-carbon source phenotype predictions and flux-based analyses.
+
+Section 3: Parameter Configuration (Optional — fill when confirmed)
+
+- Organism: Escherichia coli K-12 MG1655
+- Medium: Minimal (no glucose; acetate as sole carbon source)
+- Temperature: 37°C (informational; not directly used by steady-state FBA unless temperature-dependent parameters are modified)
+- Uptake constraints provided:
+  - EX_ac_e (acetate uptake): -10.0 mmol/gDW/hr (user-specified)
+- Oxygen availability: aerobic (numeric EX_o2_e bound: TO BE CONFIRMED by user)
+  - Proposed default options (select one):
+    - leave unconstrained (model default)
+    - set EX_o2_e = -20 mmol/gDW/hr (recommended)
+    - set custom value: [user to provide]
+- Growth-associated/non-growth maintenance:
+  - Use model default GAM/NGAM unless user specifies otherwise
+- Biomass objective:
+  - As provided: 1.0*BIOMASS_Ec_iJO1366_core_53p95M - 1.0*BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1
+  - Confirm that these reaction IDs exactly match those in the loaded model or indicate to use model’s default biomass reaction.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: FBA (Flux Balance Analysis) — maximize biomass
+- Suggested optional follow-ups (user-selectable):
+  - Flux Variability Analysis (FVA) to check alternative fluxes supporting growth
+  - Reaction/gene essentiality analysis to identify required pathways for acetate growth
+  - Sensitivity analysis varying EX_ac_e and EX_o2_e to determine growth limits
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report items mapped to code outputs:
+  - Predicted growth phenotype (yes/no) — derived from model.optimize().objective_value > 1e-6
+  - Predicted growth rate (biomass flux) — model.optimize().objective_value (units mmol/gDW/hr)
+  - Key exchange fluxes (acetate uptake, O2 uptake, CO2 excretion) — model.optimize().fluxes.loc[['EX_ac_e','EX_o2_e','EX_co2_e']] (if present)
+  - Full flux distribution (optional) — model.optimize().fluxes (table)
+  - If requested: FVA ranges — cobra.flux_analysis.flux_variability_analysis(model, reaction_list)
+
+Code snippet to run locally with cobra (to be executed after you confirm parameters):
+- Python / cobra commands (example):
+  - import cobra
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  - model.reactions.EX_ac_e.lower_bound = -10.0
+  - model.reactions.EX_glc__D_e.lower_bound = 0.0  # ensure no glucose uptake
+  - model.reactions.EX_o2_e.lower_bound = -20.0  # or use user-confirmed value / leave model default
+  - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # or set as user-specified composite objective if needed
+  - solution = model.optimize()
+  - solution.objective_value  # predicted growth rate
+  - solution.fluxes.sort_index()  # full flux vector
+
+Notes / Next steps pending your confirmation:
+- Confirm the three items in Part 1 (model file & objective reaction, oxygen bound, desired output detail). After confirmation I will (A) run the FBA locally if you want and return numeric outputs and interpretation, or (B) provide the exact commands and a predicted interpretation if you will run it yourself.

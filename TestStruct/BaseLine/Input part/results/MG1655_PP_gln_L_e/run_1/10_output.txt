@@ -1,0 +1,44 @@
+Short answer — prediction
+- Under an aerobic minimal medium with a utilizable carbon source (e.g., glucose) present, iAF1260 is expected to be viable (growth). Reason: L‑glutamine supplied as the sole nitrogen source can be taken up and used as the nitrogen donor for biosynthesis (via glutamine/glutamate metabolism), allowing biomass production above the 0.01 h⁻¹ threshold.
+- If no carbon source is provided (or the chosen carbon source is blocked), the model will predict no growth.
+
+Why (biological & model reasoning)
+- Imported L‑glutamine serves as a nitrogen donor in E. coli: glutamine is used by glutamate synthase (GltBD; GOGAT) and other transaminases to produce glutamate and other amino acids, feeding biosynthetic pathways required for biomass.
+- iAF1260 contains transport/exchange reactions for amino acids and the enzymatic steps for assimilation of glutamine nitrogen, so with oxygen and a carbon/energy source available the stoichiometric network can produce all biomass precursors.
+- The decision rule in your plan is objective_value > 0.01 h⁻¹ ⇒ “growth”. Given the pathway connectivity, the biomass flux should exceed that threshold when a carbon source and essential inorganics are available.
+
+Caveats and checks
+- You must ensure a utilizable carbon source is open (e.g., EX_glc__D_e with a negative lower bound) and oxygen is allowed (EX_o2_e negative lb) — otherwise no growth.
+- Verify the exact exchange reaction IDs in your model file (iAF1260 sometimes uses EX_gln__L_e, EX_gln_L(e), or similar). If the exchange/transport reaction for L‑glutamine is missing or has lb = 0, growth will be prevented.
+- Block alternative nitrogen sources (EX_nh4_e, EX_no3_e, EX_urea_e, etc.) to enforce glutamine as the sole nitrogen source, as planned.
+- Some biomass reaction IDs differ between model versions; confirm the objective ID Ec_biomass_iAF1260_core_59p81M exists in your loaded model or switch to the model’s biomass reaction if not found.
+
+Exact reproducible steps (COBRApy-style) — run locally
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set biomass objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # confirm exact ID exists
+3. Configure medium (example: glucose as carbon, aerobic):
+   - model.reactions.get_by_id('EX_gln_L(e)').lower_bound = -1000.0  # open glutamine uptake
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # glucose uptake (example)
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # aerobic
+   - For all other nitrogen EX reactions (EX_nh4_e, EX_no3_e, EX_urea_e, ...) set lower_bound = 0.0
+   - Leave essential inorganic exchanges (phosphate, sulfate, water, CO2, H+) open
+4. Run FBA:
+   solution = model.optimize()
+   predicted_growth = solution.objective_value
+5. Decision:
+   if predicted_growth > 0.01:
+       phenotype = "growth/viable"
+   else:
+       phenotype = "no growth/not viable"
+6. Inspect key fluxes:
+   - Check exchange flux for EX_gln_L(e), EX_glc__D_e, EX_o2_e
+   - Inspect flux through glutamate synthase (gltBD) / transaminases to confirm nitrogen flow
+
+If you want, I can:
+- Run this analysis now on your provided ./downloads/iAF1260.mat and report the exact predicted growth rate and key fluxes, or
+- Produce a ready-to-run script file (with model ID checks and ID-mapping) for you to execute locally.
+
+Recommendation
+- If you want a definitive numeric growth rate from iAF1260 under these exact constraints, allow me to run the model now (I will report the objective_value and the growth/ no-growth call vs 0.01).

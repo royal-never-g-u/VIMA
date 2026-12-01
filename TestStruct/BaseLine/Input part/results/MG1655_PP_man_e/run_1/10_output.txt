@@ -1,0 +1,36 @@
+Short answer
+- Predicted phenotype: viable growth on mannose under aerobic minimal-medium conditions (i.e., the model should be able to produce biomass).
+- Decision rule used: biomass flux >= 0.01 1/hr → "can grow".
+
+Why (biological / network reasoning)
+- Mannose is a utilizable hexose for E. coli: it is imported (PTS or permease), phosphorylated to mannose-6-phosphate and converted to fructose-6-phosphate, which feeds glycolysis and central carbon metabolism.
+- Under aerobic conditions the model can oxidize glycolytic products via respiration to generate ATP and reducing power for biosynthesis.
+- With standard minimal-medium inorganics available (NH4+, Pi, SO4 2-, trace metals, water, H+), all biomass precursors can be synthesized from glycolytic and TCA-cycle intermediates. Therefore the iAF1260 reconstruction should have a feasible flux distribution supporting the biomass reaction.
+
+What I would run (exact steps to reproduce)
+1. Load model:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'  (verify this ID exists; use the model's biomass ID if different)
+3. Configure medium (examples — adapt to your conventions):
+   - Close other organic carbon EX reactions (set their lower bounds = 0) to enforce mannose as sole carbon source.
+   - Allow mannose uptake: set the mannose exchange lower bound to a negative uptake value (e.g., model.reactions.get_by_id('EX_man_e').lower_bound = -1000 or another chosen limit). Note: many models use 'EX_man_e' or 'EX_man(e)' — verify exact ID.
+   - Allow oxygen uptake (aerobic): set EX_o2_e.lower_bound = -X (e.g., -1000 or a physiological limit like -20).
+   - Open inorganic exchanges needed for minimal medium (EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_h_e, etc.) with negative lower bounds so those nutrients are available.
+4. Run FBA:
+   - solution = model.optimize()
+   - growth_rate = solution.objective_value
+5. Apply threshold:
+   - If growth_rate >= 0.01 → viable; else → non-viable.
+
+Expected numeric outcome and caveats
+- I did not run the model here, so I cannot give the exact biomass flux. Qualitatively, the model should return a positive biomass flux comfortably above 0.01 1/hr when mannose and inorganic nutrients plus oxygen are available.
+- The exact predicted growth rate depends on the uptake bounds you set for mannose and oxygen and on the biomass formulation used by the loaded model. If you cap mannose uptake tightly (very small negative LB) or accidentally close necessary inorganic exchanges, growth may be limited or abolished.
+- If the model returns zero growth despite the above settings, check:
+  - Exchange reaction IDs (EX_man_e vs EX_man(e) naming).
+  - That mannose transport/PTS reactions are present and not blocked.
+  - That essential inorganics and ammonia are allowed.
+  - That the objective reaction ID matches the model.
+
+If you want, I can:
+- Run the described FBA on your local iAF1260.mat file (using the exact model IDs in that file), report the numeric growth rate and whether it meets the 0.01 threshold, and list the active exchange fluxes to confirm mannose is the sole carbon source. Provide permission to run and confirm which uptake bounds you want used for mannose and O2 (e.g., "unlimited" = -1000, or physiological caps like -20 / -10).

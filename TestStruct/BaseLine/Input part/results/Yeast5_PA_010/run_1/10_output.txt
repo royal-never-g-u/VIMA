@@ -1,0 +1,59 @@
+Summary and required confirmation
+- Yeast5 is not available in the supported set. I can proceed by using a curated S. cerevisiae model (recommended: iMM904 from BiGG). Please confirm you accept iMM904 as the substitute for Yeast5 so I can run the pathway analysis.
+- Also confirm preferred uptake bounds (if you have none, I will use common defaults and report them explicitly before computation). Default options I suggest:
+  - glucose uptake: allow import (e.g., -10 mmol/gDW/h)
+  - oxygen (aerobic): allow import (sufficient O2, e.g., -1000 or a large negative bound) or constrained aerobic (e.g., -20 mmol/gDW/h) — tell me whether you want “unconstrained aerobic” or “limited aerobic”.
+
+Planned analysis (what I will run once you confirm)
+1) Model and objective
+   - Load iMM904 (BiGG) and identify the model biomass reaction (use model default or map to BIOMASS_SC5_notrace if you provide mapping).
+   - Set objective = maximize biomass (BIOMASS reaction).
+
+2) Condition setup
+   - Minimal medium: open inorganic exchanges (H2O, NH4, Pi, SO4, etc.) and block alternative carbon sources (allow only glucose).
+   - Set glucose and oxygen exchange bounds per your confirmation (see suggested defaults above).
+
+3) Primary FBA
+   - Run FBA to obtain optimized growth rate and full flux distribution.
+
+4) Alcoholic fermentation pathway identification and monitoring
+   - Auto-map pathway reactions in the model by subsystem / by reaction names containing: pyruvate decarboxylase (PDC isoforms), acetaldehyde dehydrogenase if present, alcohol dehydrogenase (ADH isoforms), plus exchange reactions EX_etoh_e and EX_co2_e.
+   - Report fluxes for these reactions and for upstream core reactions: glucose uptake (EX_glc__D_e), major glycolytic steps, pyruvate dehydrogenase (PDH) / pyruvate decarboxylase split, TCA entry reactions, and OXPHOS (NADH dehydrogenase, ATP synthase).
+
+5) Pathway activity metrics (will compute)
+   - Ethanol secretion flux (EX_etoh_e) — primary indicator of fermentation activity.
+   - CO2 secretion flux (EX_co2_e).
+   - Fraction of glucose carbon diverted to ethanol: (mol ethanol produced × C per ethanol) / (mol glucose consumed × C per glucose). Practically: (EX_etoh_e × 2) / |EX_glc__D_e| (molar carbon basis).
+   - Pathway throughput: sum(abs(flux)) across the pathway reactions or sum of net forward fluxes (method will be stated).
+   - Normalized metrics: ethanol flux per unit biomass (EX_etoh_e / biomass_flux).
+   - Identify active vs inactive using a small threshold (e.g., 0.01 mmol/gDW/h).
+
+6) Additional analyses (optional — I recommend doing at least one)
+   - Flux Variability Analysis (FVA) at a fraction of optimum (e.g., 90%) for fermentation reactions to reveal alternative distributions / flexibility.
+   - Parsimonious FBA (pFBA) to find the minimal-flux solution supporting maximal growth (helps highlight essential routes).
+   - Knockouts of PDC and ADH (single deletions) to quantify impact on ethanol secretion and growth.
+
+Expected interpretation and likely outcomes (qualitative)
+- Two plausible behaviors depending on oxygen and glucose availability and the model specifics:
+  1) Respiratory-dominant solution (low/no ethanol): If oxygen is plentiful and the model/system favors respiratory ATP yield for biomass maximization, most glucose will flow through glycolysis → pyruvate → TCA → oxidative phosphorylation. Ethanol secretion (EX_etoh_e) will be near zero and fermentation pathway activity will be low.
+  2) Fermentation (Crabtree/overflow) co-occurring with respiration: S. cerevisiae (BY4741) is Crabtree-positive and at sufficiently high glucose uptake rates the model often predicts overflow metabolism — appreciable flux through pyruvate → acetaldehyde → ethanol (PDC + ADH) even aerobically. In that case expect:
+     - Nonzero EX_etoh_e and EX_co2_e.
+     - Glycolysis carrying high flux; some proportion of carbon diverted to ethanol.
+     - TCA and OXPHOS may still carry substantial flux (coexistence).
+- Key indicators I will use to decide whether Alcoholic_Fermentation is “active”:
+  - EX_etoh_e > threshold (e.g., 0.01 mmol/gDW/h).
+  - Fraction of glucose carbon to ethanol > small fraction (e.g., >5–10%) to call it biologically meaningful overflow.
+
+How results will be reported
+- Table: biomass flux, glucose uptake, O2 uptake, ethanol & CO2 secretion, key internal reaction fluxes (glycolysis, PDC, ADH, PDH, TCA entry, ATP synthase).
+- Computed pathway activity metrics described above (flux sum, ethanol per glucose, ethanol per biomass).
+- FVA ranges for fermentation reactions (if requested).
+- Short interpretation: whether Alcoholic_Fermentation is a major route under the simulated condition and which pathways are most active (glycolysis, TCA, respiration, fermentation), plus any trade-offs observed between growth and ethanol production.
+- Optional: results of knockouts (growth reduction, ethanol loss) if you ask for essentiality analysis.
+
+Next steps / choices for you
+- Reply “Yes, use iMM904” (or provide a different supported model) to proceed.
+- Tell me which glucose / oxygen uptake bounds to use, or accept my defaults (I will state the exact numeric bounds before running).
+- Indicate whether you want optional FVA, pFBA, and knockout analyses included.
+
+Once you confirm model substitution and uptake bounds, I will run the analysis and return the flux table, pathway activity metrics, FVA/pFBA results if requested, and a concise interpretation tied to the Alcoholic_Fermentation pathway.

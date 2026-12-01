@@ -1,0 +1,82 @@
+# Experimental Plan — Flux Balance Analysis on iAF1260 (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions.
+- Key Applications (relevant to this experiment):
+  - Calculate metabolic fluxes under optimal growth conditions
+  - Predict maximum theoretical growth rate (biomass production)
+  - Identify flux distribution consistent with biomass maximization
+- Typical Outputs: Flux vector (reaction fluxes), growth rate (objective_value), reaction/gene essentiality (not requested, but available as follow-up)
+- Use Case (this experiment): Predict growth rate and flux distribution of E. coli iAF1260 on EX_acgam(e) under aerobic minimal medium.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iAF1260 (Escherichia coli K-12 MG1655)
+  - Validated: iAF1260 is included in the validated model list.
+- Specified objective function: Ec_biomass_iAF1260_core_59p81M (as provided by the user). Note: please confirm this exact ID exists in the .mat file.
+- Advantages of iAF1260 for this task:
+  - Genome-scale, well-curated E. coli model widely used for FBA and metabolic engineering.
+  - Contains a detailed biomass reaction suitable for growth-rate prediction.
+  - Broad coverage of exchanges and transporters enabling defined media simulations.
+
+Section 3: Parameter Configuration (Optional — pre-filled draft)
+- Experimental conditions (user-specified):
+  - Organism: Escherichia coli K-12 MG1655
+  - Carbon source: EX_acgam(e) (user provided; confirmation of exact reaction id required)
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (note: temperature will not change the steady-state FBA solution unless temperature-dependent parameters or enzyme constraints are added)
+- Uptake constraints (user provided: none). Proposed defaults (please confirm):
+  - Carbon source (EX_acgam(e)) lower_bound = -10 mmol/gDW/h
+  - O2 exchange (EX_o2(e) or model-specific) lower_bound = -20 mmol/gDW/h
+  - Other inorganic nutrients/exchanges: left as model defaults (typically allowed for uptake)
+- Maintenance parameters:
+  - GAM / NGAM: not provided (defaults from model used). If you want to modify GAM/NGAM, provide values.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass (Ec_biomass_iAF1260_core_59p81M)
+  - Solver: unspecified (COBRApy default). Please specify if you prefer glpk/gurobi/cplex.
+- Optional follow-ups (not requested but available): Flux Variability Analysis (FVA), single gene deletions, MOMA.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report items mapped to code outputs:
+  - growth_rate -> solution.objective_value (single numeric value; units: 1/h if model uses hours)
+  - flux distribution -> solution.fluxes (pandas Series indexed by reaction id)
+  - objective reaction flux -> solution.fluxes['Ec_biomass_iAF1260_core_59p81M'] (same as objective_value)
+  - any lists of active reactions/uptakes -> filter solution.fluxes by non-zero values
+- Output formats recommended:
+  - Print growth_rate as a single numeric value to stdout
+  - Save fluxes to CSV (reaction_id, flux) for downstream analysis/figures
+  - Optionally save solution.objective_value to a text file for automated parsing
+
+Implementation / Run instructions (runnable snippet to execute locally)
+- Preconditions: Python environment with COBRApy installed and a solver available; model file at ./downloads/iAF1260.mat
+- Example Python (COBRApy) workflow (draft; adjust reaction ids if needed):
+  1. Load model from the .mat file:
+     - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  2. Verify exchange and biomass IDs:
+     - [r.id for r in model.reactions if r.id.startswith('EX_')]
+     - [r.id for r in model.reactions if 'biomass' in r.id.lower()]
+  3. Set objective:
+     - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  4. Set uptake bounds (example defaults; confirm before running):
+     - model.reactions.get_by_id('EX_acgam(e)').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2(e)').lower_bound = -20
+  5. Run FBA:
+     - solution = model.optimize()
+     - print('growth_rate', solution.objective_value)
+     - solution.fluxes.to_csv('iAF1260_fluxes.csv')
+  6. Interpretation:
+     - growth_rate printed is the predicted growth (units depend on model conventions)
+     - Inspect major pathway fluxes in solution.fluxes
+
+Notes / Action items for the user
+- Confirm the exact exchange reaction ID for the carbon source (EX_acgam(e) vs EX_acgam_e etc).
+- Confirm uptake flux bounds (or approve defaults: carbon -10, O2 -20).
+- Confirm biomass reaction ID exists in the model; if not, I will list candidate biomass reactions.
+- Confirm that you want me to produce the final, ready-to-run script using the defaults or with your specified bounds.
+
+Once you confirm the items above (or reply “Proceed with defaults”), I will produce:
+- the final experimental plan (Markdown) including the exact code snippet, and
+- an explanation of how to interpret the growth_rate value and example expected output format.

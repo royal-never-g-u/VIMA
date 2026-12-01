@@ -1,0 +1,498 @@
+============================================================
+ORIGINAL USER REQUEST
+============================================================
+You are Biomni, a biomedical AI agent specialising in metabolic modelling tasks.
+Perform the following PhenotypePrediction experiment for the Yeast5 model.
+Analyse the scenario, execute the necessary reasoning steps, and produce a detailed response.
+Whenever possible, relate your conclusions back to the provided interpretation.
+
+NOTE: No local model file found for Yeast5. You have network access and can download the model.
+Recommended method: Use COBRApy's built-in model loader which automatically downloads from BiGG Models:
+  model = cobra.io.load_model('{model_id}')  # Replace {model_id} with actual model ID (e.g., 'iAF1260')
+Alternatively, you can use requests.get() to download from:
+  - BiGG Models: https://bigg.ucsd.edu/static/models/{model_id}.xml
+  - Or search for other reliable sources
+Make sure to handle the response status code (200) and save the file content properly.
+
+=== Experimental Request ===
+Task Type: Phenotype Prediction
+
+Please perform a Phenotype Prediction Analysis on the Yeast5 metabolic model for Saccharomyces cerevisiae.
+
+Experiment Setup:
+- Organism: Saccharomyces cerevisiae BY4741
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C
+
+Uptake Constraints:
+- biotin_supplementation: minimal medium lacking biotin
+
+Computational Parameters:
+- Objective: maximize biomass production
+- Objective function: BIOMASS_SC5_notrace
+- Optimization method: FBA
+
+
+- gene_knockout: YBL058W
+- nutrient_availability: {'biotin': False}
+
+Expected Result Type: growth_phenotype
+Please predict the phenotype and provide the result indicating whether the organism can grow under these conditions. The analysis should determine the growth capability based on the metabolic model's ability to produce biomass under the specified constraints.
+
+
+============================================================
+PROCESSED INFORMATION (from InputProcessor)
+============================================================
+
+--- Experimental Plan (CoreTable) ---
+Model: Yeast5
+Task Type: Phenotype Prediction (ID: 3)
+
+--- CoreTable.txt Content ---
+# Experimental Plan — Phenotype Prediction (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - User-provided goal: Determine whether Saccharomyces cerevisiae BY4741 can grow on minimal medium with glucose (aerobic, 30°C) when biotin is absent and gene YBL058W is knocked out, using FBA maximizing biomass (objective: BIOMASS_SC5_notrace).
+  - Confirmation required from user: whether this classification is correct (no change expected).
+
+Notes / Actions pending:
+- Confirm proceeding with alternative model (see Section 2) because "Yeast5" is not available.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Availability: NOT SUPPORTED / NOT FOUND in Valid Models list.
+  - Action: User must accept an alternative model.
+
+- Suggested alternative model: iMM904 (from the Valid Models list)
+  - Rationale for suggestion:
+    - iMM904 is a widely used genome-scale metabolic model of Saccharomyces cerevisiae, curated and available via BiGG Models.
+    - Compatible with COBRApy and BiGG download utilities.
+    - Uses systematic yeast gene identifiers (e.g., YBL058W), which improves mapping of the requested knockout.
+    - Contains biomass reactions suitable for phenotype-prediction FBA.
+  - Advantages (if using iMM904):
+    - Good community curation and documentation.
+    - Suitable for aerobic glucose minimal medium simulations.
+    - Supported by COBRApy model loader (cobra.io.load_model('iMM904')).
+
+Decision needed:
+- Confirm that iMM904 is acceptable. If yes, indicate whether to map BIOMASS_SC5_notrace to the model’s biomass reaction automatically or use the model default biomass reaction.
+
+If user insists on Yeast5 (unsupported):
+- Policy: cannot proceed. The model is not in the supported list; we will be unable to load Yeast5. Recommend the user provide a model file or choose a supported model.
+
+Section 3: Parameter Configuration (Optional — filled where input provided)
+- Organism: Saccharomyces cerevisiae BY4741 (user-specified)
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C (note: GEMs usually do not model temperature directly — included for record)
+- Uptake constraints / nutrient availability (user-specified):
+  - biotin_supplementation: minimal medium lacking biotin
+  - nutrient_availability dict: {'biotin': False}
+- Gene knockout (user-specified): YBL058W
+
+Recommended default numeric parameter values (proposed — confirm or modify):
+- Glucose uptake (EX_glc__D_e): lower bound = -10 mmol gDW^-1 h^-1 (import); upper bound = 0
+- Oxygen uptake (EX_o2_e): lower bound = -20 mmol gDW^-1 h^-1 (aerobic) — or set to -1000 for effectively unlimited O2; confirm preference
+- Biotin exchange (EX_biotin_e): lower bound = 0 (closed) to simulate absence of biotin
+- Other minimal medium exchs: allow typical ions and NH4, SO4, PO4 as per the chosen model’s minimal medium (details to be specified or use model-provided minimal medium)
+- GAM / NGAM: leave model defaults unless user provides experimental maintenance values
+
+Notes:
+- Biomass objective name: BIOMASS_SC5_notrace (user-provided). This reaction name may not exist in iMM904; need mapping:
+  - Option A: use model.objective as-is if it matches BIOMASS_SC5_notrace
+  - Option B: set objective to the model’s primary biomass reaction (model.objective or reaction named "BIOMASS_SC5" / similar)
+  - Please confirm preferred behavior.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method (user-specified): FBA (Flux Balance Analysis)
+- Objective: maximize biomass production
+- Additional suggested analyses (optional if you want deeper interpretation):
+  - Flux Variability Analysis (FVA) for biomass and key reactions
+  - Single-gene deletion analysis across related genes to see synthetic interactions
+  - Sensitivity analysis for glucose/O2 uptake limits
+- Implementation notes:
+  - Gene knockout implementation: set gene deleted using model.gene (COBRApy) or set associated reactions’ bounds to 0 according to GPR rules (COBRApy function single_gene_deletion or model.remove_genes()).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report section -> Expected code output mapping:
+  - Predicted growth phenotype (growth/no-growth) -> biomass flux value from FBA. Interpretation rule: biomass_flux > threshold => growth. Default threshold: > 1e-6 mmol gDW^-1 h^-1 (confirm).
+  - Predicted growth rate (quantitative) -> numeric biomass flux (units: mmol gDW^-1 h^-1)
+  - Reactions affected by knockout -> list of reactions with zeroed flux or decreased flux (from FBA or flux difference)
+  - Alternative metabolic routes -> FVA output showing alternative feasible flux ranges
+  - Essential gene call -> boolean: "essential" if deletion yields biomass flux ≤ threshold
+
+Recommended interpretation guidelines:
+- If biomass flux after knockout + biotin absence ≤ threshold: phenotype = non-growing (biotin auxotrophy or synthetic lethality with YBL058W)
+- If biomass flux remains > threshold: phenotype = growth-capable under specified conditions (biotin-independent for this model configuration)
+
+Unresolved items (need user confirmation to finalize experiment run plan):
+- Confirm model choice (iMM904)
+- Confirm glucose and oxygen numeric uptake bounds (or accept defaults)
+- Confirm biomass reaction mapping behavior (use BIOMASS_SC5_notrace or map to model default)
+- Confirm growth threshold
+- Confirm whether to include COBRApy runnable script in final deliverable
+
+Optional: example COBRApy steps (will produce full script once you confirm the choices)
+- Load model (cobra.io.load_model('iMM904'))
+- Set exchange bounds for glucose, oxygen, biotin
+- Set objective reaction
+- Knock out gene YBL058W using model.remove_genes() or cobra.flux_analysis.single_gene_deletion
+- Run FBA (model.optimize())
+- Record biomass flux and classify phenotype
+
+End of checklist (draft).
+
+--- Generated Configuration File (REFERENCE ONLY) ---
+⚠️ WARNING: This configuration file contains DEFAULT VALUES and SETUP PARAMETERS.
+⚠️ DO NOT use values like BASELINE_GROWTH_RATE, template defaults, or other config 
+   parameters as your answer. These are for experimental setup, NOT actual results.
+
+The following configuration file was generated based on the experimental plan:
+(Provided for context about experimental setup, but do not copy values from it)
+
+"""
+Phenotype Prediction Analysis Template Configuration
+This file contains all configurable slots for the Phenotype Prediction analysis template.
+Agent system can modify these values to customize the analysis.
+
+This configuration file serves as the central repository for all Phenotype Prediction template parameters.
+Each slot is documented with its purpose, expected values, and impact on the analysis.
+
+OPTIMIZED VERSION - Following FBA/Gene Knockout optimization pattern
+"""
+
+# =============================================================================
+# CARBON SOURCE SPECIFICATION (PRIMARY PARAMETER)
+# =============================================================================
+
+# SLOT: Carbon source to test
+# Purpose: Specifies the carbon source for phenotype prediction
+# Format: Exchange reaction ID string (e.g., "EX_fru_e")
+# Impact: This is the PRIMARY parameter - determines which carbon source to test
+# Example: "EX_fru_e" for fructose, "EX_gal_e" for galactose
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+
+# SLOT: Carbon uptake rate
+# Purpose: Maximum uptake rate for carbon source
+# Format: Positive number (mmol/gDW/h)
+# Impact: Limits carbon availability
+# Range: Typically 10.0 (standard FBA) to 20.0 (high)
+# Default: 10.0 (standard uptake rate for realistic growth prediction)
+# Example: 10.0 for standard phenotype prediction
+# Note: Do NOT use 1000.0 "unlimited" - causes unrealistic high growth rates
+CARBON_UPTAKE_RATE = 10.0  # Default: standard uptake rate
+
+# =============================================================================
+# OXYGEN CONFIGURATION
+# =============================================================================
+
+# SLOT: Oxygen availability
+# Purpose: Specifies aerobic or anaerobic conditions
+# Format: String: "aerobic" or "anaerobic"
+# Impact: Determines oxygen exchange bounds and metabolic pathways
+# Example: "aerobic" for aerobic growth testing
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate
+# Purpose: Maximum uptake rate for oxygen (if aerobic)
+# Format: Positive number (mmol/gDW/h)
+# Impact: Limits oxygen availability in aerobic conditions
+# Range: Typically 20.0 or 1000.0 (unlimited)
+# Example: 20.0 for standard aerobic, 1000.0 for unlimited
+OXYGEN_UPTAKE_RATE = 20.0
+
+# =============================================================================
+# MEDIUM CONFIGURATION
+# =============================================================================
+
+# SLOT: Medium type
+# Purpose: Specifies the type of growth medium
+# Format: String: "minimal", "rich", or "custom"
+# Impact: Determines which nutrients are available
+# Example: "minimal" for minimal medium growth testing
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Nitrogen source
+# Purpose: Specifies the nitrogen source
+# Format: String: "ammonia", "nitrate", etc.
+# Impact: Determines nitrogen nutrient availability
+# Example: "ammonia" for standard minimal medium
+NITROGEN_SOURCE = "ammonia"
+
+# SLOT: Inorganic exchanges to open
+# Purpose: List of inorganic exchange reactions to make available
+# Format: List of exchange reaction IDs
+# Impact: These exchanges set to unlimited uptake (-1000)
+# Note: Essential inorganic nutrients for minimal medium
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# SLOT: Block alternative carbon sources
+# Purpose: Whether to block other carbon sources for single carbon source testing
+# Format: Boolean (True/False)
+# Impact: True ensures single carbon source, False allows multiple
+# Example: True for phenotype testing on specific carbon source
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+
+# =============================================================================
+# GROWTH THRESHOLD
+# =============================================================================
+
+# SLOT: Growth threshold
+# Purpose: Minimum growth rate to classify as "can grow"
+# Format: Positive number (h⁻¹)
+# Impact: Determines boundary between growth and no-growth classification
+# Range: Typically 0.001 to 0.1 h⁻¹
+# Standard: 0.01 h⁻¹ (Biolog phenotype testing)
+# Example: 0.01 for standard classification
+GROWTH_THRESHOLD = 0.01
+
+# =============================================================================
+# GENE KNOCKOUT CONFIGURATION (NEW)
+# =============================================================================
+
+# SLOT: Gene knockout list
+# Purpose: List of genes to knock out for phenotype prediction
+# Format: List of gene IDs (e.g., ["b2278", "b1276"])
+# Impact: These genes will be deleted from the model before FBA
+# Example: ["YBL047C"] for yeast, ["b0001"] for E. coli
+# Note: Empty list [] means no gene knockouts (wildtype)
+# Extracted from experimental plan: user-specified gene knockout YBL058W
+GENE_KNOCKOUT_LIST = ["YBL058W"]
+
+# =============================================================================
+# NUTRIENT AVAILABILITY CONFIGURATION (NEW)
+# =============================================================================
+
+# SLOT: Specific nutrients to block/limit
+# Purpose: Dictionary of nutrients that should be unavailable or limited
+# Format: Dict {exchange_id: availability_status}
+# Impact: Controls specific nutrient availability beyond standard medium
+# Example: {"EX_btn_e": False} to block biotin for auxotrophy testing
+# Note: False = blocked (lb=0), True = available, float = specific limit
+# Extracted from experimental plan: minimal medium lacking biotin
+NUTRIENT_AVAILABILITY = {"EX_btn_e": False}
+
+# =============================================================================
+# OUTPUT CONFIGURATION SLOTS
+# =============================================================================
+
+# SLOT: Figure size for plots (width, height)
+# Purpose: Controls the dimensions of generated plots in inches
+# Format: Tuple of (width, height) in inches
+# Impact: Larger figures provide better detail but use more memory
+# Example: (20, 16) for large detailed plots
+FIGURE_SIZE = (12, 10)
+
+# SLOT: DPI for saved figures
+# Purpose: Controls the resolution of saved figure files
+# Format: Integer representing dots per inch
+# Impact: Higher DPI produces sharper images but larger file sizes
+# Example: 300 for publication quality, 150 for screen display
+DPI = 300
+
+# SLOT: Figure format
+# Purpose: Format for saving visualizations
+# Format: String: "png", "pdf", "svg"
+# Impact: File format for output figures
+# Example: "png" for raster images
+FIGURE_FORMAT = "png"
+
+# =============================================================================
+# PRECISION CONFIGURATION
+# =============================================================================
+
+# SLOT: Growth rate precision
+# Purpose: Number of decimal places for growth rate reporting
+# Format: Integer (number of decimal places)
+# Impact: Controls decimal precision in output
+# Example: 4 for 0.1234, 6 for 0.123456
+GROWTH_RATE_PRECISION = 6
+
+# SLOT: Summary precision
+# Purpose: Number of decimal places for summary statistics
+# Format: Integer (number of decimal places)
+# Impact: Controls decimal precision in reports
+# Example: 3 for 0.123
+SUMMARY_PRECISION = 3
+
+# =============================================================================
+# ANALYSIS CONFIGURATION
+# =============================================================================
+
+# SLOT: Calculate wildtype baseline
+# Purpose: Whether to run wildtype (no knockout) analysis for comparison
+# Format: Boolean (True/False)
+# Impact: If True, runs analysis both with and without knockouts
+# Example: True for gene knockout studies
+CALCULATE_WILDTYPE_BASELINE = True
+
+# SLOT: Enable extended analysis
+# Purpose: Whether to run additional multi-condition analyses
+# Format: Boolean (True/False)
+# Impact: If True, runs environmental/nutrient limitation/metabolite analysis
+# Note: Extended analysis provides richer insights but takes more time
+# Default: False for fast single-condition prediction
+ENABLE_EXTENDED_ANALYSIS = False
+
+# =============================================================================
+# EXTENDED ANALYSIS PARAMETERS (ONLY USED IF ENABLE_EXTENDED_ANALYSIS = True)
+# =============================================================================
+
+# Parameters for extended multi-condition scanning
+# These are preserved from original implementation but not used by default
+
+AEROBIC_OXYGEN_UPTAKE = -20.0
+ANAEROBIC_OXYGEN_UPTAKE = 0.0
+
+GLUCOSE_CONCENTRATIONS = [1, 2, 5, 10, 15, 20]
+OXYGEN_CONCENTRATIONS = [0, 5, 10, 15, 20, 25]
+PHOSPHATE_CONCENTRATIONS = [0.1, 0.5, 1, 2, 5, 10]
+
+HIGH_GLUCOSE_UPTAKE = -20.0
+LOW_GLUCOSE_UPTAKE = -5.0
+
+KEY_METABOLITES = ['EX_ac_e', 'EX_etoh_e', 'EX_for_e', 'EX_lac__D_e', 'EX_succ_e']
+FLUX_THRESHOLD = 0.01
+
+ENABLE_KM_ANALYSIS = False
+ENABLE_STATISTICAL_ANALYSIS = False
+
+COLORS = {
+    'aerobic': '#2E8B57',
+    'anaerobic': '#DC143C', 
+    'glucose': '#FF6B6B',
+    'oxygen': '#4ECDC4',
+    'phosphate': '#45B7D1'
+}
+
+REPORT_SECTIONS = ['environmental_conditions', 'nutrient_limitation', 'metabolite_production']
+
+# =============================================================================
+# SYSTEM PARAMETERS (DO NOT MODIFY)
+# =============================================================================
+
+# These are filled by the system, not by LLM
+MODEL_NAME = "{{{{MODEL_NAME}}}}"
+MODEL_ID = "{{{{MODEL_ID}}}}"
+MODEL_LOCATION = "{{{{MODEL_LOCATION}}}}"
+OUTPUT_DIR = "{{{{OUTPUT_DIR}}}}"
+EXPERIMENT_RESULT_FILE = "{{{{EXPERIMENT_RESULT_FILE}}}}"
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    warnings = []
+    
+    # Check critical parameters
+    if not CARBON_SOURCE_EXCHANGE:
+        errors.append("CARBON_SOURCE_EXCHANGE cannot be empty")
+    
+    if CARBON_UPTAKE_RATE <= 0:
+        errors.append("CARBON_UPTAKE_RATE must be positive")
+    
+    if OXYGEN_AVAILABILITY not in ["aerobic", "anaerobic"]:
+        errors.append("OXYGEN_AVAILABILITY must be 'aerobic' or 'anaerobic'")
+    
+    if OXYGEN_UPTAKE_RATE < 0:
+        errors.append("OXYGEN_UPTAKE_RATE must be non-negative")
+    
+    if MEDIUM_TYPE not in ["minimal", "rich", "custom"]:
+        errors.append("MEDIUM_TYPE must be 'minimal', 'rich', or 'custom'")
+    
+    if GROWTH_THRESHOLD <= 0:
+        errors.append("GROWTH_THRESHOLD must be positive")
+    
+    if not INORGANIC_EXCHANGES:
+        warnings.append("INORGANIC_EXCHANGES is empty - may cause medium issues")
+    
+    # Check if figure size is valid
+    if len(FIGURE_SIZE) != 2 or FIGURE_SIZE[0] <= 0 or FIGURE_SIZE[1] <= 0:
+        errors.append("FIGURE_SIZE must be a tuple of two positive numbers")
+    
+    # Check if DPI is positive
+    if DPI <= 0:
+        errors.append("DPI must be positive")
+    
+    return errors, warnings
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    errors, warnings = validate_config()
+    return {
+        'carbon_source': {
+            'exchange_id': CARBON_SOURCE_EXCHANGE,
+            'uptake_rate': CARBON_UPTAKE_RATE
+        },
+        'oxygen': {
+            'availability': OXYGEN_AVAILABILITY,
+            'uptake_rate': OXYGEN_UPTAKE_RATE
+        },
+        'medium': {
+            'type': MEDIUM_TYPE,
+            'nitrogen_source': NITROGEN_SOURCE,
+            'block_alternative_carbons': BLOCK_ALTERNATIVE_CARBON_SOURCES,
+            'inorganic_exchanges': len(INORGANIC_EXCHANGES)
+        },
+        'growth_threshold': GROWTH_THRESHOLD,
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI
+        },
+        'validation': {
+            'errors': errors,
+            'warnings': warnings
+        }
+    }
+
+if __name__ == "__main__":
+    # Print configuration summary when run directly
+    summary = get_config_summary()
+    print("Phenotype Prediction Analysis Configuration Summary:")
+    print("=" * 60)
+    
+    for section, config in summary.items():
+        if section != 'validation':
+            print(f"\n{section.upper()}:")
+            if isinstance(config, dict):
+                for key, value in config.items():
+                    print(f"  {key}: {value}")
+            else:
+                print(f"  {config}")
+    
+    errors = summary['validation']['errors']
+    warnings = summary['validation']['warnings']
+    
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  ❌ {error}")
+    
+    if warnings:
+        print(f"\nVALIDATION WARNINGS:")
+        for warning in warnings:
+            print(f"  ⚠️  {warning}")
+    
+    if not errors:
+        print(f"\n✅ Configuration is valid!")
+
+============================================================
+INSTRUCTIONS
+============================================================
+Based on the original request and your understanding, provide a direct answer to the user's question.
+
+REMEMBER:
+- Answer based on the user's request and your knowledge, NOT from configuration values.
+- Configuration file values (like BASELINE_GROWTH_RATE) are setup parameters, not results.
+- Provide your answer through reasoning, not by copying values from the config file.

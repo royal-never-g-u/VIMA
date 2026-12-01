@@ -1,0 +1,85 @@
+I can’t run the iAF1260 model on your machine from here, so I’ll provide a minimal, ready-to-run COBRApy script and the exact steps to obtain the growth rate. I also give a short interpretation and an expected plausible range for the result (based on typical iAF1260 behaviour), but you must run the script locally to get the exact numeric growth_rate.
+
+1) What to run (COBRApy / Python)
+- Save and run this script in the project root (it uses your local file ./downloads/iAF1260.mat). It sets a minimal aerobic mannose medium, sets the requested biomass objective, runs FBA and prints the requested outputs.
+
+```python
+import cobra
+
+# Load local model
+model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+# Validate objective exists
+obj_id = 'Ec_biomass_iAF1260_core_59p81M'
+if obj_id not in [r.id for r in model.reactions]:
+    raise KeyError(f"Objective reaction '{obj_id}' not found in model. Available biomass reactions: "
+                   + ", ".join([r.id for r in model.reactions if 'biomass' in r.id.lower()]))
+
+model.objective = obj_id
+
+# --- Medium / uptake bounds ---
+# Set mannose uptake (import = negative flux). Adjust value if desired.
+man_rxn = model.reactions.get_by_id('EX_man_e')
+man_rxn.lower_bound = -10.0   # mmol/gDW/h import
+man_rxn.upper_bound = 1000.0
+
+# Ensure oxygen is available (aerobic)
+o2_rxn = model.reactions.get_by_id('EX_o2_e')
+o2_rxn.lower_bound = -20.0    # mmol/gDW/h import
+o2_rxn.upper_bound = 1000.0
+
+# Minimal medium policy: allow inorganic exchanges (typical ones)
+for rxn_id in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_h_e','EX_co2_e']:
+    if rxn_id in model.reactions:
+        rxn = model.reactions.get_by_id(rxn_id)
+        rxn.lower_bound = -1000.0
+        rxn.upper_bound = 1000.0
+
+# Block other organic carbon sources: set all other EX_* imports (except mannose, o2 and above) to 0
+for rxn in model.exchanges:
+    if rxn.id in ('EX_man_e','EX_o2_e','EX_co2_e','EX_h2o_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_h_e'):
+        continue
+    # Heuristic: block imports of metabolites that are organic carbons typically (allow exports)
+    # Set lower_bound = 0 to prevent import
+    if rxn.lower_bound < 0:
+        rxn.lower_bound = 0.0
+
+# Run FBA
+solution = model.optimize()
+
+# Print concise outputs
+print("status:", solution.status)
+print("growth_rate (1/h):", solution.objective_value)
+# Fluxes of interest
+for rxn_id in ['EX_man_e','EX_o2_e','EX_co2_e', obj_id]:
+    if rxn_id in model.reactions:
+        print(f"{rxn_id} flux:", solution.fluxes[rxn_id])
+# Optionally print top fluxes
+top = solution.fluxes.abs().sort_values(ascending=False).head(20)
+print("\nTop fluxes (abs):")
+print(top)
+```
+
+2) What to look for in the output
+- The script prints:
+  - status: optimal (you should see "optimal")
+  - growth_rate (1/h): numeric value (this is solution.objective_value)
+  - fluxes for EX_man_e and EX_o2_e (should be negative for import)
+  - flux of Ec_biomass_iAF1260_core_59p81M (should equal growth_rate)
+
+3) Expected plausible result (interpretation)
+- With uptake bounds like EX_man_e = -10 mmol/gDW/h and aerobic O2 available, iAF1260 typically yields a biomass growth rate on the order of ~0.7–1.0 hr^-1 (commonly ~0.8–0.95 1/h for sugar uptake ≈10 mmol/gDW/h). Mannose is transported and metabolized similarly to glucose in E. coli (PTS/mannose pathway), so growth on mannose under the same uptake constraint is comparable to growth on glucose.
+- This is an estimate only; the exact numeric growth_rate depends on precise model constraints and exchange settings (exact inorganic exchanges, maintenance ATP, and whether other carbon sources got blocked).
+
+4) If you want me to interpret the numeric result
+- Run the provided script and paste here the printed growth_rate (and status). I will:
+  - confirm solver status,
+  - interpret whether the flux distribution is respiratory or fermentative (via EX_co2_e, acetate secretion, oxygen uptake),
+  - relate the result back to the experimental plan and expected behaviour in iAF1260.
+
+If you prefer, I can also provide a variant of the script that:
+- automatically confirms that the objective exists and lists biomass alternatives,
+- tests a range of mannose uptake rates (e.g., 5, 10, 15 mmol/gDW/h) and reports growth vs uptake,
+- or performs Flux Variability Analysis on key reactions.
+
+Next step: run the script above and paste the numeric growth_rate (and status). I’ll interpret the result and provide the detailed flux-distribution interpretation requested.

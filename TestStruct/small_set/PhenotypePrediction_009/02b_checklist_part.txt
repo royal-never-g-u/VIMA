@@ -1,0 +1,101 @@
+-
+
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification: Phenotype Prediction
+  - Core Purpose: Predict cell phenotype (growth vs. no-growth) under specified environmental conditions
+  - Key Applications:
+    * Analyze effect of nutrient availability (D-lactate as sole carbon source)
+    * Predict growth phenotype under aerobic, minimal medium at 37°C
+  - Typical Outputs:
+    * Predicted growth phenotype (viable/non-viable)
+    * Predicted biomass flux (growth rate)
+    * Condition-specific flux distribution (optional)
+  - Common Use Cases: Bioprocess design, metabolic engineering, environmental microbiology
+
+User confirmation requested: Does this classification match your intended task? (Yes/No)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model name specified by user: iAF1260
+  - Model availability: Confirmed — iAF1260 is in the supported models list.
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for model choice (user-provided): iAF1260 is a genome-scale E. coli reconstruction widely used for phenotype prediction.
+- Advantages of using iAF1260 (relevant to this task):
+  * Curated E. coli metabolic network with extensive reaction coverage for central metabolism and exchange reactions (including lactate transport and oxidation pathways).
+  * Widely validated for phenotype predictions and metabolic engineering use cases.
+  * Includes biomass objective functions suitable for growth optimization (user-specified Ec_biomass_iAF1260_core_59p81M available).
+  * Compatible with standard FBA and related algorithms in COBRApy / COBRA Toolbox.
+
+Section 3: Parameter Configuration (Optional — filled with provided and assumed parameters)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (recorded; not directly used by stoichiometric FBA)
+- Medium: Minimal (user-specified)
+  - Default approach: Use iAF1260 default minimal-medium exchange set (allow NH4, Pi, SO4, Fe, metals, H2O, H+, etc.) unless user specifies a bespoke medium composition.
+- Carbon source and uptake:
+  - Carbon source: D-lactate (EX_lac_D(e))
+  - User-specified: unlimited uptake
+  - Assumed implementation (please confirm): set EX_lac_D(e) lower bound = -1000 mmol/gDW/hr (unbounded uptake). If you prefer a different numeric cap, specify it.
+- Oxygen availability:
+  - User-specified: aerobic
+  - Assumed implementation (please confirm): EX_o2(e) lower bound = -1000 mmol/gDW/hr (unrestricted uptake). If you prefer to cap oxygen, specify value (e.g., -20).
+- Other carbon sources:
+  - Default behavior (to enforce sole carbon source): set uptake of other carbon exchange reactions to 0 (closed). Confirm if this is acceptable.
+- Maintenance parameters:
+  - Use iAF1260 defaults for GAM/NGAM unless you request explicit values.
+- Growth viability threshold:
+  - growth_threshold = 0.01 1/hr (user-specified). Growth considered viable if predicted biomass flux >= 0.01 1/hr.
+- Exchange reaction conventions:
+  - Uptake = negative flux values. "Unlimited" = large negative lower bound (standard: -1000).
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — user-specified
+- Objective function: maximize biomass (Ec_biomass_iAF1260_core_59p81M)
+- Secondary/optional analyses you may wish to run (not requested but available):
+  * Flux Variability Analysis (FVA) — to determine alternative flux ranges
+  * Sensitivity analysis on uptake bounds (e.g., sweep D-lactate uptake and oxygen uptake)
+  * Knockout analysis (single-gene or reaction deletions) if you need robustness testing
+  * Parsimonious FBA (pFBA) to minimize total flux for a given maximal growth
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections recommended and their mapped code outputs:
+  1. Methods
+     - Model name and version: iAF1260
+     - Objective function: Ec_biomass_iAF1260_core_59p81M
+     - Exchange/uptake bounds: EX_lac_D(e) = -1000 (assumed), EX_o2(e) = -1000 (assumed), other carbon sources = 0
+     - Solver and software: e.g., COBRApy with a specified LP solver (glpk/cplex/gurobi)
+  2. Predicted phenotype summary
+     - Output to include: solver status (optimal/infeasible), predicted biomass flux (1/hr), viable true/false based on growth_threshold (>= 0.01)
+  3. Flux details
+     - Output: flux vector for all reactions or a reduced table for key pathways (central carbon metabolism, lactate uptake/oxidation, TCA, respiratory chain)
+  4. Sensitivity checks (recommended)
+     - Output: growth rate vs. D-lactate uptake rate; growth rate vs. oxygen uptake rate; these help to show dependence of phenotype on bounds.
+  5. Conclusions and caveats
+     - Output: qualitative statement on growth feasibility, plus notes on assumptions (unlimited uptake mapping, default maintenance, model-specific limitations)
+
+Step-by-step procedure (executable recipe you can run in COBRApy)
+1. Load the iAF1260 model (SBML or JSON) in COBRApy.
+2. Close all exchange carbon sources:
+   - For each exchange reaction representing organic carbon sources (glc__D, ac, lac__D, etc.), set lower bound = 0, then set EX_lac_D(e) lower bound to -1000 (or your chosen cap).
+3. Set oxygen uptake:
+   - EX_o2(e) lower bound = -1000 (or chosen cap).
+4. Set objective:
+   - model.objective = "Ec_biomass_iAF1260_core_59p81M"
+5. Run FBA:
+   - solution = model.optimize()
+6. Evaluate results:
+   - If solution.status != 'optimal' or solution.objective_value is None: report infeasible
+   - Else compare solution.objective_value to growth_threshold (0.01). If >= threshold, call growth = TRUE; else growth = FALSE.
+7. Optional: run FVA, sensitivity sweeps, and produce flux tables/plots.
+
+Preliminary qualitative prediction (based on model knowledge):
+- Expectation: Growth is feasible. E. coli K-12 and iAF1260 generally support aerobic growth on D-lactate as sole carbon source provided oxygen and ammonium/phosphate/sulfate are available. Therefore the model is expected to produce biomass flux above zero and likely above your growth_threshold (0.01 1/hr) if D-lactate uptake is unrestricted and maintenance parameters are default.
+- Caveats: Exact numeric growth rate and whether it exceeds 0.01 1/hr depend on specific uptake caps, maintenance energy parameters, and the exact minimal-medium composition. To obtain a definitive numeric answer, run the FBA using the step-by-step recipe above (I can generate ready-to-run COBRApy or MATLAB code).
+
+Next actions for me (select one):
+- A) Finalize the experimental plan and include a ready-to-run COBRApy script (default assumptions: EX_lac_D(e) = -1000, EX_o2(e) = -1000, other carbons closed, model defaults for GAM/NGAM).
+- B) Finalize the plan but change uptake caps (specify values).
+- C) Run additional optional analyses to include (FVA, sensitivity sweeps).
+- D) User will run the analysis locally; provide only textual plan and interpretation.
+
+Please reply with answers to the clarifying questions (1–6) and which Next Action (A–D) you prefer. Once you confirm, I will finalize the checklist and provide the requested runnable script and the formal statement of predicted phenotype.

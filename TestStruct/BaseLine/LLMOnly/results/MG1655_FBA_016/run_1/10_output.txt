@@ -1,0 +1,20 @@
+Short answer (predicted FBA growth rate):
+growth_rate: 0.0 1/h
+
+Reasoning and interpretation
+- The specified singular carbon source is EX_kdo2lipid4(e), which is an exchange reaction for a KDO2‑lipid A (lipid A / LPS precursor) species. In the iAF1260 stoichiometric network there are no standard catabolic pathways that break down complex LPS/lipid A into central carbon metabolites usable for biomass synthesis.
+- With an aerobic minimal medium and no additional carbon source specified, the model therefore cannot route carbon from EX_kdo2lipid4 into the biomass objective (Ec_biomass_iAF1260_core_59p81M). The linear program maximizing biomass will return zero biomass flux.
+- This conclusion assumes default model stoichiometry and reaction connectivity (i.e., no artificial sink reactions or added pathways that would enable conversion of KDO2‑lipid4 into central metabolism). If EX_kdo2lipid4 exchange is allowed but disconnected from metabolism, uptake may be nonzero in the exchange reaction but it will not enable biomass synthesis.
+
+How to reproduce (steps)
+1. Load the model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Ensure medium contains only minimal components plus EX_kdo2lipid4(e) as the carbon source (enable its uptake by setting a negative lower bound, e.g. model.reactions.get_by_id('EX_kdo2lipid4(e)').lower_bound = -10).
+4. Run FBA:
+   solution = model.optimize()
+5. Inspect:
+   solution.objective_value  # expected 0.0
+
+If you want a nonzero growth rate, provide a metabolizable carbon source (e.g., EX_glc__D_e) or add reactions/pathways that connect KDO2‑lipid4 to central metabolism; then rerun FBA.

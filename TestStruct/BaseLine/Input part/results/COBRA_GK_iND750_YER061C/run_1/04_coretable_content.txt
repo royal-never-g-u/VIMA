@@ -1,0 +1,63 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification: Gene Knockout Analysis
+  - Core Purpose: Simulate effect of gene knockout(s) on cell growth and metabolism
+  - Key Applications: Identify essential genes, analyze impact on metabolite synthesis, predict synthetic lethality, design minimal genomes
+  - Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+- User-provided task: Perform gene knockout analysis for YER061C on iND750; objective maximize (1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385); FBA optimization; report essentiality.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen by user: iND750
+- Model validity check: iND750 is in the approved Valid Models list — confirmed valid.
+- Model file / loader:
+  - User-supplied local file path: ./downloads/iND750.mat (pending user confirmation to use local file)
+  - Suggested loader for COBRApy: cobra.io.load_matlab_model('./downloads/iND750.mat') (or cobra.io.load_model('iND750') to download from BiGG)
+- Rationale & advantages of iND750 (recommended text):
+  - iND750 is a curated genome-scale reconstruction for Saccharomyces cerevisiae S288C (well-used for yeast metabolic analyses).
+  - Contains yeast-specific biomass reactions (e.g., BIOMASS_SC4_bal) and compartmentalization; suitable for gene essentiality predictions.
+  - Well-suited for FBA-based gene deletion studies due to coverage of central carbon metabolism, amino acid biosynthesis, and biomass formation.
+
+Section 3: Parameter Configuration (Optional — pending user confirmation)
+- Organism: Saccharomyces cerevisiae S288C (provided)
+- Carbon source: glucose (provided)
+- Oxygen availability: aerobic (provided)
+- Medium type: minimal (provided)
+- Temperature: 30°C (informational; does not directly enter FBA parameters unless temperature-dependent rates included)
+- Uptake constraints: NOT SPECIFIED by user; proposed defaults (please confirm):
+  - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/h, upper bound = 0
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/h, upper bound = 0
+  - Other essential exchanges (NH4, Pi, SO4, H2O, H+): unconstrained uptake (lower bound = -1000) or model defaults
+- Maintenance parameters:
+  - GAM/NGAM: use model defaults unless user supplies specific values (user did not supply GAM/NGAM)
+- Objective function: user-specified: maximize 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385 (please confirm)
+- Essentiality cutoff (proposed): mutant growth < 5% of wild-type growth → essential (please confirm). Alternative choices: absolute zero (<1e-6) or other relative thresholds.
+
+Section 4: The Experimental Algorithms (Optional — defaults proposed)
+- Primary algorithm: Flux Balance Analysis (FBA) — optimization method specified by user.
+- Gene deletion method: single gene deletion via COBRApy single_gene_deletion or manual knockout:
+  - Map gene YER061C to reactions (via model.genes.get_by_id('YER061C').reactions)
+  - For deletion: set associated reactions' bounds to 0 (if needed) or use the built-in knockout function which considers GPR rules.
+- Optional additional analyses (recommended for robustness):
+  - Flux Variability Analysis (FVA) on biomass reaction to measure flux range post-deletion
+  - Reaction essentiality analysis for compensatory pathways
+  - MOMA or ROOM for non-optimal adaptation predictions if FBA predictions seem ambiguous
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — pending user confirmation)
+- Report sections mapped to code outputs:
+  - Wild-type biomass flux (WT): model.optimize().objective_value or solution.fluxes['BIOMASS_SC4_bal'] (or the combined objective value if using combination)
+  - Mutant biomass flux (ΔYER061C): optimize after gene knockout; report objective_value and biomass reaction flux
+  - Essentiality decision: compare mutant biomass to WT using chosen threshold (e.g., <5% of WT → essential). Report absolute numbers and percent of WT.
+  - Additional outputs to include: list of reactions affected, alternative pathways upregulated (via flux changes), FVA ranges for biomass and key reactions.
+- Expected final deliverable: a clear statement whether YER061C is essential or non-essential under the specified conditions, plus printout/table with WT and mutant growth rates and the decision rule used.
+
+Next steps (pending confirmations from user):
+1. You confirm use of local file path or remote BiGG loader.
+2. You confirm numeric uptake bounds (or allow defaults).
+3. You confirm objective function exactness and essentiality threshold.
+4. Choose whether you want a runnable COBRApy script included.
+
+Once you confirm, I will produce:
+- A step-by-step experimental protocol with exact COBRApy commands and parameters,
+- A sample interpretation template for the report,
+- The final checklist updated as confirmed.

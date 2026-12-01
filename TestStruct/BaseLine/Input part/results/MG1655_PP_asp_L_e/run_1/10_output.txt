@@ -1,0 +1,27 @@
+Short answer
+- Predicted phenotype: Viable growth (Yes). iAF1260 should support aerobic growth on L‑aspartate as the sole carbon source with biomass flux above the viability threshold (0.01 1/hr), provided aspartate uptake and standard minimal inorganic exchanges and oxygen are allowed.
+
+Reasoning (concise)
+- Biochemical routes: L‑aspartate can be converted into central carbon metabolites used for energy and biosynthesis in E. coli:
+  - Aspartate aminotransferase (aspC/tyrB reactions) converts asp → oxaloacetate (OAA), feeding TCA and gluconeogenesis.
+  - Aspartase (aspA) can convert asp → fumarate → TCA intermediates.
+  - OAA/fumarate entry into the TCA cycle + aerobic respiration provides ATP and precursors required by the biomass reaction.
+- iAF1260 contains the necessary transport and catabolic reactions for aspartate utilization (exchange for L‑asp, transaminases/aspartase, TCA and gluconeogenesis pathways).
+- Aerobic conditions permit respiratory ATP generation, increasing likelihood that the biomass objective can be met above 0.01 1/hr.
+- Minimal medium must have inorganic ions (phosphate, sulfate, water, protons, CO2, appropriate iron, and either NH4+ or allow assimilation of N from aspartate). If ammonium uptake is blocked and the model does not permit using aspartate N for biosynthesis, growth could be affected — normally iAF1260 can assimilate nitrogen from amino acids if transporters/reactions are present.
+
+What to check / reproduce (recommended COBRApy steps)
+1. Load model: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Confirm exchange reaction ID for L‑aspartate (common IDs: "EX_asp__L_e" or "EX_asp_L_e") and set its lower_bound negative to allow uptake (e.g., model.reactions.get_by_id('EX_asp__L_e').lower_bound = -1000).
+3. Open oxygen uptake (e.g., model.reactions.get_by_id('EX_o2_e').lower_bound = -20 or -1000) for aerobic respiration.
+4. Ensure minimal inorganic exchanges are open (EX_pi_e, EX_so4_e, EX_h2o_e, EX_co2_e, EX_h_e, EX_fe2_e, EX_nh4_e or allow N from asp).
+5. Block other carbon sources (set other organic exchange LB = 0) so aspartate is sole carbon source.
+6. Set objective to the specified biomass reaction (if present): model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or confirm the exact reaction id).
+7. Run FBA: solution = model.optimize(); compare solution.objective_value to 0.01.
+
+Interpretation guidance
+- If solution.objective_value >= 0.01: conclude growth = Yes. Inspect fluxes of EX_asp__L_e and EX_o2_e and key internal reactions (ASPTA / ASPARtase, fumarase, TCA reactions) to confirm pathway usage.
+- If solution.objective_value < 0.01: common causes are wrong exchange IDs, aspartate uptake reaction blocked/missing, required inorganic exchange closed, or biomass reaction name mismatch. Check uptake reaction presence and bounds, reopen inorganic exchanges (especially phosphate and nitrogen), and rerun.
+
+Caveats
+- Precise numeric growth rate depends on uptake bounds used (how “unlimited” is represented), oxygen uptake bound, and which inorganic exchanges are allowed. I did not run the model here; this conclusion is based on pathway knowledge and model coverage. Running the recommended COBRApy steps on ./downloads/iAF1260.mat will provide the exact biomass flux and confirm viability.

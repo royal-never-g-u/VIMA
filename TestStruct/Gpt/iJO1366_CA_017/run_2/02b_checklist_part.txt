@@ -1,0 +1,226 @@
+
+
+# Experimental Checklist — Constraint-Based Analysis on iJO1366
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under environmental and reaction constraints to determine effects on flux distributions and trade-offs.
+  - Key Applications (applied here): Consider environmental and physiological constraints; analyze trade-offs between growth and nutrient limitations; model response to multiple nutrient limitations (baseline vs stress).
+  - Typical Outputs: constrained flux solutions (FBA), flux variability ranges (FVA), parsimonious flux distributions (pFBA), dual variables / shadow prices (metabolite-level economic values).
+  - Use Case: Determine how reduced glucose and oxygen uptake (multi_nutrient_stress) affect growth and metabolic flux distribution in E. coli iJO1366.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) selected: iJO1366
+  - Validation: iJO1366 is in the approved/valid model list.
+  - Organism: Escherichia coli K-12 MG1655
+  - Advantages of using iJO1366:
+    - Well-curated genome-scale model for E. coli K-12 with comprehensive central carbon metabolism and exchange reactions.
+    - Commonly used in literature for FBA, FVA, gene knockout analysis and robust for aerobic/glucose minimal media simulations.
+    - Contains standard exchange reaction IDs (e.g., EX_glc__D_e, EX_o2_e) enabling reproducible constraint application.
+- Biomass objective:
+  - User-specified ID: BIOMASS_Ec_iJO1366_core_53p95M
+  - Script behavior: verify the existence of this ID in the loaded model; if not present, auto-detect candidate biomass reaction(s) by searching for "biomass" in reaction IDs/names and select the best match (or prompt).
+
+Section 3: Parameter Configuration (Optional / Applied)
+- Environment and metadata:
+  - Temperature: 37°C (metadata only; stoichiometric model not temperature-dependent).
+  - Medium type: Minimal medium (user must confirm composition; see question in Part 1).
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+- Uptake constraints (explicit per your correction):
+  - Baseline (multi_nutrient_optimal):
+    - EX_glc__D_e = -10 (mmol/gDW/hr)
+    - EX_o2_e   = -20 (mmol/gDW/hr)
+  - Stress (multi_nutrient_stress):
+    - EX_glc__D_e = -5  (mmol/gDW/hr)
+    - EX_o2_e   = -10 (mmol/gDW/hr)
+  - All other exchange bounds: left at model defaults unless you specify a minimal medium composition (recommendation: explicitly set EX_nh4_e, EX_pi_e, EX_so4_e etc. if you want strict minimal medium).
+- Maintenance parameters (GAM/NGAM):
+  - Use model defaults unless you specify explicit GAM/NGAM values. If you require explicit settings, provide numeric values.
+
+Section 4: The Experimental Algorithms (Optional / Chosen)
+- Optimization method: FBA (linear programming, maximize biomass objective)
+- Additional analyses:
+  - Flux Variability Analysis (FVA) with fraction_of_optimum = 0.99 (99% of optimum)
+  - Parsimonious FBA (pFBA): minimize total flux while maintaining optimal growth
+  - Shadow prices: dual variables for metabolite mass-balance constraints from the LP solution (metabolite economic values)
+- Strategy to ensure consistency across outputs:
+  1. Run baseline FBA to obtain baseline growth_opt (objective value).
+  2. For FVA: set fraction_of_optimum = 0.99 (use growth_opt to define 99% constraint if needed; standard FVA call will accept fraction_of_optimum).
+  3. For pFBA: constrain biomass flux to growth_opt (or optionally to 0.99*growth_opt if you want 99% used) then run pFBA to get parsimonious flux vector that achieves that growth.
+  4. For shadow prices: record shadow prices from the same FBA solution used to determine growth_opt (or from the constrained variant if you intentionally choose 99%).
+  5. Save growth_opt into the summary file and assert equality (within numerical tolerance) between growth reported in fba_fluxes_*.csv, pfba_*.csv, and the summary. If discrepancy > tolerance (1e-6 or small epsilon), fail and flag for inspection.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / Mapped)
+- Desired final report sections and direct code outputs:
+  - Predicted growth rates (FBA): solution.objective_value → summary.csv and fba_fluxes_*.csv file header
+  - Flux distributions (FBA): solution.fluxes → fba_fluxes_baseline.csv / fba_fluxes_stress.csv
+  - Flux variability ranges (99% opt): FVA results (min, max) → fva_baseline.csv / fva_stress.csv
+  - pFBA parsimonious flux vector: pfba_baseline.csv / pfba_stress.csv
+  - Shadow prices (metabolite duals): shadow_baseline.csv / shadow_stress.csv
+  - Comparative summary: summary.csv listing growth, objective reaction ID used, solver, uptake bounds applied, and verification flags.
+- File naming convention (output files):
+  - fba_fluxes_baseline.csv
+  - fba_fluxes_stress.csv
+  - fva_baseline.csv
+  - fva_stress.csv
+  - pfba_baseline.csv
+  - pfba_stress.csv
+  - shadow_baseline.csv
+  - shadow_stress.csv
+  - summary.csv (contains growth values, objective id, applied bounds, and verification status)
+
+Reproducible COBRApy Script (outline + key code snippets)
+- Requirements:
+  - Python 3.8+
+  - cobra (COBRApy) — e.g., pip install cobra
+  - Solver: GLPK/CBC/CPLEX/Gurobi (install and configure)
+  - iJO1366 SBML or JSON model file accessible locally
+- High-level procedure encoded in script:
+  1. Load model (cobra.io.load_matlab or load_json or read_sbml_model).
+  2. Verify/select biomass reaction ID; set as model.objective.
+  3. Apply baseline uptake bounds (EX_glc__D_e = -10, EX_o2_e = -20). Ensure bounds are (lower, upper) = (-10, 0) and (-20, 0) respectively.
+  4. Run FBA (baseline) to get growth_opt_baseline.
+  5. Run FVA with fraction_of_optimum=0.99 for baseline.
+  6. Constrain biomass to growth_opt_baseline (or 0.99* growth if you prefer) and run pFBA for baseline.
+  7. Extract shadow prices from the baseline FBA solution.
+  8. Save baseline CSVs.
+  9. Repeat steps 3–8 for stress uptake bounds (EX_glc__D_e = -5, EX_o2_e = -10).
+  10. Perform consistency checks: assert growth reported in FBA solution == growth recorded in summary == objective flux in pFBA result (within tolerance).
+  11. Exit with success or error if inconsistency detected.
+
+- Exact key COBRApy code skeleton (to be saved as e.g., run_constraint_analysis.py)
+  (Note: this is a condensed, ready-to-run code fragment. Replace path/model loading as appropriate.)
+
+  import cobra
+  import pandas as pd
+  import numpy as np
+  from cobra.flux_analysis import flux_variability_analysis
+  from cobra.flux_analysis import pfba
+
+  # CONFIG (edit as needed)
+  model_path = "iJO1366.json"   # or SBML/JSON/MAT
+  biomass_id_candidate = "BIOMASS_Ec_iJO1366_core_53p95M"
+  baseline_bounds = {"EX_glc__D_e": -10.0, "EX_o2_e": -20.0}
+  stress_bounds   = {"EX_glc__D_e": -5.0,  "EX_o2_e": -10.0}
+  solver = "glpk"  # or "cplex", "gurobi", "cbc"
+  fva_fraction = 0.99
+  tolerance = 1e-6
+
+  # Load model
+  model = cobra.io.load_json_model(model_path)  # or read_sbml_model(...)
+  cobra.Configuration().solver = solver
+
+  # Verify/select biomass
+  if biomass_id_candidate in [r.id for r in model.reactions]:
+      biomass_rxn = model.reactions.get_by_id(biomass_id_candidate)
+  else:
+      # Auto-detect best biomass reaction
+      biomass_candidates = [r for r in model.reactions if "biomass" in r.id.lower() or "biomass" in (r.name or "").lower()]
+      if len(biomass_candidates) == 0:
+          raise RuntimeError("No biomass reaction found. Please supply biomass reaction ID.")
+      # Pick the first candidate; optionally present to user
+      biomass_rxn = biomass_candidates[0]
+  model.objective = biomass_rxn
+
+  def set_exchange_bounds(m, bounds_dict):
+      for ex_id, ub_val in bounds_dict.items():
+          if ex_id not in [r.id for r in m.reactions]:
+              raise KeyError(f"Exchange reaction {ex_id} not found in model.")
+          rx = m.reactions.get_by_id(ex_id)
+          rx.lower = float(ub_val)
+          rx.upper = 0.0
+
+  def run_case(case_name, bounds):
+      # operate on a fresh copy to avoid leftover constraints
+      m = model.copy()
+      set_exchange_bounds(m, bounds)
+      # Optional: set minimal medium exchanges here if desired
+
+      # Baseline FBA
+      fba_sol = m.optimize()
+      growth = float(fba_sol.objective_value)
+
+      # Save FBA fluxes
+      fba_fluxes = fba_sol.fluxes
+      fba_fluxes.to_csv(f"fba_fluxes_{case_name}.csv", header=True)
+
+      # FVA at 99% of optimum
+      fva_res = flux_variability_analysis(m, fraction_of_optimum=fva_fraction)
+      fva_res.to_csv(f"fva_{case_name}.csv")
+
+      # pFBA: constrain biomass to exact optimum to get parsimonious solution
+      m_pfba = m.copy()
+      # Option A (strict same growth): fix biomass to growth
+      biomass = m_pfba.reactions.get_by_id(biomass_rxn.id)
+      biomass.lower = growth
+      biomass.upper = growth
+      pfba_solution = pfba(m_pfba)
+      pfba_solution.fluxes.to_csv(f"pfba_{case_name}.csv")
+
+      # Shadow prices from base FBA solution (fba_sol)
+      # In COBRApy the shadow prices are a pandas Series:
+      shadow_prices = fba_sol.shadow_prices
+      shadow_prices.to_csv(f"shadow_{case_name}.csv")
+
+      # Summary record
+      summary = {
+          "case": case_name,
+          "growth_fba": growth,
+          "biomass_id": biomass_rxn.id,
+          "glc_bound": bounds.get("EX_glc__D_e"),
+          "o2_bound": bounds.get("EX_o2_e"),
+          "fva_fraction": fva_fraction
+      }
+      return summary, fba_sol, pfba_solution
+
+  # Run both scenarios
+  summaries = []
+  s_base, base_fba_sol, base_pfba_sol = run_case("baseline", baseline_bounds)
+  s_stress, stress_fba_sol, stress_pfba_sol = run_case("stress", stress_bounds)
+  summaries.append(s_base)
+  summaries.append(s_stress)
+
+  # Write summary file and verification checks
+  summary_df = pd.DataFrame(summaries)
+  summary_df.to_csv("summary.csv", index=False)
+
+  # Consistency checks
+  # Compare FBA growth to flux file header (we saved growth in summary.csv)
+  # Ensure pFBA achieved same growth (check objective flux in pfba solution)
+  def check_consistency(fba_sol, pfba_sol, case_name):
+      g_fba = float(fba_sol.objective_value)
+      # pFBA solution objective flux:
+      g_pfba = float(pfba_sol.objective_value) if hasattr(pfba_sol, "objective_value") else None
+      if g_pfba is None:
+          # if pfba solution doesn't report objective, compute flux value for biomass reaction
+          g_pfba = float(pfba_sol.fluxes.get(biomass_rxn.id))
+      if abs(g_fba - g_pfba) > tolerance:
+          raise AssertionError(f"Inconsistent growth for {case_name}: FBA {g_fba} vs pFBA {g_pfba}")
+  check_consistency(base_fba_sol, base_pfba_sol, "baseline")
+  check_consistency(stress_fba_sol, stress_pfba_sol, "stress")
+
+  print("Analysis complete. Files written. Summary:")
+  print(summary_df)
+
+Notes and rationale for ensuring identical reported growth across outputs:
+- FBA produces the optimal growth value; save that value explicitly and include it in all downstream outputs' metadata.
+- For FVA we specify fraction_of_optimum=0.99 (so FVA uses the optimum value implicitly); still save growth_opt in summary.
+- For pFBA we fix biomass flux to the numeric growth_opt (or allow 0.99*growth_opt if desired). Fixing the biomass to the numeric value forces pFBA to return solutions that exactly match the FBA growth. This ensures reported growth in pfba output equals fba value.
+- Shadow prices are read from the FBA solution used to determine growth_opt. If you want shadow prices under constrained (99%) conditions instead, compute them from the FBA result with biomass lower bound set to 0.99*growth_opt prior to optimization.
+
+Interpretation guidance (brief)
+- Compare baseline vs stress growth_opt (absolute difference, relative percent change).
+- Inspect major flux changes in central carbon metabolism (glycolysis, TCA, acetate overflow).
+- FVA will show which reactions have flexible flux ranges vs tightly constrained ones under 99% growth—highlight reactions that narrow/widen under stress.
+- pFBA shows the parsimonious usage of pathways achieving the same growth; changes there indicate rewiring to conserve total enzymatic investment.
+- Shadow prices (per-metabolite duals) indicate which metabolites are limiting (large negative prices imply that increasing supply would increase objective); compare baseline vs stress to identify newly limiting metabolites.
+
+Verification and reproducibility checklist (to run locally)
+- Ensure iJO1366 model file matches the model you intend to analyze.
+- Ensure exchange IDs EX_glc__D_e and EX_o2_e exist; if not, check equivalent IDs and update code.
+- Choose a solver and confirm COBRApy is configured to use it.
+- Run the script; check that summary.csv growth values match those recorded in the respective CSV flux files.
+- If inconsistencies appear, check solver numeric tolerances or floating point differences; increase tolerance slightly if necessary but investigate large discrepancies.
+
+If you confirm the defaults (baseline/stress bounds as above, auto-detect biomass if needed, use GLPK, and accept model defaults for other exchange bounds), I will produce a ready-to-run expanded script (full file) and a short README with exact commands to run and interpret outputs.

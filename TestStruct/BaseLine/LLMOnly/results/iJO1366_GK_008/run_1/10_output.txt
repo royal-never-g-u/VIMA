@@ -1,0 +1,114 @@
+I cannot directly run code in your local environment from here, but I can give you an exact, ready-to-run COBRApy script (for the iJO1366 .mat you referenced) that performs the requested single-gene knockout, runs FBA with the specified objective, and decides essentiality by comparing growth rates. Copy/paste and run this in your Python environment (with cobra installed).
+
+Recommended essentiality criterion
+- Essential if knockout growth rate < 1e-6 (effectively zero).
+- Optionally, you can use a relative threshold (e.g., < 1% of wild-type growth) — I use absolute zero (1e-6) unless you prefer relative.
+
+Python script (COBRApy)
+- Assumes file ./downloads/iJO1366.mat exists and contains the model with objective reaction id "BIOMASS_Ec_iJO1366_core_53p95M".
+
+```python
+import cobra
+from cobra.io import load_matlab_model
+from cobra.manipulation.delete import delete_model_genes
+
+# Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Ensure objective is set correctly
+obj_id = 'BIOMASS_Ec_iJO1366_core_53p95M'
+if obj_id not in model.reactions:
+    raise KeyError(f"Objective reaction {obj_id} not found in model reactions.")
+model.objective = model.reactions.get_by_id(obj_id)
+
+# Set medium to minimal + glucose + aerobic conditions.
+# These uptake rates are typical; adjust if you want different limits.
+# Negative flux = uptake in COBRA convention
+# Allow glucose uptake (-10 mmol/gDW/h) and O2 uptake (-20 mmol/gDW/h).
+# Keep other typical minimal nutrients (NH4, Pi, SO4, etc.) available (large bounds).
+ex = model.reactions.get_by_id  # helper
+
+# First, set all exchange uptakes to zero (closed), then open only minimal nutrients.
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0  # no uptake by default; keep secretion allowed (ub = 1000)
+
+# Open typical minimal medium components (IDs below may vary by model; check model.exchanges for exact IDs)
+# Glucose
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+elif 'EX_glc_e' in model.reactions:
+    model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+else:
+    raise KeyError('Glucose exchange reaction not found (EX_glc__D_e or EX_glc_e).')
+
+# Oxygen (aerobic)
+if 'EX_o2_e' in model.reactions:
+    model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+else:
+    raise KeyError('Oxygen exchange reaction EX_o2_e not found.')
+
+# Common minimal salts - adjust if names differ in your model
+if 'EX_nh4_e' in model.reactions:
+    model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000.0
+if 'EX_pi_e' in model.reactions:
+    model.reactions.get_by_id('EX_pi_e').lower_bound = -1000.0
+if 'EX_so4_e' in model.reactions:
+    model.reactions.get_by_id('EX_so4_e').lower_bound = -1000.0
+if 'EX_k_e' in model.reactions:
+    model.reactions.get_by_id('EX_k_e').lower_bound = -1000.0
+if 'EX_na1_e' in model.reactions:
+    model.reactions.get_by_id('EX_na1_e').lower_bound = -1000.0
+if 'EX_h2o_e' in model.reactions:
+    model.reactions.get_by_id('EX_h2o_e').lower_bound = -1000.0
+if 'EX_h_e' in model.reactions:
+    model.reactions.get_by_id('EX_h_e').lower_bound = -1000.0
+if 'EX_cl_e' in model.reactions:
+    model.reactions.get_by_id('EX_cl_e').lower_bound = -1000.0
+
+# Compute wild-type growth
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print(f'Wild-type growth rate (1/h): {wt_growth:.6f}')
+
+# Perform single-gene knockout for b0723
+gene_id = 'b0723'
+if gene_id not in [g.id for g in model.genes]:
+    raise KeyError(f'Gene {gene_id} not found in model.genes')
+
+# Create a copy of the model and delete the gene
+ko_model = model.copy()
+delete_model_genes(ko_model, [gene_id])
+
+# Re-optimize
+ko_solution = ko_model.optimize()
+ko_growth = ko_solution.objective_value
+print(f'Knockout {gene_id} growth rate (1/h): {ko_growth:.6f}')
+
+# Interpret essentiality
+abs_threshold = 1e-6
+rel_threshold = 0.01  # 1% relative
+is_essential_abs = ko_growth < abs_threshold
+is_essential_rel = (wt_growth > 0) and (ko_growth / wt_growth < rel_threshold)
+
+if is_essential_abs:
+    print(f'INTERPRETATION: Gene {gene_id} is ESSENTIAL (growth ~ 0).')
+elif is_essential_rel:
+    print(f'INTERPRETATION: Gene {gene_id} causes severe growth defect (<1% of WT) — treated as ESSENTIAL by relative criterion.')
+else:
+    print(f'INTERPRETATION: Gene {gene_id} is NON-ESSENTIAL (growth retained).')
+
+# Optional: print flux through biomass reaction for both cases and fractional change
+fraction = (ko_growth / wt_growth) if wt_growth > 0 else float('nan')
+print(f'Fraction of WT growth after knockout: {fraction:.6f}')
+```
+
+How to interpret the outputs
+- If the script prints "ESSENTIAL" (KO growth ~ 0), then b0723 is essential under minimal aerobic glucose conditions with the set uptake rates.
+- If it prints "NON-ESSENTIAL", the knockout permits growth; you can inspect flux distributions (wt_solution.fluxes and ko_solution.fluxes) for compensatory pathways.
+- If you want a different threshold (e.g., 10% of WT), change rel_threshold.
+
+If you prefer, I can:
+- Suggest likely biological function of b0723 (if you want literature context) and expected essentiality.
+- Help interpret your run results if you paste the numeric WT and KO growth rates returned by the script.
+
+Would you like me to (A) run this here if you permit execution (I cannot access your filesystem), (B) provide likely expected result based on known annotations for b0723, or (C) help adjust medium/uptake parameters?

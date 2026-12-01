@@ -1,0 +1,30 @@
+Short answer (prediction)
+- Predicted growth phenotype: No growth (biomass = 0) — the strain is expected to be non-viable on minimal glucose medium without heme when YDR385W is knocked out.
+
+Reasoning and interpretation
+1. Key biological assumption used
+   - YDR385W is known (in the S. cerevisiae annotation literature and metabolic reconstructions) to be associated with heme biosynthesis/usage (i.e., it is required for endogenous heme production or for a step that makes heme available for heme-dependent reactions). If this association does not hold for your particular reconstruction, see the alternative interpretation below.
+
+2. Why the predicted phenotype is “no growth”
+   - Heme is an essential prosthetic group for multiple enzymes required for aerobic metabolism and for biosynthetic pathways that contribute to biomass precursors.
+   - In the experiment the medium is minimal, heme is not available from the medium (nutrient_availability {'heme': False}), and the gene YDR385W is knocked out. If YDR385W is required for endogenous heme production, the knockout makes the model heme-auxotrophic.
+   - Without heme uptake and with heme biosynthesis blocked, all model reactions that require heme (e.g., cytochrome oxidase and other heme-dependent biosynthetic reactions included in the Yeast5 reconstruction) will be non-functional. That typically prevents the network from carrying flux needed to synthesize biomass precursors required by the BIOMASS_SC5_notrace objective.
+   - Under FBA maximizing BIOMASS_SC5_notrace, the optimal biomass flux therefore collapses to zero — a non-growth prediction.
+
+3. Alternative outcome (when the prediction could differ)
+   - If YDR385W in the Yeast5 model is not essential for heme biosynthesis (for example it codes for a non-essential isozyme, or for a reaction not used under fermentative glucose growth), the model may still produce biomass via fermentative pathways (yeast on glucose can obtain energy via glycolysis/fermentation even aerobically — Crabtree effect). In that case the KO might be non-lethal and a nonzero biomass flux could be found.
+   - Therefore the qualitative prediction depends on the model annotation linking YDR385W → essential heme production.
+
+Suggested computational verification (COBRApy procedure)
+- To confirm this prediction in Yeast5, run the following steps in COBRApy (pseudocode / recipe):
+  1. Load model: model = cobra.io.load_model('yeast5')  # or path to downloaded Yeast5 xml
+  2. Set medium: set glucose uptake to an appropriate negative bound (e.g., model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10), set oxygen uptake to allow aerobic (e.g., EX_o2_e lower_bound = -20), close other nutrient uptakes except minimal salts.
+  3. Disable heme uptake: model.reactions.get_by_id('EX_heme_e').lower_bound = 0 (or ensure no heme exchange).
+  4. Knock out gene: cobra.manipulation.delete_model_genes(model, ['YDR385W']) or model.genes.get_by_id('YDR385W').knock_out().
+  5. Set objective: model.objective = 'BIOMASS_SC5_notrace'
+  6. Optimize: solution = model.optimize(); inspect solution.objective_value.
+- Expected numeric result if prediction holds: solution.objective_value ≈ 0 (no growth).
+
+Caveats and final notes
+- This is a model-based phenotype prediction that depends on how Yeast5 represents heme metabolism and the gene–reaction associations for YDR385W. Small differences in gene annotation, presence of alternative pathways, or model-specific exchange reaction IDs can change the outcome.
+- Empirical validation (growth experiment or running the model) is recommended. If you want, I can provide the exact COBRApy script tuned to Yeast5 exchange reaction IDs and run/interpret it step-by-step (or interpret results you obtain).

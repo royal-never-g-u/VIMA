@@ -1,0 +1,100 @@
+Short answer
+I cannot directly run the model from here. Below I give an exact, runnable CobraPy procedure (including checks) to perform the requested single-gene knockout on iJO1366, how to compute essentiality, and how to interpret results. Run the code below in your environment (it uses the local file ./downloads/iJO1366.mat) to obtain the definitive answer.
+
+What you want to measure
+- WT growth rate = FBA objective value with no deletions.
+- KO growth rate = FBA objective value after deleting gene b3386.
+- Essentiality threshold (recommended): KO growth ≤ 1% of WT growth => essential. Otherwise non-essential. You can also use stricter thresholds (e.g., 0% or 5%) and report absolute growth rates (1/h).
+
+Exact CobraPy procedure to run locally
+1) Load model, set objective, compute WT growth
+2) Confirm gene b3386 is present (or find mapping)
+3) Knock out gene b3386 and re-optimize
+4) Compute growth ratio and call essential/non-essential
+
+Use this code (Python / CobraPy). It assumes cobra is installed and you have the MatLab .mat model saved at ./downloads/iJO1366.mat:
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+from copy import deepcopy
+
+# 1. Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# 2. Ensure the correct biomass objective is set
+obj_id = 'BIOMASS_Ec_iJO1366_core_53p95M'
+if obj_id in model.reactions:
+    model.objective = model.reactions.get_by_id(obj_id)
+else:
+    # if objective reaction id differs, list available biomass reactions:
+    print('Available biomass-like reactions (candidates):')
+    for r in model.reactions:
+        if 'biomass' in r.id.lower() or 'BIOMASS' in r.id:
+            print(r.id)
+    # After identifying the correct reaction, set it:
+    # model.objective = model.reactions.get_by_id('<correct_id>')
+
+# 3. Compute WT growth
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print('WT growth rate =', wt_growth)
+
+# 4. Confirm gene id exists
+gene_id = 'b3386'
+gene_obj = None
+if gene_id in model.genes:
+    gene_obj = model.genes.get_by_id(gene_id)
+else:
+    # try searching annotation fields for 'b3386'
+    matches = [g for g in model.genes if 'b3386' in str(g.notes) or 'b3386' in str(g.annotation)]
+    print('Direct match in model.genes:', gene_id in model.genes)
+    print('Search matches (by gene notes/annotation):', matches)
+    # If still not found, you may need to use the corresponding locus tag used in this model.
+    # Many iJO1366 genes use locus tags like "b0123". Confirm naming in model.genes.
+
+# 5. Run knockout
+if gene_obj is not None:
+    # Option A: use single_gene_deletion utility (returns growth rate)
+    # single_gene_deletion expects list of gene ids and will simulate their deletion
+    res = single_gene_deletion(model, genes=[gene_obj.id], processes=1)
+    ko_growth = float(res.loc[gene_obj.id, 'growth'])
+    print('KO growth rate (single_gene_deletion) =', ko_growth)
+
+    # Option B: manual knockout
+    # model_ko = deepcopy(model)
+    # for rxn in list(gene_obj.reactions):
+    #     # remove gene from GPR using gene knockout facility
+    #     rxn.gene_reaction_rule = rxn.gene_reaction_rule.replace(gene_id, '0')
+    # model_ko.remove_genes([gene_obj.id])  # or use model_ko.genes.get_by_id(gene_id).knock_out()
+    # ko_solution = model_ko.optimize()
+    # ko_growth = ko_solution.objective_value
+else:
+    raise ValueError('Gene {} not found in model. Confirm locus tag used in this iJO1366 file.'.format(gene_id))
+
+# 6. Interpret essentiality
+threshold = 0.01  # 1% of WT
+if wt_growth == 0:
+    print('WT growth is zero; cannot determine essentiality relative to WT.')
+else:
+    growth_ratio = ko_growth / wt_growth
+    print('KO/WT growth ratio =', growth_ratio)
+    if growth_ratio <= threshold:
+        print('Gene {} is ESSENTIAL under specified conditions (KO growth <= {}% of WT).'.format(gene_id, threshold*100))
+    else:
+        print('Gene {} is NON-ESSENTIAL under specified conditions (KO growth > {}% of WT).'.format(gene_id, threshold*100))
+
+Notes and troubleshooting
+- Gene ID mapping: iJO1366 uses E. coli locus tags (b0001, b0002, …). Confirm that b3386 appears in model.genes. If the model uses alternative gene IDs (e.g., gene names rather than locus tags), search annotations/notes or use the BiGG gene mapping table.
+- Uptake constraints: you said “No specific uptake constraints specified.” iJO1366 default minimal glucose + O2 medium in the .mat file usually sets exchange bounds for EX_glc__D_e and EX_o2_e. If you need to enforce specific uptake rates, set them before optimization:
+    model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # mmol/gDW/h (example)
+    model.reactions.get_by_id('EX_o2_e').lower_bound = -20     # aerobic
+- Objective: I set the objective to BIOMASS_Ec_iJO1366_core_53p95M per your request. If the model does not contain that exact ID, list candidate biomass reactions and set the intended one.
+- Threshold choice: 1% of WT is standard for essentiality calls in many genome-scale studies. Report absolute KO growth rate as well (e.g., 0.000 or 0.3 1/h).
+
+What you will get when you run it
+- WT growth rate (1/h)
+- KO growth rate (1/h)
+- KO/WT growth ratio
+- Essentiality call: essential if KO/WT ≤ 0.01, otherwise non-essential.
+
+If you want, run the code and paste the printed WT and KO growth numbers here; I will interpret them and produce a final statement (essential / non-essential) with reasoning and links to likely metabolic cause if the KO is lethal or causes large growth decrease.

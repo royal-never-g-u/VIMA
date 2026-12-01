@@ -1,0 +1,88 @@
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under constraints (oxygen availability) and determine effects on metabolic behavior and flux distribution.
+  - Selected Key Applications:
+    - Consider environmental and physiological constraints (oxygen availability)
+    - Optimize metabolic network performance under limitations
+    - Analyze trade-offs between biomass production and metabolic routes
+  - Typical Outputs to produce: Constrained flux solutions, growth rate changes, flux difference tables, pathway impact summaries
+  - Confirmed by user? (Pending user confirmation)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iAF1260 (Escherichia coli)
+  - Model availability: iAF1260 is on the valid-model list.
+  - Model file path provided: ./downloads/iAF1260.mat (user indicated local file available)
+  - Advantages of iAF1260 for this task:
+    - Well-established, genome-scale E. coli K-12 reconstruction with detailed biomass reaction and respiratory pathways.
+    - Suitable representation of central carbon metabolism, oxidative phosphorylation, and fermentation routes — important for oxygen-perturbation studies.
+    - Widely used and compatible with COBRApy (MAT-file loadable).
+  - Action item: user to confirm biomass reaction id exists and to confirm model file if they want me to assume it.
+
+Section 3: Parameter Configuration (Optional — pending user input)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Medium: minimal (assume M9-like unless user specifies)
+- Temperature: 37°C (not directly used in stoichiometric FBA; recorded for documentation)
+- Uptake constraints (currently unspecified by user). Suggested defaults (please confirm or override):
+  - Glucose uptake: -10 mmol/gDW/hr (EX_glc__D_e or model default) — TO CONFIRM
+  - Oxygen exchange reaction id: EX_o2_e (common id) — TO CONFIRM
+  - oxygen_moderate (baseline): suggested -20 mmol/gDW/hr — TO CONFIRM
+  - oxygen_minimal (test): suggested -1 mmol/gDW/hr — TO CONFIRM
+- Maintenance parameters:
+  - GAM/NGAM: use model defaults in iAF1260 unless the user provides values — TO CONFIRM
+
+Section 4: The Experimental Algorithms (Optional — user-specified)
+- Optimization method: FBA (primary) — specified by user
+- Objective: maximize biomass production
+  - Objective function provided: Ec_biomass_iAF1260_core_59p81M (user-provided). Action: Confirm exact reaction id in model.
+- Additional optional algorithms (recommendations):
+  - Flux Variability Analysis (FVA) to measure allowable flux ranges under each oxygen condition
+  - Reaction-level comparison (flux difference baseline vs test)
+  - Pathway aggregation (sum fluxes through pathway-defining reactions) to assess contribution shifts (glycolysis vs TCA vs oxidative phosphorylation)
+  - Optional gene essentiality analysis under each condition (single-gene knockouts) — user to request
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Planned report sections and corresponding code outputs:
+  - Section: Methods
+    - Code outputs: COBRApy commands, model load statement, exact reaction bounds set
+  - Section: Baseline (oxygen_moderate) FBA results
+    - Code outputs: model.optimize() solution object for baseline, biomass objective value, flux vector
+  - Section: Test (oxygen_minimal) FBA results
+    - Code outputs: model.optimize() solution object for test, biomass objective value, flux vector
+  - Section: Constraint effect summary
+    - Code outputs: Delta biomass (baseline - test), list of reactions with largest absolute flux changes, exchange flux changes (e.g., secretion of acetate, lactate)
+  - Section: Pathway-level interpretation
+    - Code outputs: aggregated flux summaries for key pathways (glycolysis, TCA, PPP, oxidative phosphorylation, fermentation)
+  - Section: Robustness and alternative optima (optional)
+    - Code outputs: FVA result tables showing min/max flux for reactions of interest under each condition
+  - Section: Supplementary outputs (optional)
+    - Code outputs: reaction/gene essentiality lists per condition; full flux tables as CSV
+
+Implementation notes / COBRApy hints (to be included in final plan once bounds confirmed):
+- Load local model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Set objective:
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (confirm ID)
+- Set exchange bounds (examples):
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20  # baseline
+  - Save baseline solution: solution_baseline = model.optimize()
+  - Set oxygen to minimal:
+    - model.reactions.get_by_id('EX_o2_e').lower_bound = -1  # test
+    - solution_test = model.optimize()
+- Compute difference:
+  - flux_delta = solution_test.fluxes - solution_baseline.fluxes
+  - Identify top changed reactions: flux_delta.abs().sort_values(ascending=False).head(20)
+
+Open items / User actions required (please answer to proceed)
+- Confirm biomass reaction id (or allow model default)
+- Provide or confirm numeric uptake bounds for:
+  - Glucose uptake (suggest -10)
+  - oxygen_moderate (suggest -20)
+  - oxygen_minimal (suggest -1)
+- Confirm medium composition or request specific ion uptake bounds
+- Indicate which optional analyses to include (FVA, essentiality, pathway aggregation)
+
+Once you confirm the numeric/medium choices and desired report contents, I will produce a final, runnable experimental plan in Markdown including exact COBRApy commands, expected outputs, and recommended interpretation steps. If you want, I can also provide an expected qualitative summary of likely outcomes (e.g., lower oxygen will reduce biomass, shift flux from oxidative phosphorylation to fermentation, increase acetate secretion) that you can compare to your run results.

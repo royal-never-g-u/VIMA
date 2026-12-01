@@ -1,0 +1,83 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- User-stated objective: Phenotype Prediction
+- Classified category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications (relevant): Analyze the effect of nutrient limitations on growth; predict changes in metabolite production under stress; model adaptation to different carbon sources
+  - Typical Outputs: Growth phenotype (growth rate), condition-specific flux distribution
+  - Confirm with user? Yes — user specified Phenotype Prediction explicitly.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Selected model(s): iJO1366
+  - Validated against internal list: iJO1366 is on the Valid Models list — ACCEPTED.
+  - Rationale requested from user: (ask user to provide if desired)
+  - Advantages of iJO1366 (notes):
+    - Well-curated genome-scale model for E. coli K-12 MG1655
+    - Comprehensive reaction and gene coverage for central carbon metabolism and biosynthesis
+    - Widely used in phenotype predictions and metabolic engineering studies
+    - Compatible with COBRApy and BiGG model identifiers; contains defined biomass function BIOMASS_Ec_iJO1366_core_53p95M (as requested)
+
+Section 3: Parameter Configuration (Optional — partial / pending user confirmation)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational — not directly used in standard constraint-based FBA)
+- Medium type: minimal (details needed)
+  - Pending: exact minimal medium composition (e.g., M9-like) — USER ACTION REQUIRED / default proposal available
+- Carbon source: 3hpppn[e]
+  - Pending: exact exchange reaction ID in the model for 3hpppn[e] (e.g., EX_3hpppn_e) — will be identified automatically if allowed
+  - Proposed default uptake bound (if user does not specify): lower bound = -10 mmol·gDW⁻¹·h⁻¹
+- Oxygen availability: aerobic
+  - Proposed default oxygen uptake bound: EX_o2_e lower bound = -20 mmol·gDW⁻¹·h⁻¹ (user may change)
+- Other uptake constraints:
+  - No explicit uptake constraints provided by user
+  - Proposed defaults: allow NH4, Pi, SO4, K, Na, H2O; disallow other carbon sources (lb = 0)
+- Biomass objective function: BIOMASS_Ec_iJO1366_core_53p95M (as provided)
+- Growth threshold for phenotype call: biomass flux > 1e-6 per hour → "growth" (recommended)
+- Notes: Need user confirmation on medium composition, exchange reaction ID for 3hpppn[e], uptake rates to finalize parameter configuration.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) requested: Flux Balance Analysis (FBA)
+- Additional optional analyses recommended (ask user):
+  - Flux Variability Analysis (FVA) to assess alternate flux distributions for supporting growth
+  - Single-gene knockout growth simulations (if interested in robustness)
+  - Sensitivity analysis on uptake rates (carbon and oxygen) to find minimal uptake for growth
+- User choice: so far only FBA specified.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired final report items (user requested growth_phenotype). Map to code outputs:
+  - Report section: Predicted growth phenotype
+    - Mapped code output: model.optimize().f (objective value = biomass flux)
+    - Interpretation rule: biomass flux > 1e-6 → growth; otherwise no growth
+  - Report section: Growth-rate numeric value
+    - Mapped code output: model.optimize().f (units: 1/h)
+  - Report section: Supporting flux distribution (optional)
+    - Mapped code output: model.optimize().fluxes (flux vector)
+  - Report section: Exchanges and uptake rates used
+    - Mapped code input: model.reactions.get_by_id('EX_...').bounds (pre- and post-simulation)
+  - Report section: Notes on feasibility/blocked reactions (optional)
+    - Mapped code outputs: solver status, infeasible reactions, FVA results if requested
+
+Recommended runnable COBRApy snippet (to be included once user confirms parameter choices):
+- Load local model:
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Set objective:
+  - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+- Set oxygen and carbon-source exchange bounds (example defaults):
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  - model.reactions.get_by_id('EX_3hpppn_e').lower_bound = -10  # replace with actual EX id if different
+- Close other carbon sources (example):
+  - for rxn in model.exchanges:
+      if rxn.id not in ['EX_o2_e','EX_3hpppn_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_h_e']:
+          rxn.lower_bound = 0
+- Run FBA:
+  - solution = model.optimize()
+  - growth_rate = solution.objective_value
+- Interpret:
+  - if growth_rate > 1e-6: phenotype = 'growth'
+  - else: phenotype = 'no growth'
+
+Pending items for user confirmation:
+- Minimal medium composition (or accept defaults)
+- Exact exchange reaction id for 3hpppn[e], or permission to auto-detect
+- Uptake rates (bounds) for carbon source and oxygen (or accept defaults)
+- Whether to run the simulation now (and whether I should attempt to execute code in this environment), or whether you want the script to run locally
+
+--- End of checklist ---

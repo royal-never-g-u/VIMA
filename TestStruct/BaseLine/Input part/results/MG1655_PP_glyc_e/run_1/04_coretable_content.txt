@@ -1,0 +1,100 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions (viability on glycerol in aerobic minimal medium)
+- Confirmed by user: Pending user confirmation (please confirm)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: iAF1260
+- Model validation: iAF1260 is in the Valid Models list (confirmed valid)
+- Model organism: Escherichia coli K-12 MG1655
+- Rationale requested: user selected iAF1260 directly
+- Advantages of iAF1260 (pre-filled, from internal knowledge):
+  - Well-curated E. coli K-12 model with broad coverage of E. coli metabolism.
+  - Reasonable balance between network scope and computational tractability for phenotype predictions.
+  - Commonly used for carbon-source growth predictions and biomass optimization tests.
+- Action items: Confirm the exact biomass reaction ID in the provided .mat file matches the user-supplied Ec_biomass_iAF1260_core_59p81M (user to confirm or allow search within model).
+
+Section 3: Parameter Configuration (Optional)
+- Provided experimental conditions (from user):
+  - Carbon source: glycerol (EX_glyc(e)) — user-provided exchange ID
+  - Medium type: minimal
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (informational; not directly used in stoichiometric FBA)
+  - Uptake constraints: EX_glyc(e): unlimited (to be translated into model bound)
+  - Growth threshold for viability: 0.01 1/hr
+- Assumptions needing confirmation:
+  - Numerical uptake bounds for “unlimited” (recommended default: lower_bound = -1000).
+  - Oxygen uptake lower bound (options): -1000 (unlimited) or physiological e.g., -20.
+  - Exact exchange reaction IDs in the model may differ; need model query to confirm reaction IDs for glycerol and O2.
+- Suggested default parameter configuration (if user confirms):
+  - Set glycerol exchange lower_bound = -1000
+  - Set EX_o2(e) lower_bound = -1000 (or -20 if physiological)
+  - Close (set lower_bound = 0) all other carbon-source exchange reactions
+  - Open essential inorganic exchanges: EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_h2o(e), EX_h(e), EX_co2(e) as needed (lower_bound = -1000)
+- Action items for user confirmation: bounds choices and minimal medium component list.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) selected by user: FBA (Flux Balance Analysis)
+- Objective: maximize biomass objective function
+- Objective reaction requested: Ec_biomass_iAF1260_core_59p81M (user-supplied — confirm presence in model)
+- Optimization method: standard LP solver via COBRApy's model.optimize()
+- Additional optional algorithms (not requested but available): Flux Variability Analysis (FVA), MOMA, pFBA (parsimonious FBA)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report item: growth_phenotype
+  - Mapping: model.optimize().objective_value -> biomass production rate (1/hr proxy)
+  - Decision rule: biomass_flux >= 0.01 => "viable growth"; otherwise "no growth"
+- Additional recommended outputs to include in report:
+  - Full flux vector (model.solution.fluxes) for pathway inspection
+  - Uptake/secretion fluxes of key metabolites (glycerol, O2, CO2)
+  - List of blocked reactions / essential reactions if growth predicted
+  - If desired: sensitivity to oxygen bound (repeat with EX_o2 lower_bound = -20 vs -1000)
+
+Ready-to-run COBRApy protocol (to execute locally)
+- Preliminaries: ensure COBRApy is installed and solver (e.g., glpk, gurobi, cplex) is configured.
+
+Python snippet (COBRApy) — adapt reaction IDs as required:
+1) Load model (from your local .mat file):
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2) Identify glycerol and biomass reactions if you're unsure of IDs:
+- [rx.id for rx in model.exchanges if 'glyc' in rx.id.lower() or 'glycer' in rx.name.lower()]
+- [rx.id for rx in model.reactions if 'biomass' in rx.id.lower() or 'biomass' in rx.name.lower()]
+
+3) Example constraint and optimization (assumptions: EX_glyc id = 'EX_glyc(e)' and EX_o2 id = 'EX_o2(e)'; adjust IDs if different):
+- # set biomass objective
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # or set by model.reactions.get_by_id(...)
+- # set all exchanges closed by default
+- for rx in model.exchanges:
+-     rx.lower_bound = 0.0
+- # open minimal salts (examples — confirm IDs in model):
+- for ex in ['EX_nh4(e)','EX_pi(e)','EX_so4(e)','EX_k(e)','EX_na1(e)','EX_h2o(e)','EX_h(e)']:
+-     if ex in model.reactions:
+-         model.reactions.get_by_id(ex).lower_bound = -1000
+- # set glycerol uptake unlimited
+- model.reactions.get_by_id('EX_glyc(e)').lower_bound = -1000
+- # set oxygen according to your choice:
+- model.reactions.get_by_id('EX_o2(e)').lower_bound = -1000   # or -20 for physiological limit
+- # optimize
+- solution = model.optimize()
+- print('biomass flux =', solution.objective_value)
+- # decision rule
+- if solution.objective_value >= 0.01:
+-     print('Predicted phenotype: viable growth (>= 0.01 1/hr)')
+- else:
+-     print('Predicted phenotype: no growth (< 0.01 1/hr)')
+
+Notes & interpretation guidance
+- If biomass flux is NaN or optimization fails: check solver availability and model/biomass reaction name.
+- If growth is predicted very low (just above 0.01), consider checking which transporters are open and whether glycerol is actually being consumed (check flux of EX_glyc).
+- If you get zero growth, try allowing EX_co2 uptake or relaxing/minimizing closed exchanges; also verify that glycerol exchange is actually present and correctly set as uptake.
+
+Predicted qualitative outcome (based on physiology and model expectations)
+- Expectation: iAF1260, under aerobic minimal conditions with glycerol as sole carbon source and inorganic salts available, should produce a non-zero biomass flux and therefore be predicted viable (biomass flux >= 0.01). The magnitude of the biomass flux depends on oxygen upper bound and exact minimal medium composition; unrestricted O2 and generous inorganic uptake produce higher predicted growth rate.
+
+Remaining user actions required
+- Confirm the oxygen bound preference (unlimited vs limited).
+- Confirm whether to use the exact reaction IDs you supplied or allow the script to search the model for the correct glycerol and biomass reaction IDs.
+- Tell me whether you want any additional outputs (flux table CSV, FVA on biomass, sensitivity scan on oxygen uptake).
+
+--- End of SYSTEM CHECKLIST ---

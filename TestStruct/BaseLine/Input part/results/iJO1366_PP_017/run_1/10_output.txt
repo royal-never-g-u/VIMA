@@ -1,0 +1,45 @@
+Short answer
+- Prediction: iJO1366 in its native (wild‑type) form will most likely NOT grow on 3‑hydroxypropionate (3hpp[e]) as the sole carbon source under aerobic minimal conditions. Expected FBA outcome: biomass flux = 0 (or below a typical growth threshold such as 0.01 h‑1) and an optimal solution status indicating no growth.
+
+Reasoning
+1. Exchange/transporter: growth requires an exchange (EX_3hpp_e) and an intracellular transporter for 3hpp. iJO1366 generally does not include a dedicated 3‑hydroxypropionate exchange/transporter by default. If no EX_3hpp_e exists or it is blocked (lb = 0), the model cannot import the carbon source and growth is impossible.
+
+2. Catabolic pathway: even if 3hpp is imported, the network must contain reactions that convert 3‑HP into central metabolites (e.g., acetyl‑CoA). A common assimilation route is:
+   - 3‑HP + NAD+ → malonate semialdehyde + NADH + H+ (3‑hydroxypropionate dehydrogenase, EC 1.1.1.59)
+   - malonate semialdehyde + CoA + NAD+ → acetyl‑CoA + NADH + CO2 (malonate semialdehyde dehydrogenase (acylating), EC 1.2.1.18)
+   iJO1366 does not natively contain a curated 3‑HP uptake + complete conversion pathway to acetyl‑CoA in most published reconstructions, so there is no route to biomass precursors.
+
+3. Cofactors and inorganic nutrients: with oxygen available and standard minimal medium inorganic exchanges open, cofactors (NAD+, CoA) and electron acceptors are available, so the main limitation is absence of transporter + catabolic reactions rather than cofactors per se.
+
+How to confirm (COBRApy checklist you can run locally)
+- Load model.
+- Check for exchange/transport: print model.reactions.lookup("EX_3hpp_e") or search reaction ids/names containing "3hpp" or "3hpp_e".
+- If exchange exists, set its lower bound to -10 (or another uptake rate) and set EX_o2_e lower bound to a negative value for aerobic uptake (e.g., -20). Ensure inorganic exchanges (EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_co2_e, etc.) are open.
+- Set objective to "BIOMASS_Ec_iJO1366_core_53p95M" and run model.optimize().
+- Interpret: solution.status and solution.objective_value. If objective_value < growth threshold (e.g., 0.01 h‑1) classify as no growth.
+
+If you want growth: minimal reactions to add (suggested engineering additions)
+To enable growth on 3‑HP, add a transport reaction plus the two-step catabolic route to acetyl‑CoA. Example stoichiometries (names and EC numbers included; adapt compartments and metabolite ids to iJO1366 naming):
+
+1) Transport / exchange (if missing)
+- EX_3hpp_e: 3hpp[e] ⇌
+- Transport: 3hpp_e → 3hpp_c (or a single reversible uptake with EX_3hpp_e lowering bound)
+
+2) 3‑hydroxypropionate dehydrogenase (EC 1.1.1.59)
+- R_HP_dehyd: 3hpp_c + NAD+ → malonate_semialdehyde_c + NADH + H+
+
+3) Malonate semialdehyde dehydrogenase (acylating) (EC 1.2.1.18)
+- R_MSA_dehyd: malonate_semialdehyde_c + CoA + NAD+ → acetyl‑CoA_c + NADH + CO2
+
+Notes:
+- Reaction and metabolite ids must match the model naming (e.g., "3hpp_c", "msal_c" or create new metabolite ids).
+- Cofactor balance and compartment consistency are required. If you add these reactions and allow uptake, FBA should be able to route carbon into acetyl‑CoA and downstream biomass precursors; growth may then become feasible.
+- If growth still fails after adding these, check for missing cofactor regeneration, blocked downstream reactions, or stoichiometric errors. Running flux variability or blocked reaction analysis helps identify bottlenecks.
+
+Recommended next steps I can provide
+- A short COBRApy script you can run locally against ./downloads/iJO1366.mat to:
+  a) detect EX_3hpp_e and related reactions,
+  b) set uptake bounds and objective,
+  c) run FBA and report solution.status, growth rate, and EX_3hpp_e flux,
+  d) optionally add the three reactions above and re‑optimize to show the enabled growth phenotype.
+Tell me if you want that script (I will give the exact commands and reaction definitions to add).

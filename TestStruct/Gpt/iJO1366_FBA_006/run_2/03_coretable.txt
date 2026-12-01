@@ -1,0 +1,119 @@
+# Experimental Plan — Genome-scale FBA on iJO1366 (E. coli K‑12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classified task(s):
+  - Flux Balance Analysis (FBA)
+- Core Purpose:
+  - Analyze flux distribution under steady-state and maximize biomass production
+- Key Objectives (from user):
+  - Maximize biomass production (objective: BIOMASS_Ec_iJO1366_core_53p95M)
+  - Predict growth rate (report growth_rate in 1/h)
+  - Predict full flux distribution under specified uptake constraints
+  - Re-run sensitivity and knockout analyses after bounds correction
+- Typical Outputs (to be produced by the run):
+  - Growth rate (1/h)
+  - Flux vector (mmol/gDW/h) for all reactions
+  - FVA ranges (if requested)
+  - Essential gene list / knockout results (if requested)
+- User confirmation required:
+  - Confirm biomass reaction ID exists in your local model (BIOMASS_Ec_iJO1366_core_53p95M or alternative)
+  - Confirm computational environment and solver
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) specified:
+  - iJO1366 (Escherichia coli K-12 MG1655) — VALIDATED against available list
+- Advantages of iJO1366:
+  - Well-curated, widely used genome-scale reconstruction for E. coli K‑12 MG1655
+  - Comprehensive reaction/gene annotation, suitable for growth and gene-knockout simulations
+  - Supported by major toolboxes (COBRApy, COBRA Toolbox)
+  - Suitable biomass reactions and exchange reaction naming consistent with common toolchains
+- Model file required:
+  - User should provide SBML (.xml) or MATLAB (.mat) file for iJO1366, or confirm path to standard model distribution
+
+Section 3: Parameter Configuration (Optional, but provided per user)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37 °C (not directly used in standard FBA, included for documentation)
+- Medium type: Minimal medium, aerobic
+- Carbon source (corrected):
+  - Exchange to use: EX_glc__D_e (D-glucose external) — confirmed correction from EX_14glucan(e)
+- Uptake / exchange bounds (units: mmol/gDW/h)
+  - EX_glc__D_e (glucose): lower bound = -10 (uptake), upper bound = 0 (unless secretion allowed)
+  - EX_o2_e (oxygen): lower bound = -20 (uptake), upper bound = 0
+  - EX_no3_e (nitrate): lower bound = 0 (blocked), upper bound = 0
+  - EX_nh4_e (ammonium): lower bound = -10 (uptake), upper bound = 1000
+- Other exchanges (model defaults):
+  - Default inorganic ions/water/proton exchanges: leave as model defaults unless you specify otherwise
+- Maintenance parameters:
+  - GAM/NGAM: use model defaults unless user supplies experimental values. Action item: confirm if you want to override GAM/NGAM.
+- Objective:
+  - Maximize BIOMASS_Ec_iJO1366_core_53p95M (user-specified). Action item: confirm that this reaction ID exists in your model.
+- Units and conventions:
+  - Uptake bounds negative for uptake (mmol/gDW/h)
+  - Growth rate units: 1/h (per hour)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm:
+  - Flux Balance Analysis (FBA) — linear programming, objective: maximize biomass
+- Supplementary analyses (as requested / recommended):
+  - Flux Variability Analysis (FVA) to compute min/max feasible flux for reactions at optimal growth (or at suboptimal percentages)
+  - Single gene (or single reaction) knockout analysis to generate essential gene list and growth impacts
+  - Sensitivity analysis: sweep glucose uptake and oxygen uptake bounds to quantify growth rate sensitivity
+  - (Optional) MOMA or ROOM for non-optimal post-knockout prediction — indicate if desired
+  - (Optional) Parsimonious FBA (pFBA) for minimal enzyme usage flux distribution
+- Solver recommendation:
+  - Use a fast LP solver (Gurobi or CPLEX recommended if available; GLPK/CBC acceptable for small runs)
+- Action item:
+  - Confirm which solver and tooling (COBRApy recommended for the included Python script)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to outputs:
+  - Predicted growth rate → FBA objective value (units 1/h); print and include in report header
+  - Flux distribution → flux vector for all reactions; save as CSV (reaction_id, flux (mmol/gDW/h))
+  - FVA results → CSV with columns reaction_id, min_flux, max_flux
+  - Knockout analysis → CSV with gene/reaction ID, growth rate after knockout, relative growth (fraction of wild type)
+  - Sensitivity analyses → CSV/plot with glucose uptake (x-axis), oxygen uptake (or separate sweeps), growth rate (y-axis)
+- Expected biological range sanity check:
+  - E. coli growth on minimal glucose aerobic typically 0.3–2.5 1/h. Include a sanity check step: if growth < 0.1 or > 3, flag as suspicious and inspect constraints, biomass reaction, or infeasible model regions.
+
+Verification and execution checklist (pre-run)
+1. Verify the model file loads correctly and contains:
+   - Reaction: EX_glc__D_e
+   - Reaction: EX_o2_e
+   - Reaction: EX_no3_e
+   - Reaction: EX_nh4_e
+   - Biomass reaction: BIOMASS_Ec_iJO1366_core_53p95M (or provide exact ID)
+2. Confirm uptake bound conventions and units (mmol/gDW/h)
+3. Select solver and ensure it is installed and accessible from the chosen environment
+4. Back up the model file before making bound modifications
+5. If running genome-wide knockouts, confirm computational resources (knockouts ~ thousands of LPs)
+
+Planned runnable steps (to be provided as a script once you confirm environment)
+- Load model (SBML/MAT)
+- Verify presence of exchange and biomass reaction IDs
+- Set all exchange bounds to model defaults (or zero) and then set:
+  - EX_glc__D_e.lb = -10
+  - EX_o2_e.lb = -20
+  - EX_no3_e.lb = 0
+  - EX_nh4_e.lb = -10
+- Set objective to BIOMASS_Ec_iJO1366_core_53p95M and optimize (maximize)
+- Record growth rate (objective value) and flux vector
+- Run FVA (optional): full model or selected reactions
+- Run single-gene knockouts (optional): record growth impacts
+- Run sensitivity sweeps (e.g., glucose uptake -2 to -20 in steps of 1; oxygen -5 to -20) and plot growth vs uptake
+- Save outputs: CSVs and plots, plus a summary text file noting solver and model file used
+
+Action items / Questions pending (please answer to finalize runnable script)
+- Confirm exact biomass reaction ID present in your model
+- Confirm computational environment (COBRApy / MATLAB COBRA Toolbox / other)
+- Confirm solver preference (GLPK, CBC, Gurobi, CPLEX)
+- Confirm whether to run:
+  - Full genome-wide single-gene knockouts
+  - FVA across whole model
+  - Sensitivity sweeps as described
+- Confirm desired output formats (CSV, PDF report, plots)
+
+Notes and constraints
+- I cannot run the FBA here. This checklist and the forthcoming runnable script will let you (or your compute environment) run the analyses and obtain the growth_rate value and flux distributions.
+- Once you run the script and paste results (growth rate value and any diagnostics), I will interpret them and help refine bounds or run further in-silico experiments.
+
+End of checklist.

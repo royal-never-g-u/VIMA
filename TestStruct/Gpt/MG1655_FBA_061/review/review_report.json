@@ -1,0 +1,48 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Missing numeric uptake bounds: The experiment did not specify numeric uptake rates for the requested carbon source (EX_ile_L(e)) or oxygen; the runner used guesses but these were not in the Config.",
+    "Reaction ID mismatch / normalization issue: The user-specified carbon exchange 'EX_ile_L(e)' did not exactly match the model's exchange ID (the code found 'EX_ile__L_e'). This caused inconsistent handling and later a 'carbon source not found' message for some steps.",
+    "Infeasible model / insufficient medium specification: With only blocking other organics and opening a few inorganic exchanges, the constraints produced an infeasible FBA (zero-growth). Either ileucine cannot support growth in this model/core configuration as the sole carbon source, or essential inorganic uptakes (NH4, Pi, SO4, etc.) or transport reactions needed by the biomass reaction were not opened/set correctly.",
+    "Code/data handling error in visualization: A pandas column used for sorting ('Abs_Flux_for_sort') had dtype object which caused an exception during post-processing/visualization. This is a code-level data-type conversion issue, not a model issue."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "Escherichia coli K-12 MG1655",
+    "BIOMASS_REACTION": "BIOMASS_Ec_iAF1260_core_59p81M",
+    "CARBON_SOURCE": "EX_ile__L_e",
+    "ILE_UPTAKE": -10.0,
+    "GLUCOSE_UPTAKE": 0.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "MINIMAL_MEDIUM_EXCHANGES": {
+      "EX_nh4_e": -1000.0,
+      "EX_pi_e": -1000.0,
+      "EX_so4_e": -1000.0,
+      "EX_h2o_e": -1000.0,
+      "EX_k_e": -1000.0,
+      "EX_na1_e": -1000.0,
+      "EX_cl_e": -1000.0,
+      "EX_h_e": -1000.0,
+      "EX_co2_e": 1000.0
+    },
+    "CLOSE_OTHER_ORGANIC_CARBON_EXCHANGES": true,
+    "ALLOW_UNBOUNDED_INTERNAL_REACTIONS": false,
+    "NOTE_ON_IDS": "Use exact reaction IDs as present in the .mat model file (e.g., EX_ile__L_e). If multiple formats exist, map aliases prior to applying bounds.",
+    "POSTPROCESSING_SETTINGS": {
+      "FORCE_NUMERIC_FLUX_COLUMNS": true,
+      "MAX_EXCHANGES_TO_REPORT": 10
+    }
+  },
+  "corrected_instructions": "1) Map and verify exact exchange reaction IDs in the loaded model: confirm the biomass reaction name is 'BIOMASS_Ec_iAF1260_core_59p81M' and that the ileucine exchange is 'EX_ile__L_e' (note double underscore). 2) Set these uptake bounds before optimization: EX_ile__L_e LB = -10.0 (mmol/gDW/h), EX_o2_e LB = -20.0. Close glucose and all other organic carbon exchanges (set LB = 0). 3) Open minimal inorganic nutrient exchanges required for growth (NH4, Pi, SO4, H2O, K, Na, Cl, H) with permissive uptake (e.g., LB = -1000) and allow CO2 secretion. 4) Keep GAM at 59.81 (iAF1260 core value). 5) Run FBA maximizing 'BIOMASS_Ec_iAF1260_core_59p81M'. If solution is still infeasible, (a) verify that transport and catabolic pathways for L-isoleucine exist in the model variant being used (iAF1260 core may lack some amino-acid catabolism steps), and (b) as a debugging step, replace the carbon source with glucose (EX_glc__D_e) at -10 to confirm solver/medium setup is correct. 6) For post-processing, coerce flux columns to numeric (e.g., pandas.to_numeric(..., errors='coerce')) before sorting/top-n selection to avoid dtype errors during visualization.",
+  "corrections_made": [
+    "1. Explicitly added numeric uptake bounds for the requested carbon source EX_ile__L_e (set to -10.0 mmol/gDW/h) and oxygen EX_o2_e (set to -20.0 mmol/gDW/h).",
+    "2. Added a complete minimal-medium inorganic exchange set (NH4, Pi, SO4, H2O, K, Na, Cl, H) with permissive uptake so biomass precursors are available.",
+    "3. Corrected and confirmed biomass reaction ID to 'BIOMASS_Ec_iAF1260_core_59p81M' based on the loaded iAF1260 model.",
+    "4. Closed other organic carbon sources (GLUCOSE_UPTAKE set to 0.0 and flag to close other organic exchanges) to enforce sole-carbon-source condition.",
+    "5. Added a post-processing/data fix: force numeric conversion of flux columns to avoid pandas dtype errors during visualization."
+  ],
+  "explanation": "What was wrong and how it was fixed: The experiment failed because the Config lacked concrete numeric bounds and a precise mapping of reaction IDs. The runner tried alternate IDs (found EX_ile__L_e) and applied default bounds, but the model became infeasible because essential nutrient exchanges or catabolic capability were not ensured. To fix this I supplied an exact carbon-source exchange ID matching the model, added explicit uptake rates (ILE = -10, O2 = -20), opened the required minimal inorganic exchanges (NH4, Pi, SO4, etc.), and kept glucose closed. I also preserved the iAF1260 GAM (59.81) and set the correct biomass reaction ID. Finally, I noted a code-level fix (force numeric conversion of flux columns) to prevent the pandas dtype error seen during visualization. If the model remains infeasible after these corrections, try glucose as a control carbon source to separate model capability issues from configuration mistakes."
+}

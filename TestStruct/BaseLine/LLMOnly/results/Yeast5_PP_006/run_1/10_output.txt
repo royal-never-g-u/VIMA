@@ -1,0 +1,39 @@
+Short answer — predicted phenotype: No growth (threonine auxotrophy). The model cannot produce biomass when YDL130W is knocked out and external L‑threonine is absent.
+
+Reasoning and interpretation
+- Functional role: In S. cerevisiae the enzyme that completes threonine biosynthesis (threonine synthase) is encoded by a single gene in the canonical pathway. In the Yeast5 model this activity is represented by a reaction that has the GPR linking it to the gene YDL130W. Deleting YDL130W therefore removes the modelled internal biosynthetic route from O‑phospho‑L‑homoserine → L‑threonine.
+- Biomass requirement: The BIOMASS_SC5_notrace objective in Yeast5 includes L‑threonine as a required biomass precursor. If the cell cannot synthesize or import threonine, the biomass reaction cannot carry flux.
+- Medium constraints: You specified minimal medium with glucose (aerobic) and explicitly no L‑threonine available (nutrient_availability {'L‑threonine': False}). With the exchange for L‑threonine closed, the only supply would be internal synthesis — which is disabled by the gene knockout.
+- Conclusion: Under these modelled conditions the maximum biomass flux from FBA will be zero (or effectively zero), so the model predicts no growth (auxotrophy) for the YDL130W knockout.
+
+Important assumptions and caveats
+- The conclusion assumes Yeast5 encodes threonine synthase activity only via YDL130W (no isozymes or alternative reactions in the model that bypass the step), and that the model’s BIOMASS_SC5_notrace indeed requires threonine (standard for yeast biomass definitions).
+- If the model contains an alternative threonine-producing route, transport reaction left open, or a biomass definition that does not require threonine, the prediction could differ. I therefore recommend checking the reaction(s) associated with YDL130W and the exchange reaction IDs before/after simulation.
+
+How to reproduce (COBRApy recipe)
+- Load the Yeast5 model, close the L‑threonine exchange, set glucose and O2 uptakes for aerobic minimal medium, knockout gene YDL130W, set objective to BIOMASS_SC5_notrace, then optimize. Example (adjust exchange IDs to match the model if different):
+
+  import cobra
+  model = cobra.io.load_model('yeast5')  # or load the Yeast5 XML if needed
+
+  # set medium (example flux bounds; adapt exchange IDs if model uses different names)
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # allow glucose uptake
+  model.reactions.get_by_id('EX_o2_e').lower_bound   = -20.0   # aerobic
+  model.reactions.get_by_id('EX_nh4_e').lower_bound  = -10.0   # typical minimal nutrients
+  # close L-threonine uptake
+  model.reactions.get_by_id('EX_thr__L_e').lower_bound = 0.0
+
+  # knockout gene
+  cobra.manipulation.delete_model_genes(model, ['YDL130W'])
+
+  # set objective and optimize
+  model.objective = 'BIOMASS_SC5_notrace'
+  sol = model.optimize()
+  print('growth rate =', sol.objective_value)
+
+Expected numeric outcome: sol.objective_value ≈ 0.0 (no growth).
+
+Suggested follow-ups
+- Verify the GPR of the threonine biosynthesis reaction(s) in the model to confirm linkage to YDL130W.
+- If you need a viability rescue test, set EX_thr__L_e.lower_bound = -10 and re-optimize; growth should be restored if auxotrophy is the cause.
+- If you want a formal in‑silico experiment, I can produce the exact COBRApy script and interpret the solver output if you run it or permit me to run it against the model.

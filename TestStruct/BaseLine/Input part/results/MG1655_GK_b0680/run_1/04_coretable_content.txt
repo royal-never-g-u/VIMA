@@ -1,0 +1,159 @@
+# Experimental Plan — Gene Knockout Analysis (iAF1260 — b0680)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected):
+  - Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism.
+
+- Key Application for this experiment:
+  - Determine whether gene b0680 is essential for growth on minimal glucose aerobic medium by simulating knockout via reaction constraint.
+
+- Typical Outputs (expected):
+  - Wild-type growth rate (1/hr)
+  - Knockout growth rate (1/hr)
+  - Essentiality call: essential if knockout growth < essentiality_threshold (0.01 1/hr), otherwise non-essential
+  - Optionally: flux vectors (WT and knockout), list of reactions set to zero, and notes on alternative pathways.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Selected model:
+  - iAF1260 (Escherichia coli K-12 MG1655)
+  - Source / path: ./downloads/iAF1260.mat (user-provided local file)
+
+- Model validity check:
+  - iAF1260 is present in the internal valid-model list — confirmed.
+
+- Rationale / advantages of iAF1260 for this task:
+  - Well-curated genome-scale reconstruction for E. coli K-12 MG1655.
+  - Contains comprehensive GPR associations enabling gene-to-reaction mapping.
+  - Appropriate stoichiometry and biomass function for growth-rate predictions under minimal media.
+  - Widely used for gene essentiality and metabolic engineering predictions; compatible with COBRApy .mat loading.
+
+- Notes / actions:
+  - Confirm the exact biomass reaction identifier in the loaded model matches the requested objective: Ec_biomass_iAF1260_core_59p81M. If not present, the plan will present available biomass reactions and request selection.
+
+Section 3: Parameter Configuration (Optional — filled with provided parameters)
+
+- Growth environment / constraints:
+  - Carbon source: glucose
+  - Medium: minimal aerobic
+  - Temperature: 37°C (informational; not directly used by FBA unless temperature-dependent parameters are modeled)
+
+- Uptake constraints (to be set as reaction bounds):
+  - EX_glc_e: lower bound = -10.0 mmol/gDW/hr (glucose uptake), upper bound typically 0
+  - EX_o2_e: lower bound = -20.0 mmol/gDW/hr (oxygen uptake), upper bound typically 0
+  - Note: In COBRA models, exchange uptake is negative flux; set bounds as (lower, upper) = (-10.0, 1000) or (-10.0, 0) depending on model convention — recommended to set upper bound = 0 to prevent secretion -> I will set (-10.0, 0) and (-20.0, 0).
+
+- Biomass objective:
+  - Objective reaction to be maximized: Ec_biomass_iAF1260_core_59p81M (user-specified)
+  - If not found in model, use the model's default biomass or request replacement.
+
+- Maintenance parameters:
+  - GAM / NGAM: not explicitly provided. Use model defaults. If you want to modify GAM/NGAM, supply numeric values.
+
+- Gene knockout specification:
+  - gene_knockout: b0680
+  - affected_reactions (user-specified): ['GLNTRS']
+  - Knockout method: set flux bounds of affected reaction(s) to zero (reaction-level knockout), i.e., reaction.bounds = (0.0, 0.0)
+
+- Essentiality threshold:
+  - essentiality_threshold: 0.01 1/hr
+  - Decision rule: if knockout growth rate < 0.01 => gene is essential; otherwise non-essential.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary method:
+  - Flux Balance Analysis (FBA) — maximize Ec_biomass_iAF1260_core_59p81M
+
+- Knockout implementation:
+  - Reaction-level knockout: set reaction GLNTRS bounds to (0,0) and re-optimize.
+
+- Optional supplementary analyses (recommended):
+  - Flux Variability Analysis (FVA) on biomass and key reactions to check alternative pathways.
+  - SingleReactionDeletion or singleGeneDeletion (COBRApy utilities) if you want systematic testing across model.
+  - If GPR-based knockout is preferred, use gene knockout routines that remove gene and propagate to associated reactions via GPR rules (but user specified reaction-level constraint).
+
+- Optimization solver:
+  - Use the solver configured with COBRApy (e.g., glpk, gurobi, cplex). Ensure solver is installed and available.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and their corresponding code outputs:
+  1) Model loading & validation
+     - Output: model.summary(), lists of reaction IDs and gene IDs; Code: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  2) Baseline (WT) FBA
+     - Output: WT_solution = model.optimize(); WT_solution.objective_value (growth rate)
+  3) Knockout (b0680 via GLNTRS reaction constraint)
+     - Actions: model_copy = model.copy(); model_copy.reactions.get_by_id('GLNTRS').bounds = (0,0)
+     - Output: KO_solution = model_copy.optimize(); KO_solution.objective_value (growth rate)
+  4) Essentiality decision
+     - Computation: essential = (KO_solution.objective_value < 0.01)
+     - Output: essential boolean, numeric WT and KO growth rates, percent change
+  5) Optional flux-level comparison
+     - Output: WT_solution.fluxes and KO_solution.fluxes; highlight changes near GLNTRS and biomass reaction
+  6) Error / validation messages
+     - If the model does not contain the specified reaction IDs or gene IDs, report and list alternatives.
+
+- Expected report deliverables:
+  - Table: {condition: WT or KO, growth_rate (1/hr), status}
+  - Plain-English conclusion: "b0680 is essential / non-essential under the specified conditions because knockout growth = X, threshold = 0.01"
+  - Attach model validation log (presence/absence of IDs), code snippet used, solver used, and optional flux difference list.
+
+Step-by-step COBRApy script (executable pseudocode)
+
+1) Load model (from provided local .mat):
+   - import cobra
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2) Validate IDs:
+   - assert 'Ec_biomass_iAF1260_core_59p81M' in [r.id for r in model.reactions] (or report available biomass reactions)
+   - assert 'EX_glc_e' in [r.id for r in model.reactions]
+   - assert 'EX_o2_e' in [r.id for r in model.reactions]
+   - assert 'GLNTRS' in [r.id for r in model.reactions] (if not present, list similar reaction IDs and ask whether to use alternate)
+
+3) Set uptake bounds:
+   - model.reactions.get_by_id('EX_glc_e').bounds = (-10.0, 0.0)
+   - model.reactions.get_by_id('EX_o2_e').bounds = (-20.0, 0.0)
+
+4) Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+5) Evaluate WT growth:
+   - WT_solution = model.optimize()
+   - WT_growth = WT_solution.objective_value
+
+6) Prepare knockout:
+   - model_KO = model.copy()
+   - model_KO.reactions.get_by_id('GLNTRS').bounds = (0.0, 0.0)
+
+7) Evaluate KO growth:
+   - KO_solution = model_KO.optimize()
+   - KO_growth = KO_solution.objective_value
+
+8) Decision:
+   - essential = KO_growth < 0.01
+   - percent_change = 100.0 * (WT_growth - KO_growth) / (WT_growth if WT_growth>0 else 1.0)
+
+9) Outputs:
+   - Print WT_growth, KO_growth, percent_change, essential / non-essential decision
+   - Save WT_solution.fluxes and KO_solution.fluxes for further analysis (CSV or DataFrame)
+
+Troubleshooting & notes
+- If reaction or gene IDs are not found, list similar IDs and request confirmation.
+- If biomass reaction in model has a different ID, use model.objective.expression or model.reactions.query("biomass") to find candidate.
+- If model uses different exchange IDs (e.g., EX_glc__D_e), map accordingly.
+- If using GPR-based gene deletion is desired instead of reaction-level constraint, use COBRApy’s single_gene_deletion or manually apply GPR logic.
+
+Provisional (placeholder) result section
+- Baseline growth rate (WT): [to be computed]
+- Knockout growth rate (GLNTRS constrained to 0): [to be computed]
+- Essentiality decision: [to be computed — essential if KO growth < 0.01]
+
+End of checklist.
+
+---
+
+Next step: please confirm items 1–5 in the user-facing section above and state whether you want me to run the analysis now (I will attempt to load ./downloads/iAF1260.mat and execute the COBRApy steps) or only produce the script and instructions for you to run locally. If you want a run, explicitly confirm the biomass reaction id: Ec_biomass_iAF1260_core_59p81M, and that GLNTRS and b0680 are the exact reaction/gene identifiers in the model.

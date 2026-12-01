@@ -1,0 +1,48 @@
+Short answer / prediction
+- Most likely outcome: No growth is predicted on "14glucan[e]" in iJO1366 as-is, unless the model contains a dedicated extracellular exchange and uptake/hydrolysis pathway for that polymer. 14glucan denotes a polymeric alpha-1,4-glucan (starch/maltodextrin-like) which is typically not represented as a single usable extracellular metabolite in genome-scale E. coli models. Therefore, with only minimal medium + aerobic oxygen and no added hydrolysis/transport reactions, the model will usually produce zero biomass.
+
+Reasoning
+- FBA growth requires an exchange reaction that allows the model to take up the specified carbon source (e.g., EX_14glucan_e). If such an exchange and downstream transport/hydrolysis reactions are absent or blocked, the model cannot import usable monosaccharide units and cannot route carbon into central metabolism and biomass.
+- iJO1366 includes glucose uptake (EX_glc__D_e) and maltose/maltodextrin systems in some curation variants, but polymeric "14glucan[e]" is not a standard BiGG exchange name and likely is not present.
+- If the model does have an exchange and internal reactions for extracellular alpha-1,4-glucan -> glucose (or maltodextrin import + cleavage), growth can be predicted; otherwise the predicted phenotype is no growth.
+
+How to check and run the test locally (COBRApy / iJO1366 .mat)
+1) Load the model
+- model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+2) Verify objective reaction (set objective)
+- model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  (If that exact ID is not present, list model.reactions and pick the correct biomass reaction.)
+
+3) Check whether an exchange for the requested carbon exists
+- Check names/IDs: print([r.id for r in model.exchanges if '14' in r.id or 'glucan' in r.id or 'dextrin' in r.id or 'malt' in r.id])
+- Or test membership: 'EX_14glucan_e' in model.reactions
+
+4) If exchange exists:
+- Open that exchange for uptake, set a physiological bound (example):
+  - model.reactions.get_by_id('EX_14glucan_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+- Make sure inorganic nutrients for minimal medium are open (NH4, Pi, SO4, etc.).
+- Run: solution = model.optimize(); record solution.status and solution.objective_value.
+- Interpretation: biomass > threshold (e.g., >1e-6) → growth predicted. Use a practical threshold like 0.01 1/h to call physiologically significant growth.
+
+5) If exchange does NOT exist (likely case):
+- Two options:
+  a) Use a proxy carbon source (simulate soluble sugar): allow uptake of glucose (EX_glc__D_e) at -10 and run FBA to test that the model can grow on glucose (this should give growth).
+  b) Add a simple extracellular hydrolysis reaction and transporter to simulate environmental degradation, e.g. add reaction:
+     14glucan_e -> n glc__D_e (or 14glucan_e -> glc__D_e) and allow uptake of produced glucose. Then run FBA. (Be explicit: adding such a reaction is an assumption about extracellular hydrolysis and should be justified experimentally.)
+
+Diagnostics if biomass = 0
+- Confirm the exchange ID exists and is open for uptake (lower_bound < 0).
+- Confirm biomass objective ID exists and is selected.
+- Check for blocked pathways: run single-reaction knockout or use flux variability / production feasibility checks for key central metabolism reactions.
+- Try the glucose proxy to ensure the model can grow on a utilizable sugar under the same medium/oxygen settings; if glucose gives growth but 14glucan does not, the issue is transport/hydrolysis representation.
+
+Suggested next steps for me (select one)
+- I can provide the exact COBRApy script you can run locally to perform the check and report results (I will not run it myself).
+- If you want me to assume/expose an extracellular hydrolysis reaction and predict growth on the resulting glucose, tell me whether to simulate full hydrolysis to glucose (and which uptake rate to use).
+- If you prefer, I can attempt to run the .mat file now and report exact model checks and the biomass flux (you must confirm you want me to run it).
+
+If you want the ready-to-run COBRApy script now, say “provide script” and indicate:
+- whether to use a -10 mmol/gDW/h uptake bound (carbon) and -20 for oxygen, or different bounds,
+- whether to open a glucose proxy automatically if EX_14glucan_e is absent.

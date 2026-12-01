@@ -1,0 +1,104 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task classification (selected): Flux Balance Analysis (FBA)
+
+- Rationale / mapping to provided experiment:
+  - Core Purpose: Analyze flux distribution under steady-state, maximize biomass.
+  - Objective: maximize biomass production (Ec_biomass_iAF1260_core_59p81M).
+  - Expected outputs: flux vector, growth rate (mapped to "growth_rate"), uptake rates for EX_ile_L(e) and EX_o2_e.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iAF1260
+  - Validation: iAF1260 is in the internal list of valid models.
+  - Rationale provided by user: iAF1260 for E. coli K-12 MG1655 (user-specified).
+  - Advantages (based on internal knowledge):
+    - Well-curated genome-scale reconstruction for E. coli with extensive annotation.
+    - Broadly used for FBA studies and metabolic engineering predictions.
+    - Includes comprehensive metabolic coverage and a validated biomass reaction suitable for growth-rate prediction.
+    - Compatible with COBRApy and widely supported solvers.
+
+- Model file / loading instruction:
+  - Local .mat path suggested by user: ./downloads/iAF1260.mat
+  - Loading command (COBRApy): model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+# Section 3: Parameter Configuration (Optional — pending user confirmation)
+
+- Experimental conditions provided:
+  - Carbon source: EX_ile_L(e) (L-isoleucine exchange) — specified as carbon source.
+  - Oxygen availability: aerobic (exchange EX_o2_e allowed for uptake).
+  - Medium type: minimal
+  - Temperature: 37°C (not explicitly used by typical constraint-based models, noted for record)
+
+- Uptake constraints: NO specific numeric uptake rates provided by user.
+  - Proposed default options (please confirm one):
+    - Conservative defaults (recommended for carbon-limited simulations):
+      - EX_ile_L(e) lower bound = -10 mmol/gDW/h
+      - EX_o2_e lower bound = -20 mmol/gDW/h
+    - Generous (unconstrained uptake):
+      - EX_ile_L(e) lower bound = -1000 mmol/gDW/h
+      - EX_o2_e lower bound = -1000 mmol/gDW/h
+    - Minimal salts (exchange reactions to open):
+      - EX_nh4_e: lower bound = -1000 (allow uptake)
+      - EX_pi_e: lower bound = -1000
+      - EX_so4_e: lower bound = -1000
+      - EX_h2o_e: lower bound = -1000
+      - EX_k_e / EX_na1_e / EX_mg2_e / EX_ca2_e: allow or set small negative bounds if required
+  - Growth-associated maintenance (GAM) / NGAM: not specified by user; use model defaults.
+
+- Objective reaction:
+  - Set objective to Ec_biomass_iAF1260_core_59p81M (user-specified). Confirm that this reaction id exists in the model.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms to be used (user-specified):
+  - FBA (Flux Balance Analysis): optimize model with linear programming to maximize objective.
+- Optional additional analyses to include (ask user if desired):
+  - Flux Variability Analysis (FVA) to inspect alternate optima
+  - Single-gene and single-reaction knockouts (gene knockout analysis)
+  - Sampling (random sampling) for flux distribution uncertainty
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections mapped to code output:
+  - growth_rate -> model.optimize().objective_value (biomass flux in 1/h)
+  - flux distribution -> model.optimize().fluxes (pandas Series)
+  - uptake rates -> fluxes.loc['EX_ile_L(e)'], fluxes.loc['EX_o2_e']
+  - optional: save flux vector to CSV for inclusion in report
+
+# Proposed COBRApy script (to run locally)
+(Will use these defaults unless you instruct otherwise.)
+- Steps:
+  1. load model: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  2. set objective: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  3. set exchange bounds per choice (example uses conservative defaults):
+     - model.reactions.get_by_id('EX_ile_L(e)').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+     - Open minimal salts: set lower_bound = -1000 for EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, etc.
+  4. run optimization:
+     - solution = model.optimize()
+  5. extract growth rate:
+     - growth_rate = solution.objective_value
+  6. extract fluxes:
+     - fluxes = solution.fluxes
+  7. save results:
+     - fluxes.to_csv('iAF1260_fba_fluxes.csv')
+     - print('growth_rate', growth_rate)
+
+- Example printed output format expected from the run:
+  - growth_rate: 0.XXX  (units: 1/h)
+
+Notes / caveats:
+- Because EX_ile_L(e) is an amino acid, using it as sole carbon source may require transport and catabolic pathways; iAF1260 should contain isoleucine uptake and catabolism, but growth rate may be lower or zero if essential co-substrates or preconditions (e.g., ammonium) are not available.
+- Temperature (37°C) is a record-keeping field only; FBA solution does not directly use temperature unless reaction thermodynamics or expression constraints are integrated.
+- If you want an exact numeric growth_rate produced here, I need you to either:
+  1) allow me to assume uptake bounds and I will give an expected plausible growth_rate estimate (not identical to an actual run), or
+  2) run the provided COBRApy script locally and paste the resulting numeric growth_rate here; I will then analyze and interpret results.
+
+Please reply with:
+- confirmation of the experiment summary (or edits),
+- selection for uptake-scale (conservative/generous/custom with numbers),
+- whether to use the proposed minimal salts composition,
+- whether you want the COBRApy script tailored to a specific solver,
+and whether you want optional FVA or knockout analyses included.

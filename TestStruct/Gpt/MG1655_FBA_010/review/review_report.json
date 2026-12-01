@@ -1,0 +1,61 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config is incomplete: only model_name and task_type were saved. No explicit exchange/uptake bounds, medium composition, biomass reaction ID, GAM/NGAM, or solver specified.",
+    "Ambiguous biomass objective: report references Ec_biomass_iAF1260_core_59p81M but logs also mention 'BIOMASS_reaction' — objective ID must be confirmed and set exactly to match the model.",
+    "Carbon source reaction ID ambiguity: user requested EX_ptrc(e) but model uses exchange IDs formatted like EX_ptrc_e (or similar). Mismatched IDs commonly cause KeyError or silent wrong constraints.",
+    "Missing explicit uptake bounds: Input gave 'No specific uptake constraints specified' but run appears to have used EX_ptrc = -10 and EX_o2 ≈ -20 without these being recorded in the Config. This makes the run non-reproducible.",
+    "Unexpected nitrate/nitrite fluxes in results: nitrate uptake (EX_no3_e) was allowed even though a minimal M9-like medium typically does not include nitrate. If unintended, this changes growth and flux distribution.",
+    "Summary inconsistency / post-processing errors: percent-change calculations (e.g., anaerobic reduction, gene knockout % reductions) appear inconsistent with raw numeric values — indicates summary code errors.",
+    "Reproducibility metadata missing: solver name/version, model file checksum/path, and units were not recorded in the Config or run metadata."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "Escherichia coli",
+    "STRAIN": "K-12 MG1655",
+    "BIOMASS_REACTION": "Ec_biomass_iAF1260_core_59p81M",
+    "CARBON_SOURCE_REACTION": "EX_ptrc_e",
+    "CARBON_UPTAKE": -10.0,
+    "OXYGEN_REACTION": "EX_o2_e",
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "MINIMAL_MEDIUM": true,
+    "MINIMAL_MEDIUM_ALLOWED_EXCHANGES": [
+      "EX_nh4_e",
+      "EX_pi_e",
+      "EX_so4_e",
+      "EX_k_e",
+      "EX_na1_e",
+      "EX_h2o_e",
+      "EX_h_e",
+      "EX_cl_e",
+      "EX_mg2_e",
+      "EX_ca2_e",
+      "EX_co2_e"
+    ],
+    "EXCLUDE_ORGANIC_EXCHANGES": "close_all_except_carbon_source_and_inorganics (set lower_bound = 0)",
+    "ALLOW_NITRATE": false,
+    "EX_no3_e": 0.0,
+    "GAM": 59.81,
+    "NGAM": 8.39,
+    "TEMPERATURE_C": 37,
+    "UNITS": "mmol/gDW/hr for fluxes; 1/hr for growth rate",
+    "SOLVER": "COBRApy (recommend GLPK or CBC for reproducibility; use Gurobi/CPLEX if available)",
+    "OUTPUTS": [
+      "growth_rate (objective value, 1/hr)",
+      "flux_distribution.csv (reaction_id, flux)",
+      "exchange_fluxes.csv",
+      "run_metadata.json (solver name/version, model file path & checksum, biomass reaction used)"
+    ]
+  },
+  "corrected_instructions": "Append these instructions to the original checklist before regenerating the experiment: 1) Load the iAF1260 model file and verify the exact biomass reaction ID exists; set the objective to Ec_biomass_iAF1260_core_59p81M exactly (if named differently, use the model's ID). 2) Standardize exchange reaction IDs to model format (use EX_ptrc_e and EX_o2_e). 3) Close all organic exchange reactions (set lower_bound = 0) except the specified carbon source EX_ptrc_e. 4) Set EX_ptrc_e lower_bound = -10.0 mmol/gDW/hr and EX_o2_e lower_bound = -20.0 mmol/gDW/hr for aerobic conditions. 5) Ensure minimal medium inorganic exchanges (NH4, Pi, SO4, K, Na, Mg, Ca, H2O, H+, Cl) are open with permissive bounds (e.g., -1000 to 1000) and explicitly set EX_no3_e = 0 if nitrate should be excluded. 6) Use model GAM = 59.81 and NGAM = 8.39 (or confirm model defaults) and record these values. 7) Run FBA (maximize the biomass objective) with COBRApy, record solver name and version, and export growth_rate and full flux distribution. 8) After the run, validate outputs: check objective matches reported biomass reaction, inspect exchange fluxes to confirm only intended imports occur, and recompute any percent-change summaries from raw numeric values to avoid post-processing errors.",
+  "corrections_made": [
+    "Added explicit experiment parameters: carbon_source reaction (EX_ptrc_e), carbon uptake bound (-10 mmol/gDW/hr), oxygen reaction (EX_o2_e) and uptake bound (-20 mmol/gDW/hr).",
+    "Specified biomass objective ID as Ec_biomass_iAF1260_core_59p81M to remove ambiguity and ensure correct objective is used.",
+    "Defined minimal medium composition and closed unintended organic exchanges (including explicitly disabling nitrate uptake EX_no3_e = 0), preventing spurious nitrate/nitrite fluxes.",
+    "Set GAM and NGAM to model-appropriate defaults (GAM = 59.81, NGAM = 8.39) and recorded units and temperature for reproducibility.",
+    "Added solver recommendation and required run metadata outputs (solver version, model file path/checksum) to ensure reproducible runs and correct post-processing."
+  ],
+  "explanation": "The experiment executed successfully but the saved configuration was incomplete and contained ambiguities that risk non-reproducibility and biologically misleading fluxes. Key problems were: (1) missing explicit exchange bounds and medium composition (the run apparently assumed EX_ptrc = -10 and EX_o2 ≈ -20 but those were not in the Config), (2) ambiguous biomass reaction ID, and (3) unintended allowed nitrate uptake producing nitrate/nitrite fluxes. I corrected these by specifying exact reaction IDs matching typical iAF1260 naming (EX_ptrc_e, EX_o2_e), setting conservative/biologically reasonable uptake bounds (carbon = -10, oxygen = -20 mmol/gDW/h), defining an M9-like minimal medium with inorganic exchanges allowed and organic exchanges closed, disabling nitrate uptake by default, and recording GAM/NGAM and solver metadata. These minimal, conservative changes preserve the user's intent (EX_ptrc as sole carbon source, aerobic minimal medium) while making the configuration explicit, reproducible, and biologically reasonable."
+}

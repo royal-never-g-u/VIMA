@@ -1,0 +1,150 @@
+
+
+# Experimental Plan — Constraint-Based Analysis (iJO1366, E. coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under environmental/physiological constraints to determine effects on flux distribution and growth.
+  - Key Applications (selected): 
+    * Consider environmental constraints (oxygen availability) and nutrient limits (minimal M9-like medium).
+    * Analyze trade-offs between biomass production and other fluxes.
+    * Determine constraint effects on flux distributions and metabolic behavior.
+  - Typical Outputs to be produced:
+    * Optimal biomass growth rates for baseline and test conditions.
+    * Full flux vectors (per-reaction fluxes) for baseline and test runs.
+    * Per-reaction differences (signed and absolute).
+    * Flux Variability Analysis (FVA) ranges for baseline and test with biomass >= 99% of optimum.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366
+  - Validation: iJO1366 is on the validated model list (allowed).
+  - Organism: Escherichia coli K-12 MG1655
+  - Rationale & Advantages:
+    * Well-established, widely used genome-scale model for E. coli K-12.
+    * Large coverage of E. coli metabolic reactions enabling realistic phenotype predictions.
+    * Compatible with COBRApy and other constraint-based toolchains.
+    * Contains curated exchange reaction IDs matching your specified names (e.g., EX_glc__D_e, EX_o2_e).
+  - Confirmed objective reaction: BIOMASS_Ec_iJO1366_core_53p95M (script will verify presence).
+
+Section 3: Parameter Configuration (Applied corrections and explicit settings) — (Required / detailed)
+- Environment and Growth Conditions:
+  - Carbon source: glucose
+    * Exchange: EX_glc__D_e
+    * Bound: EX_glc__D_e.lower_bound = -10.0 (uptake)
+  - Oxygen availability:
+    * Baseline (oxygen_moderate): EX_o2_e.lower_bound = -10.0 (uptake)
+    * Test (oxygen_minimal):  EX_o2_e.lower_bound = -2.0 (uptake)
+  - Medium: Minimal (M9-like) inorganic medium — open uptake (lower_bound negative) for the following exchange reactions:
+    * EX_nh4_e (ammonium)
+    * EX_pi_e (phosphate)
+    * EX_so4_e (sulfate)
+    * EX_h2o_e (water)
+    * EX_co2_e (carbon dioxide)
+    * EX_h_e (protons)
+    Note: All other organic carbon source exchange uptakes must be closed (set EX_*.lower_bound = 0) to enforce minimal medium.
+  - Temperature: 37°C (recorded for context; standard GSM models are not temperature-sensitive unless kinetics added)
+- Uptake constraints:
+  - Explicit bounds set as negative numbers to represent uptake (COBRA convention):
+    * EX_glc__D_e.lower_bound = -10.0
+    * Baseline: EX_o2_e.lower_bound = -10.0
+    * Test: EX_o2_e.lower_bound = -2.0
+  - Ensure other EX_* uptake lower bounds are set to 0 (no uptake).
+- Objective:
+  - Maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Optimization method:
+  - Primary: Flux Balance Analysis (FBA)
+- Output/export requirements:
+  - Export full flux vectors for baseline and test (CSV).
+  - Export per-reaction differences (signed and absolute).
+  - Run FVA with biomass constrained to >= 99% of optimum and export min/max ranges.
+
+Section 4: The Experimental Algorithms (Optional / specified)
+- Algorithms to run:
+  1. FBA (COBRApy model.optimize()) — baseline and test configurations
+  2. Flux Variability Analysis (FVA)
+     - Constraint: biomass reaction flux >= 0.99 * optimum
+     - Range computed for every reaction (min, max)
+  3. Flux difference analysis:
+     - Compute signed difference: flux_test - flux_baseline
+     - Compute absolute difference: |flux_test - flux_baseline|
+  4. Diagnostics (if growth numbers mismatch expected):
+     - Check for presence of unintended open organic uptakes
+     - Check that assigned lower_bound values are negative (uptake)
+     - Re-check biomass reaction ID and solver numerical tolerances
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / mapping)
+- Report section: "Predicted growth rates"
+  - Code output: solution.objective_value from COBRApy.optimize() for each run
+  - Expected values to verify: 0.982372 (which run?) and 0.34192 (the other run) — script includes verification and logs which run corresponds to which value.
+- Report section: "Full flux vectors (baseline/test)"
+  - Code output: solution.fluxes (pandas Series) saved to CSV (baseline_fluxes.csv, test_fluxes.csv)
+- Report section: "Per-reaction differences"
+  - Code output: DataFrame with columns [reaction_id, flux_baseline, flux_test, diff_signed, diff_abs] saved to CSV
+- Report section: "FVA ranges"
+  - Code output: DataFrame with columns [reaction_id, min_baseline, max_baseline] and [reaction_id, min_test, max_test] saved to CSV
+- Report section: "Constraint impact summary"
+  - Code output: Derived statistics (number of reactions with sign change, top N reactions with largest absolute changes, whether key pathways lost flux) computed from difference DataFrame and FVA outputs.
+- Diagnostics and reproducibility logs:
+  - Code output: JSON or text log of all applied bounds, solver name and version, model source file name, biomass objective existence and ID check, and any warnings.
+
+Additional implementation details and recommended COBRApy commands (pseudocode / ready-to-run snippet)
+- Pre-conditions:
+  * Load model file matching iJO1366 (SBML or JSON) into COBRApy.
+  * Confirm reaction IDs: 'EX_glc__D_e', 'EX_o2_e', 'EX_nh4_e', 'EX_pi_e', 'EX_so4_e', 'EX_h2o_e', 'EX_co2_e', 'EX_h_e', and biomass 'BIOMASS_Ec_iJO1366_core_53p95M' exist.
+- Example COBRApy procedure (high level):
+  1. import cobra, pandas as pd
+  2. model = cobra.io.read_sbml_model('iJO1366.xml')  # or read_json
+  3. Check presence of IDs and print if missing
+  4. Programmatically close all EX_* uptakes:
+     - for rxn in model.exchanges:
+         if rxn.id not in minimal_open_list_and_glucose_and_o2:
+             rxn.lower_bound = 0.0
+  5. Set minimal open exchangers lower_bound = -1000.0 (or large negative) except glucose and oxygen which you set explicitly:
+     - EX_nh4_e.lower_bound = -1000.0
+     - EX_pi_e.lower_bound = -1000.0
+     - EX_so4_e.lower_bound = -1000.0
+     - EX_h2o_e.lower_bound = -1000.0
+     - EX_co2_e.lower_bound = -1000.0
+     - EX_h_e.lower_bound = -1000.0
+  6. Set carbon and oxygen bounds as specified:
+     - model.reactions.EX_glc__D_e.lower_bound = -10.0
+     - Baseline: model.reactions.EX_o2_e.lower_bound = -10.0
+     - Run baseline FBA, save fluxes
+     - For test: model.reactions.EX_o2_e.lower_bound = -2.0
+     - Run test FBA, save fluxes
+  7. Compute diff_df = pd.DataFrame([...]) with signed and absolute differences
+  8. FVA with biomass constrained:
+     - After computing optimum biomass (baseline or test), add constraint:
+         model.reactions.BIOMASS_Ec_iJO1366_core_53p95M.lower_bound = 0.99 * optimum_value
+         then run cobra.flux_analysis.flux_variability_analysis(model, model.reactions, fraction_of_optimum=0.99) or run FVA on full model with additional constraint preserved by temporarily fixing biomass LB.
+  9. Export CSVs and logs.
+
+Diagnostics to explain unchanged growth after bounding:
+- Verify glucose lower_bound is negative and limited to -10.0 (not left at -1000).
+- Ensure all unintended carbon source uptake reactions are closed (lower_bound = 0).
+- Confirm oxygen bound was correctly applied to EX_o2_e (not to some other oxygen reaction like O2t or transport).
+- If growth unchanged after lowering EX_o2_e:
+  - Check if alternative electron acceptors or pathways exist in the model (e.g., anaerobic respiration with fumarate or nitrate) — ensure corresponding electron acceptors are closed if you want pure aerobic/anaerobic conditions.
+  - Check whether the minimal medium still leaves another nutrient as limiting (e.g., ammonium or phosphate closed accidentally).
+  - Compute shadow prices or dual values of oxygen to see if oxygen is limiting.
+- If biomass values differ from reported numbers:
+  - Confirm solver tolerances and numerical issues; try alternate solver (gurobi/cplex) for verification.
+  - Record the applied bounds and export them to the run log for reproducibility.
+
+Notes on expected numbers
+- You requested verification that one run produced growth = 0.982372 and the other = 0.34192. The script will:
+  - Print and save both objective values and label which is baseline vs test.
+  - If values differ from those numbers, it will run diagnostics above and report likely causes.
+
+Files to be generated (suggested)
+- baseline_fluxes.csv
+- test_fluxes.csv
+- flux_differences.csv
+- fva_baseline.csv
+- fva_test.csv
+- run_log.json (contains applied bounds, solver info, model checksum)
+- diagnostics.txt (if any issues found)
+
+End of checklist.
+
+---

@@ -1,0 +1,47 @@
+Summary conclusion
+- Predicted phenotype: viable growth (growth_phenotype = "growth") under the stated conditions, i.e. the iAF1260 model can produce biomass at a rate above the 0.01 1/hr threshold when glycine is provided as the sole nitrogen source in an aerobic minimal medium with a conventional carbon source (see assumptions below).
+
+Key assumptions I used to evaluate the scenario
+1. Minimal medium includes a utilizable carbon source (standard choice: glucose uptake allowed). The problem statement did not specify a carbon source; if no carbon source is available, no growth is possible.
+2. Oxygen is available (aerobic).
+3. Ammonium and other inorganic/organic nitrogen sources are disabled, so glycine (EX_gly(e)) is the only nitrogen source.
+4. Glycine uptake is unconstrained (i.e., EX_gly(e) allowed unlimited uptake).
+5. The biomass objective is Ec_biomass_iAF1260_core_59p81M and the model is the intact iAF1260 network (glycine transport and the glycine cleavage / transamination reactions are present and active).
+6. Growth threshold for viability is 0.01 1/hr.
+
+Reasoning / metabolic rationale
+- Glycine can be catabolized via the glycine cleavage system (GCV) to CO2, NH3 and one-carbon units (5,10-methylene-THF). The released ammonia can be assimilated into glutamate/glutamine (via GDH or GS/GOGAT) and thereby supply the nitrogen required for biomass synthesis.
+- The one-carbon units from glycine cleavage also feed C1 metabolism (serine, purines, methionine), supporting biosynthesis.
+- With an active glycine transporter and glycine cleavage, the model has a feasible pathway to convert glycine nitrogen into the cellular nitrogen pool while a separate carbon source (e.g., glucose) supplies carbon and energy; under aerobic conditions there is sufficient energetic capacity to run these assimilation pathways.
+- Therefore the model should be able to achieve a positive biomass flux. Unless a model variant lacks the glycine transport or cleavage reactions, or unless the carbon source is absent, the biomass objective will be > 0.01 1/hr.
+
+What to run (explicit steps to reproduce)
+1. Load the model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Close other nitrogen sources (example):
+   model.reactions.get_by_id('EX_nh4(e)').lower_bound = 0
+   model.reactions.get_by_id('EX_nh4(e)').upper_bound = 1000  # or 0 to disallow uptake
+   (set all other nitrogenous EX_... to disallow uptake as needed)
+3. Allow glycine uptake unlimited:
+   model.reactions.get_by_id('EX_gly(e)').lower_bound = -1000
+4. Ensure glucose uptake is allowed (if you want a carbon source):
+   model.reactions.get_by_id('EX_glc(e)').lower_bound = -10  # example
+5. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+6. Optimize:
+   solution = model.optimize()
+7. Evaluate:
+   solution.objective_value  # compare to growth_threshold = 0.01
+
+Interpretation of possible outcomes
+- If solution.objective_value > 0.01 1/hr: phenotype = growth (viable); consistent with glycine providing nitrogen via glycine cleavage and ammonia assimilation.
+- If solution.objective_value ≤ 0.01 1/hr: phenotype = no growth (non-viable). Possible causes: glycine transport or glycine cleavage reactions are inactive/missing, essential N-assimilation reactions are knocked-out, carbon source absent, or exchange reaction bounds inadvertently block necessary metabolites.
+
+Caveats and recommended checks
+- If carbon source is truly unspecified / absent, the model will not grow regardless of glycine as nitrogen (no carbon skeletons / energy).
+- Verify that EX_gly(e) reaction ID matches the model (sometimes BiGG IDs are EX_gly_e or EX_glyc(e)); use model.exchanges to find the exact id.
+- Confirm glycine cleavage (gcv) and glyA (serine hydroxymethyltransferase) are present and not blocked.
+- If you need a numeric growth rate, run the reproduce steps above; typical aerobic glucose minimal growth rates in iAF1260 are in the range ~0.4–0.9 1/hr depending on settings, and using glycine as the sole nitrogen source usually yields a positive but possibly reduced growth rate compared with ammonium.
+
+Final verdict (based on the standard minimal-glucose + aerobic + glycine-as-sole-nitrogen assumption)
+- Predicted phenotype: growth (biomass flux > 0.01 1/hr).

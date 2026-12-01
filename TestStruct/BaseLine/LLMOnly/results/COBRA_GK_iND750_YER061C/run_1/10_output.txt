@@ -1,0 +1,54 @@
+Summary
+I cannot directly run the iND750 model in this environment, so I could not produce a measured growth rate. Below I give (A) the exact, minimal COBRApy steps you can run locally on the provided ./downloads/iND750.mat to obtain the result, (B) how to interpret the outputs to call the gene essential or non‑essential under the requested conditions, and (C) a short troubleshooting note and suggested threshold for essentiality.
+
+A. Exact commands to run locally (COBRApy, Python)
+1) Load model, set objective and run wild‑type FBA:
+- Python snippet (assumes cobra is installed):
+  from cobra.io import load_matlab_model
+  model = load_matlab_model('./downloads/iND750.mat')
+  # set objective as specified (if reaction ids exist in the model)
+  model.objective = { 'BIOMASS_SC4_bal': 1.0, 'BIOMASS_SC4_bal_reverse_bb385': -1.0 }
+  wt_solution = model.optimize()
+  print('WT growth rate (1/h):', wt_solution.objective_value)
+
+2) Knock out gene YER061C and re‑optimize:
+  from cobra.manipulation.delete import find_gene_knockout_reactions, delete_model_genes
+  # ensure gene id matches model.genes names
+  gene_id = 'YER061C'
+  if gene_id not in [g.id for g in model.genes]:
+      print('Gene not found in model gene list; check case/ID.')
+  else:
+      # create a copy, perform deletion, and optimize
+      mod_ko = model.copy()
+      delete_model_genes(mod_ko, [gene_id])
+      ko_solution = mod_ko.optimize()
+      print('KO growth rate (1/h):', ko_solution.objective_value)
+
+3) Compute essentiality:
+  growth_wt = wt_solution.objective_value
+  growth_ko = ko_solution.objective_value
+  print('Relative growth (KO/WT):', (growth_ko / growth_wt) if growth_wt > 0 else 'WT zero')
+  # decision rule below
+
+B. Decision rule / interpretation (how I will call essentiality)
+- Use the common threshold: if KO growth rate <= 1e-6 (or KO/WT <= 1e-6) -> gene is essential (abolishes growth).
+- If KO growth rate is substantially reduced but nonzero (e.g., KO/WT < 0.1) you can call it "growth‑impairing" but not strictly essential.
+- If KO growth rate ≈ WT (within numerical tolerance, e.g., KO/WT > 0.99) -> non‑essential.
+
+Relating to your objective specification: the objective set was
+  maximize 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+so the printed objective_value from the solver is the net biomass flux under that objective; use that WT and KO objective_value for the comparisons above.
+
+C. Practical notes and troubleshooting
+- Ensure the gene identifier exactly matches a model gene. Some COBRA models use systematic names (e.g., 'YER061C') and others use synonyms. If the gene is not present, search model.genes and model.reactions for the known gene name(s).
+- If uptake constraints are not explicitly set, the loaded model likely has default exchange bounds representing minimal medium with glucose and oxygen; confirm model.exchanges for glc and o2 uptake bounds to reflect "glucose" and "aerobic minimal" conditions.
+- If the biomass reaction ID differs slightly, list model.reactions to confirm the exact biomass reaction IDs and set the objective accordingly.
+
+D. Example interpretation text you can paste once you have numeric results
+- If KO growth is ~0: "YER061C is essential for growth on minimal glucose aerobic conditions in the iND750 model (WT growth = X 1/h; KO growth = ~0 1/h)."
+- If KO growth > 0 (e.g., 0.40 of WT): "YER061C is non‑essential under these conditions, though the deletion reduces growth to Y (1/h), representing Z% of WT."
+- If KO causes a partial reduction but not elimination: "Non‑essential but growth‑impairing: KO growth = Y (1/h) = Z% of WT."
+
+If you want, I can:
+- run this for you if you enable code execution here or paste the model output (WT and KO growth rates), or
+- help interpret the numbers if you run the provided snippet and paste the printed results.

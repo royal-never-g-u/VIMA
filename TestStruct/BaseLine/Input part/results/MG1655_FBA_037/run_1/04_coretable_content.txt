@@ -1,0 +1,149 @@
+# Experimental Plan Checklist (filled form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+  - Key Applications relevant to this experiment:
+    - Calculate metabolic fluxes under optimal growth conditions
+    - Predict maximum theoretical growth rate (biomass production)
+    - Identify flux distribution across central metabolism under aerobic, minimal medium with glucose
+  - Typical Outputs expected:
+    - Growth rate (objective value)
+    - Flux vector for all reactions
+    - Reaction-level fluxes of interest (e.g., glycolysis, TCA, acetate secretion)
+  - Confirmation required from user:
+    - Confirm FBA classification (yes/no)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260
+  - Source / local path provided: ./downloads/iAF1260.mat
+  - Model validity: iAF1260 is in the supported models list.
+  - Rationale (requested by user): model for Escherichia coli K‑12 MG1655 (iAF1260 is a well-established genome-scale model for E. coli)
+  - Advantages of using iAF1260 for this task:
+    - Comprehensive E. coli metabolic reconstruction with gene–reaction associations
+    - Widely used and validated for E. coli K-12 MG1655 simulations
+    - Contains biomass reaction(s) suitable for growth maximization experiments
+    - Compatible with COBRApy and typical FBA workflows
+  - Confirmation required from user:
+    - Confirm biomass reaction id to be used (user provided: Ec_biomass_iAF1260_core_59p81M) — please confirm exact id in model.
+
+Section 3: Parameter Configuration (Optional — needs confirmation)
+- Environmental / medium settings (from user):
+  - Carbon source: EX_glc(e)
+  - Oxygen availability: aerobic
+  - Medium type: minimal (presumed M9 unless specified)
+  - Temperature: 37°C (not directly used unless thermodynamic adjustments are applied)
+- Uptake constraints (user said none specified). Recommended default numeric settings (please confirm or modify):
+  - EX_glc(e): lower bound = -10 mmol/gDW/h (glucose uptake rate)
+  - EX_o2(e): lower bound = -20 mmol/gDW/h (aerobic oxygen availability)
+  - EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e) etc.: allow uptake (lower bound = -1000 or physiologically relevant value) or set to standard M9 values.
+  - All other exchange reactions: default model bounds (no change) unless specified
+- Biomass objective:
+  - Objective function to maximize: Ec_biomass_iAF1260_core_59p81M — confirm exact id
+- GAM/NGAM:
+  - Keep model defaults unless user supplies values.
+- Notes / actions:
+  - Confirm exchange reaction ids (EX_glc(e) naming) — reaction ids sometimes differ in the model; I will include a command to list exchange reactions to verify.
+  - If you want explicit M9 composition, provide concentrations or allow me to use typical uptake bounds for molecules.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm specified: FBA (linear programming)
+- Solver: default (glpk) unless user specifies Gurobi/Cplex
+- Optional extensions (ask user if desired):
+  - Flux Variability Analysis (FVA) to get ranges for alternative optima
+  - Single gene/reaction knockout analysis
+  - Parsimonious FBA (pFBA) for a minimal flux solution
+  - MOMA or ROOM for knockout response simulation
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and the corresponding code outputs:
+  - Predicted growth rate → model.optimize().objective_value
+  - Flux distribution table → model.optimize().fluxes (can be saved to CSV)
+  - Biomass reaction flux → flux of Ec_biomass_iAF1260_core_59p81M
+  - Exchange fluxes (glucose, oxygen, secretion products) → fluxes of EX_glc(e), EX_o2(e), EX_ac(e), etc.
+  - Reaction essentiality (optional) → single gene/reaction knockouts (report: list of essential genes)
+  - FVA results (optional) → min/max flux per reaction
+- Output format options:
+  - growth_rate: scalar printed to console and recorded in results JSON/CSV
+  - fluxes: CSV with reaction_id, reaction_name, flux_value
+  - full report: Markdown summary with key fluxes and a CSV attachment
+
+Recommended runnable COBRApy snippet (to run locally)
+- Steps the snippet will perform:
+  - load the local MATLAB model
+  - (optionally) print reaction ids to confirm biomass and EX ids
+  - set exchange bounds for glucose and oxygen (per your confirmation)
+  - set objective
+  - run model.optimize()
+  - print growth rate and write fluxes to CSV
+
+Example code (you can copy-paste and run locally):
+- Note: adjust reaction ids and uptake bounds as confirmed above.
+
+from cobra.io import load_matlab_model
+import cobra
+
+# Load model
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# OPTIONAL: inspect exchange reactions and biomass reactions to confirm ids
+exchanges = [r.id for r in model.reactions if r.id.startswith('EX_') or 'exchange' in r.name.lower()]
+print('Sample exchange reactions:', exchanges[:40])
+print('Candidate biomass reactions:', [r.id for r in model.reactions if 'biomass' in r.id.lower() or 'biomass' in (r.name or '').lower()])
+
+# Set uptake bounds — confirm these with me or change as desired
+# Replace 'EX_glc(e)' and 'EX_o2(e)' with the exact ids in your model if different (e.g., 'EX_glc__D_e')
+glc_id = 'EX_glc(e)'       # replace if needed
+o2_id  = 'EX_o2(e)'        # replace if needed
+
+# Example defaults
+model.reactions.get_by_id(glc_id).lower_bound = -10.0
+model.reactions.get_by_id(glc_id).upper_bound = 1000.0
+model.reactions.get_by_id(o2_id).lower_bound  = -20.0
+model.reactions.get_by_id(o2_id).upper_bound  = 1000.0
+
+# Ensure minimal medium exchange bounds for essential ions (example ids; replace if needed)
+for rxn_id in ['EX_nh4(e)', 'EX_pi(e)', 'EX_so4(e)', 'EX_h2o(e)']:
+    if rxn_id in model.reactions:
+        model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+
+# Set biomass objective — confirm exact id
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # replace if different
+
+# Run FBA
+solution = model.optimize()
+print('Status:', solution.status)
+print('Growth rate (biomass flux):', solution.objective_value)
+
+# Save fluxes
+fluxes = solution.fluxes
+fluxes.to_csv('iAF1260_FBA_fluxes.csv')
+
+# Optional: save summary
+with open('iAF1260_FBA_summary.txt', 'w') as f:
+    f.write(f'Objective (biomass) id: {model.objective.expression}\n')
+    f.write(f'Growth rate: {solution.objective_value}\n')
+    f.write('Top secreted metabolites (exchanges with negative flux):\n')
+    ex_fluxes = fluxes[[r for r in fluxes.index if r.startswith('EX_')]]
+    f.write(str(ex_fluxes[ex_fluxes < 0].sort_values()))
+
+Placeholder for expected numeric output
+- growth_rate: [to be computed — run the snippet locally and paste solution.objective_value here]
+- flux distribution file: iAF1260_FBA_fluxes.csv (written by snippet)
+
+Next steps for me after you run the code
+- Paste the solver output (objective value) here and I will:
+  - interpret whether the growth rate is physiologically reasonable,
+  - highlight key pathway fluxes (glycolysis, TCA, acetate secretion),
+  - optionally run FVA, pFBA, or knockout analyses based on your interest.
+
+If you want, I can also:
+- provide a small script to auto-detect the correct exchange and biomass reaction ids in the model,
+- or prepare a Jupyter notebook that runs the analysis and plots central metabolism fluxes.
+
+Please confirm:
+- biomass reaction id exactly,
+- exchange reaction ids for glucose and oxygen (or permit me to auto-detect),
+- uptake bounds (use defaults above or specify),
+- solver preference,
+- whether you want the code now and whether you will run it locally and return objective_value for interpretation.

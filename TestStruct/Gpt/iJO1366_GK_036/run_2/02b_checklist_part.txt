@@ -1,0 +1,237 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category (user-declared / confirmed): Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism.
+
+- Key Applications (relevant to this experiment):
+  - Identify essential/non-essential genes for survival under given conditions.
+  - Predict impact of single-gene deletion (b3612) on biomass production.
+
+- Typical Outputs:
+  - WT growth rate (mmol biomass / gDW / h)
+  - KO growth rate (b3612 deleted)
+  - Essentiality verdict (essential if KO_growth <= 0.01 * WT_growth)
+
+- Use Case:
+  - Essentiality testing for Escherichia coli K-12 MG1655 under minimal M9 + glucose, aerobic.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism:
+  - Escherichia coli K-12 MG1655
+
+- Model chosen:
+  - iJO1366 (confirmed present in supported list)
+
+- Rationale for selection (user specified iJO1366; advantages):
+  - iJO1366 is a well-established, high-quality genome-scale model for E. coli K-12 MG1655 with extensive reaction and gene annotation — suitable for gene essentiality analysis.
+  - Compatible with common biomass reactions and with extensive compatibility across COBRA tools.
+  - Large community usage ensures reproducibility and comparability.
+
+- Objective function to use (user-specified; must be verified in model):
+  - BIOMASS_Ec_iJO1366_core_53p95M
+  - Checklist action: verify this reaction exists in the loaded iJO1366 model before running FBA. (Step to check included in the runnable script below.)
+
+# Section 3: Parameter Configuration (Provided / Required by corrections)
+
+- Growth medium:
+  - Minimal M9 + glucose
+
+- Uptake constraints (explicit values per corrections):
+  - EX_glc__D_e: lower bound = -10 mmol/gDW/h (glucose uptake)
+  - EX_o2_e: lower bound = -20 mmol/gDW/h (aerobic oxygen uptake)
+  - All other exchange uptakes for carbon sources: closed (set lower bound = 0) unless explicitly opened below.
+
+- Open essential inorganic exchanges (set to allow uptake by setting lower bound to -1000 or another large negative flux allowing uptake):
+  - EX_nh4_e (NH4)
+  - EX_pi_e (Pi; inorganic phosphate)
+  - EX_so4_e (SO4)
+  - EX_h2o_e (H2O)
+  - EX_co2_e (CO2)
+  - EX_h_e (H+)
+  - EX_k_e (K+)
+  - EX_na1_e (Na+)
+  - Implementation detail: set lower bound = -1000 mmol/gDW/h (or model default large uptake) for these exchanges; keep upper bound = 1000.
+
+- Other exchange bounds:
+  - Close all other EX_ reactions by default (lower bound = 0) to ensure true minimal medium except the ones explicitly opened.
+
+- Maintenance parameters:
+  - GAM and NGAM: use model defaults (not modified here unless user supplies specific values).
+
+- Gene knockout configuration:
+  - GENE_KNOCKOUT_LIST = ["b3612"]
+  - TARGET_GENE_ID = "b3612"
+
+- Essentiality threshold:
+  - KO considered essential if KO_growth <= 0.01 * WT_growth (1% rule).
+
+# Section 4: The Experimental Algorithms (Optional — specified)
+
+- Primary algorithm:
+  - Flux Balance Analysis (FBA) — linear programming to maximize biomass objective.
+
+- Deletion approach:
+  - Single-gene deletion for b3612: implement as a focused single-gene deletion (delete gene and propagate reaction knockouts according to gene-protein-reaction rules).
+  - Use cobra.flux_analysis.single_gene_deletion or an explicit delete_model_genes approach (both are provided in the script options).
+
+- Solver:
+  - Any LP solver supported by COBRApy (e.g., glpk, gurobi, cplex). Script will use the default or allow explicit selection.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and corresponding code outputs:
+  - WT_growth_rate: model.optimize().objective_value (after setting objective to BIOMASS_Ec_iJO1366_core_53p95M).
+  - KO_growth_rate (b3612): result from single-gene deletion run (DataFrame entry or model.optimize().objective_value after deletion).
+  - Growth ratio: KO_growth_rate / WT_growth_rate.
+  - Essentiality verdict: "essential" if KO_growth_rate <= 0.01 * WT_growth_rate, else "non-essential".
+  - CSV output columns (exact format; ensure b3612 appears):
+    - gene_id,growth_rate,WT_growth_rate,growth_ratio,essentiality
+    - Example CSV header line: gene_id,growth_rate,WT_growth_rate,growth_ratio,essentiality
+    - Example (placeholder) row: b3612,0.00000,0.87450,0.00000,essential
+  - Additional outputs to save (recommended):
+    - Full single-gene deletion table (if more genes tested).
+    - WT and KO flux vectors (optional) — for debugging or verification.
+
+# Reproducible COBRApy (Python) Protocol (runnable script template)
+
+Note: I cannot execute this here. Please run the script below in an environment with cobra and a solver installed.
+
+1) Install prerequisites (if needed)
+   - pip install cobra
+   - Ensure an LP solver accessible to COBRApy (GLPK, CBC, GUROBI, etc.)
+
+2) Example script (COBRApy). Replace model loading as appropriate.
+
+```python
+import cobra
+import pandas as pd
+from cobra.flux_analysis import single_gene_deletion
+
+# --- CONFIG ---
+MODEL_SOURCE = "iJO1366"  # or path to SBML file
+OBJECTIVE_ID = "BIOMASS_Ec_iJO1366_core_53p95M"
+GENE_KO_LIST = ["b3612"]
+EXCHANGE_OPEN = {
+    "EX_glc__D_e": -10,   # glucose uptake (mmol/gDW/h)
+    "EX_o2_e": -20,       # oxygen uptake (aerobic)
+    # inorganics opened to large uptake
+    "EX_nh4_e": -1000,
+    "EX_pi_e": -1000,
+    "EX_so4_e": -1000,
+    "EX_h2o_e": -1000,
+    "EX_co2_e": -1000,
+    "EX_h_e": -1000,
+    "EX_k_e": -1000,
+    "EX_na1_e": -1000
+}
+ESS_THRESHOLD = 0.01  # 1%
+
+# --- LOAD MODEL ---
+# Option A: fetch from BiGG (requires internet and cobra's Model.fetch)
+try:
+    model = cobra.io.load_matlab_model("iJO1366.mat")  # if you have matlab model
+except Exception:
+    try:
+        # fallback: load from BiGG (if available via cobra)
+        model = cobra.test.create_test_model("iJO1366")  # may not work in all setups
+    except Exception:
+        # If you have an SBML file, use:
+        # model = cobra.io.read_sbml_model("path/to/iJO1366.xml")
+        raise RuntimeError("Please load your local iJO1366 SBML/JSON or provide a BiGG fetch method.")
+
+# --- VERIFY OBJECTIVE EXISTS ---
+if OBJECTIVE_ID not in {rxn.id for rxn in model.reactions}:
+    raise KeyError(f"Objective reaction '{OBJECTIVE_ID}' not found in model. Available biomass rxns: "
+                   f"{[r.id for r in model.reactions if 'BIOMASS' in r.id.upper()][:20]}")
+
+model.objective = model.reactions.get_by_id(OBJECTIVE_ID)
+
+# --- SET MEDIUM: close all EX_ uptakes, then open specific ones ---
+for rxn in model.reactions:
+    if rxn.id.startswith("EX_"):
+        # Close uptake by default
+        # Exchange upper bound allow secretion, lower bound 0 means no uptake
+        rxn.lower_bound = 0.0
+        rxn.upper_bound = 1000.0
+
+# Open specified exchanges with given uptake bounds
+for ex_id, lb in EXCHANGE_OPEN.items():
+    if ex_id in model.reactions:
+        model.reactions.get_by_id(ex_id).lower_bound = lb
+    else:
+        print(f"Warning: exchange {ex_id} not found in model; please check reaction IDs.")
+
+# Optionally ensure other carbon source EX_ reactions remain closed (already set above)
+
+# --- WT FBA ---
+wt_solution = model.optimize()
+WT_growth = float(wt_solution.objective_value)
+print("WT growth rate:", WT_growth)
+
+# --- Single gene deletion for the specified gene list ---
+# Use cobra.flux_analysis.single_gene_deletion for exact gene deletion handling
+sgd_results = single_gene_deletion(model, gene_list=GENE_KO_LIST, method='fba')
+# single_gene_deletion returns DataFrame with columns including 'growth'
+
+# Extract result for b3612
+if 'growth' in sgd_results.columns:
+    ko_growth = float(sgd_results.loc['b3612', 'growth'])
+else:
+    # alternate column name
+    ko_growth = float(sgd_results.loc['b3612'].values[0])
+
+growth_ratio = ko_growth / WT_growth if WT_growth and WT_growth != 0 else 0.0
+essential = "essential" if ko_growth <= ESS_THRESHOLD * WT_growth else "non-essential"
+
+# --- Save CSV with required columns ---
+out_df = pd.DataFrame([{
+    "gene_id": "b3612",
+    "growth_rate": ko_growth,
+    "WT_growth_rate": WT_growth,
+    "growth_ratio": growth_ratio,
+    "essentiality": essential
+}])
+out_df.to_csv("gene_knockout_b3612_result.csv", index=False)
+
+# --- Print verdict ---
+print("b3612 KO growth:", ko_growth)
+print("WT growth:", WT_growth)
+print("growth_ratio:", growth_ratio)
+print("essentiality verdict:", essential)
+```
+
+Notes on the script:
+- The script uses cobra.flux_analysis.single_gene_deletion which respects gene-reaction rules, and returns steady-state growth after inactivating the gene(s).
+- If single_gene_deletion is not available or you prefer explicit deletion, use:
+  - cobra.manipulation.delete_model_genes(model, ["b3612"]) and then reoptimize a copy of the model.
+- If solver returns infeasible for WT, check model status and solver logs.
+
+# Expected CSV output (exact format requested)
+- CSV filename: gene_knockout_b3612_result.csv
+- Columns: gene_id,growth_rate,WT_growth_rate,growth_ratio,essentiality
+- Example (placeholder) content (you will get actual numeric values after running):
+  - gene_id,growth_rate,WT_growth_rate,growth_ratio,essentiality
+  - b3612,0.00000,0.87450,0.00000,essential
+
+# Interpretation rules (explicit)
+- If KO_growth <= 0.01 * WT_growth -> essential
+- Else -> non-essential
+- Report actual numeric values (WT and KO growth rates, growth_ratio) along with verdict.
+
+# Post-run checks to perform
+1. Verify that BIOMASS_Ec_iJO1366_core_53p95M exists and is the model objective before running.
+2. Confirm WT growth rate is reasonable (>0) — if WT growth is zero, check medium bounds, objective, and solver.
+3. Check that b3612 is present in model.genes; if not found, mapping may use different gene naming conventions — check gene IDs in the model.
+4. Confirm b3612 appears in the CSV output. If deletion leads to non-numeric or NaN growth, inspect solver status and model constraints.
+
+# If you want, next steps I can produce for you (choose one):
+- A MATLAB (COBRA Toolbox) variant of the same script.
+- A Docker-ready notebook (Jupyter + Python) containing the exact run and CSV writing.
+- Help interpreting the numerical result after you run the script (you paste the CSV or WT/KO numbers and I return a formal statement).
+
+--- End of System Checklist ---

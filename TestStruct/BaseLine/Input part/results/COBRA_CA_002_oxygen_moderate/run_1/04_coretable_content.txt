@@ -1,0 +1,79 @@
+# Experimental Plan — Constraint-Based Analysis (filled form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classified Task(s):
+  - Constraint-Based Analysis (primary)
+    - Core Purpose: Analyze metabolic network under explicit constraints (environmental/physiological) and determine how constraints affect flux solutions and trade-offs.
+    - Rationale for classification: User requested "Constraint-Based Analysis" for the e_coli_core model and specified uptake constraints and FBA objective.
+- Related methods to be used:
+  - Flux Balance Analysis (FBA) — optimization method specified by user (maximize biomass).
+- Expected outputs (from this task):
+  - Constrained flux solution(s) (flux vector)
+  - Predicted growth rate (objective value)
+  - Analysis of how oxygen uptake constraint affects growth and flux distribution (constraint_effect)
+  - Optional: flux variability ranges, essential reaction/gene list under constraint, growth vs O2 uptake curve
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model name (user-specified): e_coli_core
+- Validated model name (internal list): E_coli_Core (E_coli_Core is in the internal Valid Models list)
+- Model file path (user-provided): ./downloads/e_coli_core.mat
+- Confirmation: Model is supported (E_coli_Core); proceed using provided local .mat file.
+- Advantages of using E_coli_Core:
+  - Compact, well-curated core model of E. coli central metabolism — faster to optimize and interpret than full genome-scale models.
+  - Good for teaching, proof-of-principle constraint sweeps, sensitivity and pathway-level interpretation.
+  - Contains a defined biomass reaction suitable for growth optimization and for demonstrating constraint effects.
+- Notes / caveats:
+  - Verify the exact biomass reaction identifier in the model (user indicated "Biomass_Ecoli_core" — ensure reaction id matches the model; if not, we must use the model's biomass reaction id).
+  - Temperature = 37°C is noted for biological context; standard FBA does not directly use temperature unless kinetic/thermodynamic extensions are applied.
+
+Section 3: Parameter Configuration (Optional — populated from user)
+- Environment / medium:
+  - Organism: Escherichia coli K-12
+  - Medium type: minimal
+  - Carbon source: glucose
+  - Temperature: 37°C (contextual; not directly used in standard FBA)
+- Uptake constraints (user-provided):
+  - EX_o2_e: -10 mmol/gDW/hr (user-specified; confirm sign/convention — see questions in Part 1)
+  - oxygen_constraint: 10 (ambiguous; interpreted as oxygen uptake magnitude; confirm whether to set EX_o2_e lower_bound = -10)
+- Recommended additional parameter(s) to set before running:
+  - EX_glc__D_e (glucose uptake) — recommended lower_bound = -10 mmol/gDW/hr unless user specifies otherwise.
+  - Exchange bounds for essential ions and trace nutrients: use default model minimal medium (open inorganic exchanges) unless user requires strict minimal set.
+  - Biomass reaction id (objective): confirm "Biomass_Ecoli_core" matches model; if not, use the model's biomass reaction id (we will include code to detect it).
+  - GAM / NGAM: use model defaults unless user requires custom energy maintenance values.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms to be executed:
+  - Primary: Flux Balance Analysis (FBA), objective = maximize biomass (Biomass_Ecoli_core)
+  - Recommended additional analyses (optional; user to confirm):
+    - Flux Variability Analysis (FVA) for reactions of interest (to understand alternative optima)
+    - Oxygen uptake sweep (parametric FBA): run FBA at multiple EX_o2_e bounds to produce growth vs oxygen uptake curve and identify thresholds where growth is oxygen-limited.
+    - Reaction/gene essentiality analysis at the specified oxygen constraint (single gene/reaction knockouts to identify essential sets under constraint).
+    - Shadow price / dual analysis for key metabolites (to interpret limiting metabolites).
+- Computational parameters:
+  - Solver: default COBRApy solver (e.g., glpk/cplex/gurobi if available). Use high-precision solver if available for robustness.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Planned report sections mapped to code outputs:
+  - "Optimization summary" -> model.optimize() results: objective value (growth rate), status, flux vector
+  - "Flux distribution (table)" -> fluxes for all reactions from solution.fluxes
+  - "Key pathway fluxes" -> subset of fluxes for central carbon metabolism (glycolysis, TCA, PPP, fermentation) from flux vector
+  - "Constraint effect on growth" -> table/plot from oxygen sweep: EX_o2_e vs growth rate (objective), indicating saturation or oxygen-limited regimes
+  - "FVA results" -> FVA ranges for reactions, used to discuss flux flexibility and alternate pathways
+  - "Essential reactions/genes under constraint" -> list from single reaction/gene deletions (growth impact)
+  - "Interpretation & conclusions" -> qualitative and quantitative link between oxygen constraint and metabolic behavior (e.g., shift to fermentative pathways when oxygen limited, decrease in biomass yield)
+- Files to be generated by code (suggested):
+  - fba_solution.csv (reaction fluxes)
+  - growth_vs_o2.csv and growth_vs_o2.png (oxygen sweep)
+  - fva_ranges.csv
+  - essential_reactions.csv
+  - summary_report.md (textual interpretation)
+
+Pending items / user actions required
+- Confirm oxygen uptake sign/convention (lower bound negative or positive upper bound).
+- Confirm glucose uptake bound (suggest -10 mmol/gDW/hr) or provide alternative.
+- Indicate which optional analyses to include (oxygen sweep, FVA, essentiality, plots).
+- Confirm you want runnable COBRApy script to execute locally (I will prepare the script to use ./downloads/e_coli_core.mat).
+
+If you confirm the above, I will:
+- Provide a ready-to-run Python script that loads the local .mat, sets the specified bounds, runs FBA, optionally runs FVA and an oxygen sweep, and saves/plots the outputs; and
+- Provide a detailed, interpreted results section (qualitative conclusions and how to interpret the numeric outputs) that you can use directly in your report.

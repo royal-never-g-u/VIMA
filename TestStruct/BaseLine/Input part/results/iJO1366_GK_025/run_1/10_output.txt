@@ -1,0 +1,88 @@
+I cannot run COBRApy or load the local iJO1366.mat file from here, so I cannot produce numeric WT and mutant growth rates directly. Below I give an exact, minimal reproducible procedure you can run locally (using the provided ./downloads/iJO1366.mat) and the decision rule I will use to call essentiality, plus guidance on interpreting the outcome and common caveats.
+
+1) Exact minimal script to run locally (copy/paste into Python with cobra installed)
+- This uses the local .mat file and the objective reaction you requested.
+
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+from cobra.manipulation import delete_model_genes
+
+# Load model (local .mat)
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Verify biomass objective exists; set it
+obj_id = 'BIOMASS_Ec_iJO1366_core_53p95M'
+if obj_id in model.reactions:
+    model.objective = obj_id
+else:
+    raise KeyError(f'{obj_id} not found in model; available biomass reactions: '
+                   f'{[r.id for r in model.reactions if "BIOMASS" in r.id.upper()]}')
+
+# Set minimal glucose aerobic medium (adjust if your model uses different exchange IDs)
+model.reactions.EX_glc__D_e.lower_bound = -10.0  # glucose uptake
+model.reactions.EX_o2_e.lower_bound = -20.0      # oxygen uptake (aerobic)
+# Open typical minimal medium inorganic uptakes if desired:
+for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_co2_e','EX_h_e','EX_h2o_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Optimize WT
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print('WT growth (h^-1):', wt_growth)
+
+# Confirm gene ID exists
+if 'b2285' not in [g.id for g in model.genes]:
+    raise KeyError("Gene 'b2285' not found in model.genes; check gene naming / locus tags")
+
+# Run single-gene deletion (FBA)
+del_result = single_gene_deletion(model, ids=['b2285'], method='fba')
+print(del_result)
+
+# Build explicit mutant to get full solution if needed
+mutant = model.copy()
+delete_model_genes(mutant, ['b2285'])
+mut_solution = mutant.optimize()
+mut_growth = float(mut_solution.objective_value)
+print('Mutant growth (b2285 KO) (h^-1):', mut_growth)
+
+# Essentiality call (rule used below)
+if wt_growth <= 1e-6:
+    print('WT does not grow — check medium/objective.')
+else:
+    growth_ratio = mut_growth / wt_growth
+    print('Growth ratio (mut/WT):', growth_ratio)
+    threshold = max(1e-6, 0.01 * wt_growth)   # mutant < 1% WT → essential
+    if mut_growth < threshold:
+        print('CALL: b2285 is ESSENTIAL under these conditions.')
+    else:
+        print('CALL: b2285 is NON-ESSENTIAL under these conditions.')
+
+2) Decision rule I will apply (and that script implements)
+- Compute WT growth (v_WT) and mutant growth after deleting b2285 (v_KO).
+- If v_WT <= 1e-6: abort (WT not growing → medium/objective problem).
+- Else compute threshold = max(1e-6, 0.01 * v_WT).
+- If v_KO < threshold → call "ESSENTIAL".
+- Otherwise → call "NON-ESSENTIAL".
+- Also report growth ratio = v_KO / v_WT.
+
+3) Typical outputs you should expect to report back (so I can interpret)
+- WT growth (objective value)
+- Mutant growth after b2285 deletion
+- Growth ratio (mut/WT)
+- Essentiality call (essential / non-essential)
+- Optionally, list of reactions that became blocked (flux = 0) or major flux shifts
+
+4) Common caveats and checks (please verify these before interpreting)
+- Gene ID matching: ensure model uses locus tag 'b2285'. If model uses different gene naming, map correctly.
+- GPR logic/isoenzymes: if b2285 participates in reactions with isoenzymes, deletion may be non‑lethal in silico even if biologically important.
+- Medium composition / uptake rates: different glucose or O2 bounds change essentiality; I used typical minimal glucose aerobic bounds in the script but you may adjust them.
+- Biomass objective: ensure selected biomass reaction is present and appropriate for iJO1366 variant in your local file.
+- If mutant growth drops but not to zero, interpret severity by growth ratio (e.g., severe reduction if <0.5, lethal if <0.01).
+
+5) If you run the script and paste the three numbers here (WT growth, mutant growth, growth ratio), I will:
+- Give a definitive essential / non‑essential call using the rule above,
+- Provide a brief interpretation of affected pathways and likely reason (based on which reactions become inactive),
+- Suggest follow-up analyses (FVA, reaction deletion, rescue by media supplementation).
+
+If you want, I can also give an expected biological hypothesis about b2285 (based on locus tag knowledge) if you confirm that iJO1366 uses MG1655 locus tags and you want me to infer likely function — but for a rigorous essentiality call we need the model run results above.

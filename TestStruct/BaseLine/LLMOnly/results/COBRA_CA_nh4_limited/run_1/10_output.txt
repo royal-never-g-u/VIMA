@@ -1,0 +1,57 @@
+Summary
+- I could not run the model here, so I give: (a) a reproducible short protocol you can run locally on ./downloads/e_coli_core.mat; (b) the specific checks to perform and the expected interpretations; and (c) guidance to decide whether the imposed nitrogen constraint (EX_nh4_e = -5 mmol/gDW/hr) is limiting growth and how it alters the flux distribution.
+
+What to run (minimal Python / COBRApy)
+1) Load the model and set the constraint, then run FBA:
+- model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+- model.reactions.EX_nh4_e.lower_bound = -5.0     # set nitrogen uptake to -5 mmol/gDW/hr
+- solution = model.optimize()                     # FBA maximizing Biomass_Ecoli_core
+- print('growth (1/hr):', solution.objective_value)
+- print('NH4 uptake (mmol/gDW/hr):', solution.fluxes['EX_nh4_e'])
+
+2) Useful additional checks:
+- Is the NH4 uptake at the bound?
+  - solution.fluxes['EX_nh4_e'] == -5 → constraint is active (uptake fully used).
+  - solution.fluxes['EX_nh4_e'] > -5 (i.e. absolute uptake < 5) → constraint is not active (not limiting).
+- Check biomass reaction name if different:
+  - model.objective or model.objective.expression; ensure it is Biomass_Ecoli_core.
+- Inspect the flux distribution: solution.fluxes.sort_values().head(20) and tail(20).
+- Check duals / shadow prices (if solver returns them) to see the sensitivity of objective to NH4 availability:
+  - solution.shadow_prices for metabolites or solution.reactions.get_by_id('EX_nh4_e').shadow_price (solver-dependent).
+- Sensitivity scan (to quantify limiting region): loop uptake bounds from e.g. -10 to -0.1 and record objective_value.
+
+What the outputs tell you (interpretation logic)
+- Case A — NH4 uptake in solution is strictly greater than -5 (e.g. -2):
+  - Interpretation: the biomass-optimal solution does not need the full -5 mmol/gDW/hr of NH4; the imposed bound is not active and therefore not limiting growth. No change in biomass relative to a less restrictive (more negative) bound is expected.
+  - Consequence: ammonium is in excess under the given glucose/aerobic/minimal conditions; the flux distribution is driven by carbon/oxygen constraints instead.
+- Case B — NH4 uptake equals -5 (solution.fluxes['EX_nh4_e'] == -5) and objective is lower than with a relaxed bound:
+  - Interpretation: the NH4 uptake constraint is active and is limiting biomass production. Nitrogen-limited growth has been induced.
+  - Consequence: flux routing will shift to conserve nitrogen-containing precursors (e.g., reduced amino-acid biosynthesis fluxes consistent with biomass demand), and shadow price for ammonium (if available) will be negative indicating adding 1 mmol/gDW/hr NH4 would increase biomass by |shadow_price|.
+- To confirm nitrogen limitation: relax the bound (set lower_bound to -1000) and reoptimize. If biomass increases, the -5 bound was limiting.
+
+Expected/typical result for e_coli_core on glucose aerobic (qualitative)
+- For the canonical e_coli_core model with glucose and aerobic minimal medium, an NH4 uptake bound of -5 mmol/gDW/hr is often generous and typically not limiting — many published core-model FBA simulations use smaller nitrogen demands. Therefore the most likely result is Case A: the NH4 constraint is not active (solution.fluxes['EX_nh4_e'] > -5 in sign convention), and biomass is unchanged relative to an unconstrained NH4 uptake.
+- If your model variant or medium composition leads to a high nitrogen demand (unusual biomass stoichiometry or additional drains), you might hit Case B. Use the sensitivity scan to find the threshold bound where biomass starts to fall.
+
+Concrete next steps to produce a final report (recommended)
+1. Run the minimal script above to get:
+   - objective_value (growth rate)
+   - EX_nh4_e flux
+2. If EX_nh4_e == -5, compute shadow price / dual to quantify the marginal benefit of extra NH4.
+3. Run a sweep for NH4 bounds: for b in [-10, -8, -6, -5, -4, -2, -1, -0.5]: set bound and record objective_value. Plot growth vs bound to show where nitrogen limitation begins.
+4. Compare full flux distributions between the limiting and non-limiting states to identify pathways that change (e.g., amino-acid biosynthesis, ammonium assimilation via GDH/GOGAT, overflow metabolites). Report reactions whose flux changes most.
+
+Example results format to return (once you run it locally)
+- Growth rate (1/hr): X.XXXX
+- EX_nh4_e flux (mmol/gDW/hr): -Y.YYYY
+- Is NH4 constraint active: Yes/No
+- Shadow price of NH4 (if available): Z.ZZ (units: mmol/gDW/hr per unit NH4)
+- Sensitivity scan table: bound → growth
+- Key flux changes when NH4 is limiting: list of top 10 reactions whose flux changes most (with values)
+
+If you want, I can:
+- Provide the exact runnable Python script (full) that performs the optimization, computes the sensitivity scan, extracts shadow prices, and saves the flux-difference report.
+- Interpret concrete numeric outputs if you run the script and paste the results here.
+
+Bottom line
+- Run the three-line FBA snippet above on ./downloads/e_coli_core.mat to get the direct result. My expectation is that EX_nh4_e = -5 will not be limiting for the standard e_coli_core model on glucose aerobically (so biomass will be unchanged and the constraint will be inactive). If you run it and paste the objective and EX_nh4_e flux, I will give a detailed interpretation of the flux changes and their biological meaning.

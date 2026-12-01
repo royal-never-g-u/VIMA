@@ -1,0 +1,97 @@
+# Experimental Plan Checklist (Pathway Analysis) — draft
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Pathway Analysis
+- Core Purpose: Identify and analyze key metabolic pathways and their contributions
+- Key Applications (relevant): Identify key metabolic pathways and their importance; analyze pathway redundancy and alternative routes; evaluate contribution of oxidative phosphorylation to cellular ATP and growth
+- Typical Outputs (planned): Pathway reaction fluxes, pathway activity score(s), pathway contribution to ATP production, reaction importance ranking, robustness ranges (if FVA performed)
+- Common Use Cases: Systems biology, metabolic network understanding, pathway engineering
+
+User-provided experiment summary:
+- Organism: Escherichia coli K-12 MG1655
+- Model file: ./downloads/e_coli_core.mat (to be confirmed)
+- Model selection (canonical): E_coli_Core (validated against supported list)
+- Task: Pathway analysis of "Oxidative_Phosphorylation" (electron transport chain and ATP synthesis)
+- Objective: maximize biomass (Biomass_Ecoli_core)
+- Optimization method: FBA
+- Medium: minimal, carbon source glucose, aerobic conditions
+- Temperature: 37°C (not used explicitly in FBA)
+- Expected result type: pathway_activity
+
+Pending confirmations from user:
+- Confirm local model file path and biomass reaction ID.
+- Confirm uptake rates / exchange bounds or accept recommended defaults.
+- Confirm maintenance parameter preferences (use model defaults or set explicit GAM/NGAM).
+- Confirm whether to extract pathway reactions via subsystem annotation or custom reaction list.
+- Confirm inclusion of additional analyses (FVA, knockouts, flux sampling).
+- Confirm desired pathway activity metric (sum absolute fluxes, normalized flux per biomass, ATP contribution, etc.).
+- Confirm whether to include runnable COBRApy script.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Selected model: E_coli_Core (user requested e_coli_core.local .mat; matched to E_coli_Core)
+- Local model file: ./downloads/e_coli_core.mat (user-confirmation required)
+- Model availability: Validated against internal list (E_coli_Core present)
+- Advantages of using E_coli_Core:
+  - Small, curated core model focused on central carbon metabolism and respiration — ideal for pathway-level analysis with fast solve times.
+  - Well-annotated reactions for central metabolism and oxidative phosphorylation, which simplifies extraction of pathway reactions.
+  - Minimal complexity reduces ambiguity when attributing flux to pathways like oxidative phosphorylation.
+  - Suitable for teaching, rapid prototyping, and demonstrating pathway activity metrics before scaling to genome-scale models.
+
+If user wants a larger genome-scale model later (e.g., iJO1366 or iML1515), recommend switching to those for more comprehensive coverage.
+
+Section 3: Parameter Configuration (Optional — needs user input)
+- Recommended default parameter set for a minimal glucose aerobic experiment (proposed; please confirm):
+  - Exchange reaction bounds:
+    - EX_glc__D_e (glucose uptake): lower bound = -10 mmol/gDW/h (import), upper bound = 0
+    - EX_o2_e (oxygen uptake): lower bound = -20 mmol/gDW/h, upper bound = 0
+    - All other carbon source exchange reactions: lower bound = 0 (closed)
+    - Essential ions and water: allowed as per model default (minimal medium)
+  - Objective function: set to biomass reaction "Biomass_Ecoli_core" (confirm exact ID)
+  - Bounds for internal reactions: use model defaults
+  - GAM / NGAM: use model defaults unless user provides measured values
+  - Temperature: record 37°C as experimental context (not explicitly used in constraint-based FBA)
+- If user specifies different uptake rates, these will replace the recommended defaults.
+
+Section 4: The Experimental Algorithms (Optional — user-selectable)
+- Primary algorithm (required): Flux Balance Analysis (FBA)
+- Additional recommended analyses (optional; select):
+  - Flux Variability Analysis (FVA) on pathway reactions — to quantify alternative flux ranges.
+  - Single reaction / gene knockouts for key ETC components — to determine essentiality and growth impact.
+  - Flux sampling (e.g., ACHR/CHRR) — to estimate distribution of feasible pathway fluxes.
+  - Flux-sum or pathway activity score calculations — sum(|v_i|) for pathway reactions; normalized metrics.
+- Implementation note: Use COBRApy with model loaded from MATLAB .mat file:
+  - Example load: model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  - Solve FBA: solution = model.optimize()
+  - Use cobra.flux_analysis for FVA and sampling.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — to be finalized)
+- Suggested report sections and corresponding code outputs:
+  1. Methods
+     - Documentation of model file, objective, constraints, solver, and algorithms used (no code output).
+  2. Model verification
+     - Model biomass baseline value: solution.objective_value after FBA
+     - Feasibility/solver status: solution.status
+  3. Pathway reaction list
+     - Reaction IDs and names for reactions assigned to Oxidative_Phosphorylation (extracted from model annotations)
+  4. Flux distribution table
+     - Tabular listing of reaction IDs, reaction names, and flux values (solution.fluxes filtered to pathway reactions)
+  5. Pathway activity metrics
+     - Computed pathway activity score(s) (e.g., sum absolute flux through pathway; normalized flux per biomass)
+     - Code output: numeric values and possibly a small table comparing pathways (if multiple)
+  6. Robustness and variability
+     - FVA ranges for pathway reactions (min/max fluxes) — code: cobra.flux_analysis.flux_variability_analysis
+  7. Knockout/sensitivity analysis
+     - Growth impact (reduced biomass) per knockout — code: single_gene_deletion or single_reaction_deletion
+  8. Figures
+     - Bar charts of fluxes, heatmaps of FVA ranges, flux maps (if using Escher or other visualization)
+  9. Interpretation
+     - Biological interpretation of which subunits/reactions in oxidative phosphorylation are carrying flux and their contribution to ATP production (requires mapping of reaction stoichiometry)
+- Mapping note: I will include precise COBRApy commands and a small script template once you confirm the above choices.
+
+Next steps
+- Please answer/confirm items 1–7 in the conversation above (model file and biomass ID, confirm uptake rates or accept defaults, maintenance parameters, pathway reaction selection method, additional analyses, pathway activity metric, output preference). Once you confirm, I will:
+  - Finalize the plan and produce the complete Markdown experimental plan (with step-by-step instructions and an executable COBRApy script template using your local .mat file).
+  - Extract pathway reaction IDs from the model (if you want me to) and include them in the plan.
+  - Provide the mapping between code output and report sections.
+
+If you want me to proceed immediately with the recommended defaults and produce the full plan and script now, reply "Proceed with defaults (glucose -10, oxygen -20), include FVA and knockouts, use model file as given."

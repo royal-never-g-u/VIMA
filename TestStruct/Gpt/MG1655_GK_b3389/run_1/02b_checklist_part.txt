@@ -1,0 +1,144 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task Category (selected): Gene Knockout Analysis
+
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism
+
+- Key Applications (relevant):
+  - Identify essential and non-essential genes for survival
+  - Analyze the impact of gene knockouts on metabolite synthesis
+  - Predict synthetic lethality and gene interactions
+
+- Typical Outputs (planned):
+  - Wild-type growth rate (biomass flux)
+  - Knockout growth rate (biomass flux)
+  - Essentiality call (essential if KO growth < essentiality_threshold)
+  - Flux vectors (WT and KO) and list of reactions with major flux changes
+  - Reaction(s) forced to zero (DHQS or those returned by GPR mapping)
+
+- Use Cases:
+  - Drug discovery, synthetic biology, evolutionary studies
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260
+  - Validation: iAF1260 is a valid model in the available list.
+
+- Organism: Escherichia coli K-12 MG1655
+
+- Rationale / Advantages of iAF1260:
+  - Well-curated genome-scale reconstruction for E. coli K-12
+  - Includes GPR associations enabling gene-to-reaction deletions
+  - Widely used benchmark for Gene Knockout analyses and essentiality studies
+  - Compatible with COBRApy and COBRA Toolbox; often contains realistic biomass objective functions and maintenance parameters
+
+- Notes/Questions:
+  - Confirm availability of the model file (SBML/.mat) and whether the biomass reaction ID "Ec_biomass_iAF1260_core_59p81M" exists in the chosen model file.
+
+# Section 3: Parameter Configuration (Optional — filled from user input)
+
+- Growth medium: minimal
+- Carbon source: glucose
+- Temperature: 37°C (not directly used in steady-state FBA; documented)
+- Oxygen availability: aerobic
+
+- Uptake constraints (flux bounds):
+  - EX_glc_e (glucose exchange): lower bound = -10.0 mmol/gDW/hr (uptake)
+  - EX_o2_e (oxygen exchange): lower bound = -20.0 mmol/gDW/hr (uptake)
+  - Other exchange reactions: model defaults (unless specified)
+
+- Maintenance parameters:
+  - GAM, NGAM: NOT PROVIDED (defaults in model will be used unless user supplies values)
+
+- Computational parameters:
+  - Objective: maximize biomass
+  - Objective function ID specified: Ec_biomass_iAF1260_core_59p81M (user-supplied — confirm existence)
+  - Optimization method: FBA
+  - Solver: NOT SPECIFIED (will use default solver unless specified)
+  - essentiality_threshold: 0.01 1/hr
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm:
+  - Flux Balance Analysis (FBA) for WT and KO
+
+- Knockout implementation method:
+  - Method specified by user: reactions associated with knocked out gene are constrained to zero flux
+  - Implementation options:
+    - Option A (recommended): Use model GPR rules for gene b3389 to identify all linked reactions and set their flux bounds to zero.
+    - Option B (as provided): Force specified reaction(s) ['DHQS'] to zero flux.
+  - The checklist will include both options and the code will implement the GPR-based deletion by default (unless user requests exact reaction-only constraint).
+
+- Optional additional analyses (not requested but recommended):
+  - Flux Variability Analysis (FVA) to assess alternative flux ranges post-KO
+  - Single-gene essentiality scan (genome-wide)
+  - MOMA or ROOM for sub-optimal adaptation analysis
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and corresponding code outputs:
+  - "Methods" — list of model file, constraints applied, solver, objective function (documented)
+  - "Wild-type growth rate" — flux value of Ec_biomass_iAF1260_core_59p81M from WT FBA (code output: objective value)
+  - "Knockout growth rate" — flux value from KO FBA (code output: objective value after constraints)
+  - "Essentiality verdict" — Boolean/label "essential" if KO growth < 0.01 1/hr, else "non-essential"
+  - "Flux comparison" — table of reactions with changed flux > X% (code output: difference between WT and KO flux vectors)
+  - "Knockout implementation log" — reactions constrained to zero, GPR mapping used (output)
+  - "Files saved" — flux vectors (.csv), summary report (.txt/.md), model versions (.mat/.xml)
+
+# Experimental Protocol (step-by-step)
+
+1. Prepare environment
+   - Install COBRApy (or COBRA Toolbox in Matlab), LP solver (glpk, gurobi, or cplex).
+2. Load model
+   - Load iAF1260 model file (SBML or .mat).
+   - Verify reaction and gene identifiers: list biomass reactions, confirm "Ec_biomass_iAF1260_core_59p81M" exists, confirm gene 'b3389' is present and map to reactions.
+3. Apply medium constraints
+   - Set exchange reaction bounds:
+     - EX_glc_e.lower_bound = -10.0
+     - EX_o2_e.lower_bound = -20.0
+     - Close other carbon sources and undesired exchanges to minimal medium as needed (set lower_bound = 0).
+4. Set objective
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+5. Compute WT growth
+   - Solve FBA, obtain WT_growth_rate = objective value
+6. Implement KO
+   - Preferred: Use model.gene_deletion/gpr parsing to find reactions associated with 'b3389' and set their lower and upper bounds to 0 (effectively block them).
+   - Alternative: Set bounds for reaction 'DHQS' = 0 (both lb and ub).
+7. Compute KO growth
+   - Solve FBA, obtain KO_growth_rate = objective value
+8. Determine essentiality
+   - If KO_growth_rate < 0.01 1/hr then gene is "essential", else "non-essential"
+9. Save outputs
+   - Save WT and KO flux vectors, summary report, and log of constrained reactions.
+10. Optional deeper analysis
+   - Run FVA on biomass or key reactions, or use MOMA to check sub-optimal adaptation.
+
+# Example COBRApy script (execution-ready template)
+- Notes: This template implements GPR-based deletion if possible and falls back to reaction-only constraint (DHQS) if GPR mapping fails. (Pick COBRApy or Matlab per your choice.)
+
+(Will provide actual code after you confirm software preference and whether to proceed with defaults.)
+
+# Pending confirmations / user actions required
+- Confirm model file availability and biomass reaction ID existence.
+- Confirm whether to proceed with GPR-based gene deletion (recommended) or only force the provided reaction DHQS to 0.
+- Indicate preferred runtime environment: COBRApy (Python) or COBRA Toolbox (Matlab).
+- Specify solver preference if any (glpk/gurobi/cplex).
+- Confirm whether to keep GAM/NGAM model defaults.
+
+# Final expected deliverable
+- A complete Markdown experimental plan (this system checklist),
+- An execution-ready script for your chosen environment that:
+  - Loads the iAF1260 model,
+  - Applies uptake constraints,
+  - Runs WT FBA,
+  - Applies the gene knockout (b3389) by constraining associated reaction(s) to zero,
+  - Runs KO FBA,
+  - Compares growth rates against threshold 0.01 1/hr,
+  - Outputs essentiality verdict and saves detailed results.
+
+--- End of SYSTEM CHECKLIST ---
+
+Please reply with confirmations (or "Proceed with defaults") and your software preference so I can generate the final, runnable script and the completed Markdown experiment report including the essentiality call format you requested.

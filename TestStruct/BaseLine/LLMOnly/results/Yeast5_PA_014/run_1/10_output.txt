@@ -1,0 +1,62 @@
+Summary answer
+- Under the stated aerobic, glucose minimal conditions for S. cerevisiae BY4741 using Yeast5 with objective BIOMASS_SC5_notrace, the Respiratory_Chain pathway is expected to be active in the FBA solution in the common (stoichiometric) FBA formulation unless a strong glucose overflow (Crabtree) constraint is imposed. In that solution you should see: (1) significant flux through mitochondrial NADH oxidation, cytochrome bc1 and cytochrome c oxidase reactions, and ATP synthase; (2) a fully or largely functional TCA cycle; (3) comparatively low ethanol secretion (low alcohol dehydrogenase flux). If you instead impose very high glucose uptake (or enforce Crabtree-like constraints), fermentation will dominate and respiratory-chain flux will be reduced.
+
+Rationale and key reasoning steps
+1. Objective and medium: Maximizing BIOMASS_SC5_notrace drives the model to allocate flux so as to satisfy precursor and ATP needs for biomass. Under aerobic conditions the most ATP-efficient route from glucose to biomass is via respiration (glycolysis → pyruvate → TCA → oxidative phosphorylation), so stoichiometric FBA typically routes NADH through the respiratory chain to O2 and uses ATP synthase to supply ATP for growth.
+
+2. Two alternative behaviours to expect (depend on uptake bounds and model-specific defaults):
+   - Respiration-dominant result (likely if oxygen uptake is allowed and glucose uptake is not artificially extremely large): high TCA flux, NADH reoxidation via mitochondrial dehydrogenases and the respiratory chain, high ATP synthase flux, low ethanol secretion.
+   - Fermentation-dominant (Crabtree-like) result (if glucose uptake is very large or model contains Crabtree constraints): glycolytic flux is high, pyruvate diverted to ethanol (pyruvate decarboxylase → alcohol dehydrogenase), TCA and respiratory-chain flux reduced, ATP mostly from substrate-level phosphorylation and some oxidative phosphorylation.
+
+3. How to assess Respiratory_Chain activity quantitatively (recommended metrics):
+   - Sum of absolute fluxes of key respiratory-chain reactions (pathway activity metric): e.g., sum(|flux(mitochondrial NADH dehydrogenase)|, |flux(bc1 complex)|, |flux(cytochrome c oxidase)|, |flux(ATP synthase)|).
+   - Fraction of total NADH oxidation routed through respiratory chain versus fermentation: flux_through_respiratory_NADH_oxidation / (flux_through_respiratory_NADH_oxidation + flux_through_ADH).
+   - ATP production split: ATP produced via oxidative phosphorylation (proportional to ATP synthase flux) vs ATP from glycolysis/substrate-level phosphorylation.
+   - Compare ethanol secretion flux (ADH) to biomass flux: high ethanol per biomass indicates fermentation dominance.
+
+Reactions and network loci to examine (Yeast5 naming varies; inspect model for exact IDs)
+- Mitochondrial internal NADH dehydrogenase(s) (NDI-type)
+- External NADH dehydrogenase(s) (NDE-type)
+- Ubiquinol/ubiquinone redox / bc1 complex (complex III analog)
+- Cytochrome c oxidase (complex IV)
+- ATP synthase (mitochondrial ATPase)
+- TCA cycle enzymes (citrate synthase, aconitase, isocitrate dehydrogenase, α-ketoglutarate dehydrogenase, succinate dehydrogenase/fumarate, malate dehydrogenase)
+- Alcohol dehydrogenase (ADH; ethanol production)
+- Pyruvate decarboxylase (PDC)
+- NADH shuttles and transporters (e.g., malate–oxaloacetate, glycerol-3-phosphate pathways if present)
+
+Expected flux pattern (qualitative numbers)
+- Respiration-active case:
+  - Glycolysis: high flux to provide precursors and NADH
+  - TCA: moderate-to-high flux (full turn for NADH production)
+  - Respiratory chain complexes: non-zero, substantial flux reoxidizing mitochondrial NADH
+  - ATP synthase: high flux (main ATP source)
+  - Ethanol secretion: very low or zero
+  - Biomass flux: maximized consistent with ATP and precursor supply
+- Fermentation-dominant case:
+  - Glycolysis: very high
+  - TCA: low-to-moderate
+  - Respiratory chain: low flux
+  - ATP synthase: low flux
+  - Ethanol secretion: high
+  - Biomass flux: may still be high depending on model constraints
+
+Interpretation against your requested pathway_name = Respiratory_Chain
+- If after running FBA you find the summed respiratory-chain activity metric is > ~20–30% of the total NADH reoxidation flux (or ATP derived primarily from oxidative phosphorylation), conclude the Respiratory_Chain pathway is "active" and a major contributor to energy generation under the experimental conditions.
+- If ADH flux and ethanol secretion dominate NADH reoxidation (e.g., >50–70% of NADH reoxidized via fermentation), classify Respiratory_Chain as "low activity" or "suppressed."
+
+Caveats and model-dependence
+- Yeast exhibits the Crabtree effect in vivo, but stoichiometric FBA without additional constraints (e.g., proteome allocation, glucose uptake/overflow constraints) often predicts full respiration when oxygen is available. How the Yeast5 model behaves depends strongly on default glucose and O2 exchange bounds and any model-specific biomass/maintenance demands.
+- Exact reaction IDs and flux magnitudes require running FBA on the Yeast5 model and extracting fluxes. The pathway-activity recommendations above give a reproducible way to quantify activity once you run the model.
+
+Recommended immediate analyses to produce exact pathway_activity result
+1. Load Yeast5 and set objective = BIOMASS_SC5_notrace.
+2. Ensure medium = minimal with glucose present and oxygen exchange bound set to allow uptake (aerobic).
+3. Run FBA (maximize biomass).
+4. Extract fluxes for the reaction list above and compute:
+   - respiratory_activity = sum(|flux|) over respiratory-chain reactions
+   - fraction_NADH_respiratory = respiratory_NADH_flux / (respiratory_NADH_flux + ADH_flux)
+   - ATP_oxphos_fraction = ATP_synthase_flux * stoichiometric ATP per H+ (or simply compare ATP synthase flux relative to total ATP production)
+5. Classify pathway as Active if respiratory_activity (or fraction_NADH_respiratory or ATP_oxphos_fraction) exceeds your chosen threshold (e.g., >0.2–0.3 relative fraction).
+
+If you want, I can (A) provide a short checklist of exact reaction IDs to inspect in Yeast5, or (B) run the analysis and report exact flux values and the computed pathway_activity metric — tell me which you prefer and whether you want me to assume default exchange bounds (e.g., glucose = -10 mmol/gDW/h, O2 allowing uptake).

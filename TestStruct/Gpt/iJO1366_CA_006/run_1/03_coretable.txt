@@ -1,0 +1,108 @@
+# Experimental Plan — Constraint-Based Analysis (Markdown)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under environmental/physiological constraints (carbon source and O2 availability) to determine constrained flux solutions and trade-offs.
+  - Specific objective for this experiment:
+    - Compare the effect of carbon_source constraints (lactate vs succinate) under aerobic minimal-medium conditions on E. coli K-12 MG1655 using iJO1366.
+  - Typical outputs expected:
+    - Optimal biomass flux per condition (growth rate)
+    - Full flux vectors (v) for each condition (steady-state FBA solution)
+    - Reaction-level changes and pathway-level shifts (fold-changes)
+    - Constraint_effect summary: differences in growth and flux distribution attributable to carbon source constraint
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) selected: iJO1366 (confirmed; model name matches valid list)
+- Organism: Escherichia coli K-12 MG1655
+- Model advantages and rationale:
+  - iJO1366 is a well-curated, community-standard genome-scale metabolic reconstruction for E. coli K-12 MG1655 with a comprehensive reaction and gene-protein-reaction (GPR) annotation set.
+  - Suitable for flux prediction under diverse media and genetic perturbations.
+  - Good compatibility with COBRApy and other constraint-based toolboxes.
+  - Contains biomass reaction BIOMASS_Ec_iJO1366_core_53p95M (user-specified objective), enabling direct maximization of growth.
+
+Section 3: Parameter Configuration (Optional — filled with user inputs + recommended defaults)
+- Experimental conditions (provided by user):
+  - Medium type: minimal (M9-like assumed; confirm if different)
+  - Temperature: 37°C (not directly used for steady-state FBA)
+  - Carbon source: varies (two explicit conditions given below)
+  - Oxygen availability: varies (both conditions are aerobic)
+- Explicit conditions to run:
+  1. condition_1: lactate — aerobic
+  2. condition_2: succinate — aerobic
+- Objective:
+  - Maximize biomass: BIOMASS_Ec_iJO1366_core_53p95M
+- Optimization method:
+  - FBA (linear programming, steady-state)
+- Uptake constraints — defaults proposed (please confirm or replace):
+  - Units: mmol/gDW/h
+  - Lactate exchange (EX_lac__D_e or model-specific lactate exchange): lower bound = -10 (uptake), upper bound = 1000 (secretion allowed)
+  - Succinate exchange (EX_succ_e or model-specific succinate exchange): lower bound = -10, upper bound = 1000
+  - Oxygen exchange (EX_o2_e): lower bound = -20 for aerobic conditions (allows O2 uptake up to 20); alternative: use -1000 for unconstrained aerobic
+  - All other carbon sources: set exchange lower bound = 0 (no uptake)
+  - Inorganic nutrients for minimal medium (M9-like) — suggested minimal bounds (examples):
+    - EX_nh4_e: lower bound = -1000 (ammonium available)
+    - EX_pi_e (phosphate): lower bound = -1000
+    - EX_so4_e (sulfate): lower bound = -1000
+    - EX_k_e, EX_na1_e, EX_cl_e, EX_mg2_e, EX_ca2_e: set to available/unconstrained as needed
+  - GAM/NGAM:
+    - Use iJO1366 model defaults unless user specifies otherwise.
+- Notes:
+  - Exchange reaction IDs must match the model naming (I will supply exact IDs for iJO1366 in the runnable script; confirm if you use modified model)
+  - If you want to explore different uptake magnitudes, I can provide a sweep over carbon uptake from 1 to 20 mmol/gDW/h.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — linear program maximize objective
+- Optional complementary analyses (recommended):
+  - Flux Variability Analysis (FVA) at optimum (to find ranges of feasible fluxes while enforcing near-optimal growth, e.g., 99% of optimal)
+  - Single-reaction / single-gene knockout screening (optional) to identify reactions/genes whose removal changes constraint_effect
+  - Sensitivity analysis: vary carbon uptake (e.g., -1 to -20 mmol/gDW/h) and record growth and selected fluxes
+  - Shadow price (dual) analysis for limiting metabolites
+  - Comparative flux maps (visualization)
+- Implementation platforms:
+  - COBRApy (Python) example scripts provided
+  - MATLAB + COBRA Toolbox (optional)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - Predicted growth rates per condition -> objective value from optimization (model.solution.objective_value)
+  - Full steady-state flux distributions -> flux vector (model.solution.x) or solution.fluxes (COBRApy)
+  - Key pathway fluxes (TCA, glycolysis/gluconeogenesis, PEP node) -> subset of fluxes by reaction IDs
+  - Constraint_effect summary:
+    - Quantify as delta_growth = growth_lactate - growth_succinate (and percent change)
+    - Reaction-level fold-change: (v_cond1 + epsilon)/(v_cond2 + epsilon) for selected reactions/pathways
+    - FVA-based robustness: number of reactions with significantly different FVA ranges (>x% change)
+  - Tables/figures:
+    - Table 1: growth rate, objective value, carbon uptake flux, O2 uptake flux per condition
+    - Table 2: selected pathway fluxes (glycolysis, TCA, ETC, gluconeogenesis) per condition
+    - Figure 1: bar plot of growth rates
+    - Figure 2: volcano-like plot of reaction flux fold-changes vs absolute flux
+    - Figure 3: flux maps (optional)
+  - Files to save:
+    - CSV: full flux vectors per condition
+    - CSV: FVA ranges per reaction
+    - JSON: model with modified bounds (for reproducibility)
+
+Implementation (runnable plan and code summary)
+- Steps to run locally (COBRApy sketch):
+  1. Load iJO1366 model (SBML or JSON)
+  2. Set objective to BIOMASS_Ec_iJO1366_core_53p95M
+  3. Define minimal medium exchange bounds (allow inorganic nutrients)
+  4. For each condition:
+     - Close other carbon sources
+     - Set carbon source exchange bound (e.g., EX_lac__D_e = -10)
+     - Set EX_o2_e = -20 (aerobic)
+     - Run model.optimize()
+     - Save objective_value and solution.fluxes
+     - Optionally run FVA at 99% of optimal to obtain flux ranges
+  5. Compute comparative metrics (delta growth, reaction fold-changes)
+  6. Generate tables and plots
+- I will provide a full COBRApy script with exact reaction IDs for iJO1366 as soon as you confirm uptake bounds and whether to run FVA/sensitivity.
+
+Open points for you to confirm (these will be applied to finalize the plan and code):
+- Confirm uptake bounds (defaults above OK?) — especially lactate/succinate uptake and O2 uptake magnitude.
+- Confirm M9-like minimal medium or provide explicit medium composition.
+- Confirm whether to run FVA and/or a carbon uptake sweep.
+- Confirm desired output formats (CSV, plots) and whether you want MATLAB code instead of COBRApy.
+
+Once you confirm these items I will:
+- Finalize the experimental plan and produce the full runnable COBRApy script and an interpretation template for the results, including the exact outputs to collect and recommended diagnostics for "constraint_effect."

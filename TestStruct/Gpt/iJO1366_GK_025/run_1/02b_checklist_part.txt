@@ -1,0 +1,82 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism.
+- Key Applications (relevant to this experiment):
+  - Identify whether gene b2285 is essential under specified conditions.
+  - Predict impact on biomass production and identify affected reactions/pathways.
+- Typical Outputs (planned):
+  - Wild-type growth rate (flux through BIOMASS_Ec_iJO1366_core_53p95M)
+  - Mutant growth rate (after b2285 deletion)
+  - Relative growth (%) and absolute values
+  - Essential / Non-essential call (per user-selected threshold)
+  - List of reactions affected via GPR and any alternative pathways revealed
+- Use Cases: Essentiality classification for strain engineering, functional genomics.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model specified by user: iJO1366
+- Model validity check: iJO1366 is on the validated models list — confirmed.
+- Rationale / Advantages of using iJO1366:
+  - Highly curated, genome-scale model for E. coli K-12 MG1655 with extensive GPR annotations.
+  - Broad reaction coverage and well-maintained stoichiometry and biomass definitions.
+  - Supported by major toolboxes (COBRApy, COBRA Toolbox) for gene deletion analysis.
+  - Suitable for FBA-based gene essentiality studies and comparison to experimental essentiality datasets.
+- Biomass objective function to use: BIOMASS_Ec_iJO1366_core_53p95M (as provided by user) — confirm existence in actual model file before running.
+
+# Section 3: Parameter Configuration (Optional — awaiting confirmation)
+- User-provided experimental conditions:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (note: FBA model does not explicitly use temperature; record as metadata)
+- Proposed default exchange bounds (please confirm or provide alternatives):
+  - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/hr (uptake)
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/hr (uptake; aerobic)
+  - Inorganic nutrients (NH4, PO4, SO4, H2O, H+): open uptake (model defaults or large negative bounds)
+  - All other carbon sources: closed (0 uptake)
+- Growth-associated maintenance (GAM) / NGAM:
+  - Use model-default GAM/NGAM parameters embedded in iJO1366 unless you specify adjustments.
+- Uptake constraints explicitly: none specified by user — using the proposed defaults above unless you instruct otherwise.
+
+# Section 4: The Experimental Algorithms (Optional — awaiting confirmation)
+- Primary algorithm: Flux Balance Analysis (FBA) — maximize BIOMASS_Ec_iJO1366_core_53p95M.
+- Gene knockout method:
+  - Single-gene deletion via GPR mapping:
+    - Identify reactions associated to b2285 (via model.genes and model.reactions GPRs).
+    - For reactions governed by an "AND" relationship that includes b2285, set associated reaction(s) flux bounds to zero.
+    - For "OR" relationships, remove gene from GPR (or set as inactive) following standard gene-deletion rules in COBRA implementations.
+  - Tools: COBRApy single_gene_knockout or COBRA Toolbox singleGeneDeletion.
+- Optional complementary analyses (recommended, indicate if you want these included):
+  - Flux Variability Analysis (FVA) on mutant and WT to examine alternative pathways.
+  - Reaction essentiality analysis for reactions impacted by deletion.
+  - MOMA or ROOM if you want non-optimal adaptation behavior modeled (not requested).
+- Optimization method: Linear programming (LP) solver (user can choose GLPK, GUROBI, CPLEX). Default suggestion: GLPK (open-source) for reproducibility.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional — awaiting confirmation)
+- Report sections and corresponding code outputs:
+  - WT growth rate:
+    - Code output: objective value from FBA on WT model (float; mmol/gDW/hr).
+  - Mutant growth rate (Δb2285):
+    - Code output: objective value from FBA after applying gene deletion.
+  - Relative growth (%) = (mutant_growth / WT_growth) * 100
+    - Code output: computed scalar.
+  - Essentiality call:
+    - Code logic: if mutant_growth < threshold → ESSENTIAL, else NON-ESSENTIAL.
+    - Threshold to be chosen by user (proposed default: 10% of WT; also report absolute).
+  - GPR/reaction mapping:
+    - Code output: list of reactions whose GPRs include b2285 and their pre/post fluxes or blocked status.
+  - Solver/log info:
+    - Code output: solver status (optimal, infeasible), solver objective precision, runtime.
+- Expected deliverables:
+  - A short TSV/CSV with columns: gene, WT_growth, Mutant_growth, Relative_growth_pct, essentiality_call, solver_status.
+  - A small human-readable report (Markdown) summarizing findings, GPR mapping, and recommended follow-up experiments.
+
+Notes / Next steps (action items for you)
+- Please confirm the defaults or answer the specific questions in Part 1:
+  1) Choose essentiality threshold (recommended: relative 10% + report absolute; or choose different).
+  2) Confirm uptake bounds (glucose -10, O2 -20) or provide alternative values.
+  3) Confirm solver preference (COBRApy + GLPK recommended).
+  4) Confirm you want the full report format (WT/Mutant growth, relative %, GPR mapping).
+- Once you confirm, I will produce the final step-by-step experimental plan including precise COBRApy and MATLAB (COBRA Toolbox) commands you can run, and the exact criteria used to declare gene b2285 essential/non-essential.

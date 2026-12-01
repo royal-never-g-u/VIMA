@@ -1,0 +1,36 @@
+Short answer (prediction)
+- Predicted phenotype: Viable — iAF1260 is expected to support growth on alpha‑ketoglutarate (EX_akg(e)) under aerobic minimal conditions (biomass flux ≥ 0.01 1/hr), provided a functional AKG uptake route and essential inorganic nutrients (NH4+, PO4(3-), SO4(2-), etc.) are available.
+
+Reasoning (concise)
+- Metabolic rationale: α‑ketoglutarate (AKG) is a central TCA intermediate. If AKG can be imported, it feeds directly into the TCA cycle, generating reducing power (NADH) and precursors for biosynthesis. Under aerobic conditions the respiratory chain can reoxidize NADH to drive ATP synthesis. Carbon from AKG can be routed via TCA and gluconeogenic routes (malate → OAA → PEP → sugar phosphates) to provide precursors for biomass.
+- Model coverage: iAF1260 contains a full TCA cycle, gluconeogenesis, and respiratory chain reactions, and (in typical builds) includes an AKG uptake/transport reaction (e.g., KgtP). Therefore FBA with AKG uptake and oxygen available normally yields a non‑zero biomass flux.
+- Requirements: growth requires (a) an AKG uptake reaction (EX_akg(e) and a transport into the cytosol) and (b) inorganic nutrients (ammonium or another N source, phosphate, sulfate, Fe, water, H+, CO2 availability). If any of these are blocked in the model, growth may be infeasible.
+- Known caveat: if the model lacks an AKG transporter or if you accidentally leave out NH4 (or equivalent nitrogen source) from the minimal medium, the optimization will predict no growth.
+
+How to reproduce exactly (COBRApy steps)
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Confirm biomass id:
+   assert 'Ec_biomass_iAF1260_core_59p81M' in [r.id for r in model.reactions]
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Set exchanges (example choices):
+   - Allow AKG uptake: model.reactions.get_by_id('EX_akg(e)').lower_bound = -1000
+   - Allow oxygen uptake (aerobic): model.reactions.get_by_id('EX_o2(e)').lower_bound = -20
+   - Open essential inorganic exchanges (NH4, Pi, SO4, H2O, H, CO2, Fe if present) to uptake (lower_bound = -1000)
+   - Block alternative organic carbon sources (set their lower_bound = 0)
+4. Optimize:
+   solution = model.optimize()
+   growth = solution.objective_value
+5. Interpret:
+   viable = (growth >= 0.01)
+   Report growth and viability.
+
+What to check if the model predicts no growth
+- Verify presence of EX_akg(e) and a cytosolic transport reaction (kgtP or equivalent). If missing, add a transport reaction (akg[e] ⇌ akg[c]) or enable diffusion.
+- Ensure NH4 (or another N source) exchange is open.
+- Check oxygen uptake bound is > 0 (nonzero uptake allowed) for aerobic respiration.
+- Inspect shadow prices / blocked reactions to find bottlenecks (e.g., missing cofactor regeneration or blocked gluconeogenesis).
+
+If you want, I can:
+- Provide the exact COBRApy script you can run locally to get the numeric biomass flux and the full flux distribution, or
+- Run the analysis here if you allow execution (provide permission).

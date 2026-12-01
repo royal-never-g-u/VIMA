@@ -1,0 +1,195 @@
+Part 1 — User-facing dialogue (questions / confirmation / next steps)
+
+Thanks — I’ve incorporated your corrections (use ethanol EX_etoh_e, iJO1366 model, biomass objective BIOMASS_Ec_iJO1366_core_53p95M, EX_etoh_e lb = -10, EX_o2_e lb = -20, disable EX_no3_e). I can’t run the model here, but I will produce an exact, runnable protocol and script (COBRApy) that will (a) run FBA on iJO1366 with those constraints, (b) print the growth rate in the exact expected format, and (c) save the full flux distribution to CSV.
+
+Before I generate the final runnable script and save-paths, please confirm the following choices (or modify them):
+
+1) Solver: which solver do you want used in the script?
+   - Options: "glpk" (open-source), "cbc", "gurobi" or "cplex". Default in my script: "glpk" unless you specify otherwise.
+
+2) CSV output path and filename for fluxes (example default I will use if you don’t change it):
+   - ./results/iJO1366_fluxes_etoh_aerobic.csv
+
+3) Growth-rate output formatting:
+   - Do you want a single-line exact format: growth_rate: <value> (1/h) ?
+   - Rounding: number of decimal places (default: 4).
+
+4) Which reactions should be included in the saved CSV?
+   - Default: all model reactions (reaction_id, flux_value).
+   - Optional: include only non-zero fluxes or include reaction formulas. Which do you prefer?
+
+5) Do you want gene-reaction mapping or reaction names included in the CSV? (yes/no; default: include reaction names)
+
+6) Do you want any additional constraints (e.g., glucose or ammonium bounds), or leave all other exchanges at model defaults except the ones you specified?
+
+Once you confirm the above, I will produce:
+- A ready-to-run COBRApy script implementing your exact constraints and objective.
+- The exact command/output formatting that will print the growth rate in the expected format.
+- Notes about units and assumptions (e.g., growth rate units = 1/h; temperature doesn’t alter FBA unless parameterized).
+- The updated system checklist (full experimental plan) in Markdown.
+
+If you want me to proceed now with defaults (solver=glpk, save CSV to ./results/iJO1366_fluxes_etoh_aerobic.csv, include all reactions, 4 decimal rounding), say “Proceed with defaults” and I will produce the script and final checklist.
+
+--------------------------------------------------
+
+---SYSTEM CHECKLIST---
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected category (confirmed by user): Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+  - Key Applications (relevant here):
+    * Calculate metabolic fluxes under optimal growth conditions
+    * Predict maximum theoretical growth rate on ethanol under aerobic minimal medium
+    * Identify key reactions and bottlenecks under ethanol uptake limitation
+  - Typical Outputs: Flux vector (reaction-level fluxes), biomass growth rate (objective value), reaction essentiality (optional)
+  - Use Case: Metabolic phenotype prediction and strain/condition analysis under ethanol aerobic minimal medium
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iJO1366
+  - Validation: iJO1366 is in the allowed model list (Valid Models).
+  - Organism: Escherichia coli K-12 MG1655
+  - Rationale / Advantages of iJO1366:
+    * Well-curated genome-scale reconstruction for E. coli K-12 MG1655.
+    * Comprehensive coverage of central carbon metabolism, respiration, and transport reactions — suitable for simulating growth on alternative carbon sources (e.g., ethanol).
+    * Widely used in the community and compatible with COBRApy and many solvers.
+    * Contains biomass reactions including core biomass BIOMASS_Ec_iJO1366_core_53p95M (explicitly requested).
+- Model availability note:
+  - iJO1366 is supported. If you require a different reconstruction variant (e.g., iML1515), request it and I will propose trade-offs.
+
+Section 3: Parameter Configuration (Optional — filled per your inputs)
+
+- Environmental / medium settings:
+  - Medium type: minimal
+  - Temperature: 37 °C (not explicitly used in steady-state FBA unless temperature-dependent parameters are included; recorded for metadata)
+  - Oxygen availability: aerobic
+- Carbon source and exchange constraints (explicit corrections applied):
+  - carbon_source_exchange: EX_etoh_e (ethanol)
+  - Exchange bounds set (units mmol/gDW/h):
+    * EX_etoh_e lower bound = -10 (uptake), upper bound = 1000 (default secretion positive)
+    * EX_o2_e lower bound = -20 (uptake), upper bound = 1000
+    * EX_no3_e lower bound = 0 (disabled/no nitrate uptake)
+  - All other exchange reactions: left at model defaults unless specified otherwise
+- Objective:
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+  - Optimization direction: maximize biomass production
+- Maintenance/energetic parameters:
+  - GAM / NGAM: use values internal to the iJO1366 model (no manual override specified). If you want explicit GAM/NGAM values, provide them and I will add them to constraints.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm:
+  - Flux Balance Analysis (FBA)
+  - Solver: [to be selected by user — default: glpk]
+- Optional analyses you may wish to run (not executed here unless requested):
+  - Flux Variability Analysis (FVA) for alternative optimal solutions
+  - Reaction/gene essentiality analysis (single deletions)
+  - Shadow price / dual analysis for metabolite limitation diagnostics
+  - MOMA / ROOM for knockout perturbation predictions (if performing gene deletion comparisons)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections mapped to code outputs:
+  - Predicted growth rate -> model.objective.value (printed as: growth_rate: <value> (1/h))
+  - Full flux distribution -> saved CSV with columns: reaction_id, reaction_name, flux_value (mmol/gDW/h)
+  - Notes/assumptions -> included in a README or script header (temperature, medium, disabled exchanges)
+- Expected file outputs (defaults; customizable):
+  - Flux CSV: ./results/iJO1366_fluxes_etoh_aerobic.csv
+  - Log/summary: ./results/iJO1366_fba_summary.txt (contains growth rate and constraints)
+- Output format requirement (per your request):
+  - Growth rate printed exactly as:
+    growth_rate: <numeric_value>
+    (units implicit as 1/h; I will also append units in the summary file)
+
+Execution plan / Runnable script (COBRApy example)
+- Notes: This script assumes you have:
+  * Python 3.8+ with cobra installed (pip install cobra)
+  * A copy of the iJO1366 model in SBML or JSON format available at ./models/iJO1366.xml (adjust path if different)
+  * Specified solver installed (glpk for example)
+- Example COBRApy script (adjust paths/solver as desired):
+
+```python
+# fba_iJO1366_etoh.py
+import cobra
+import os
+import csv
+
+# User settings
+MODEL_PATH = "./models/iJO1366.xml"    # adjust if needed
+SOLVER = "glpk"                        # change to 'gurobi' or 'cplex' if available
+CSV_OUT = "./results/iJO1366_fluxes_etoh_aerobic.csv"
+SUMMARY_OUT = "./results/iJO1366_fba_summary.txt"
+ROUNDDP = 4
+
+# Create results directory
+os.makedirs(os.path.dirname(CSV_OUT), exist_ok=True)
+
+# Load model
+model = cobra.io.read_sbml_model(MODEL_PATH)
+
+# Set solver
+cobra.Configuration().solver = SOLVER
+
+# Ensure objective
+model.objective = "BIOMASS_Ec_iJO1366_core_53p95M"
+
+# Constraints (explicit)
+# Set ethanol uptake to -10 mmol/gDW/h
+if "EX_etoh_e" in model.reactions:
+    model.reactions.get_by_id("EX_etoh_e").lower_bound = -10.0
+else:
+    raise KeyError("EX_etoh_e not found in the model reactions.")
+
+# Set oxygen uptake to -20 mmol/gDW/h
+if "EX_o2_e" in model.reactions:
+    model.reactions.get_by_id("EX_o2_e").lower_bound = -20.0
+else:
+    raise KeyError("EX_o2_e not found in the model reactions.")
+
+# Disable nitrate uptake
+if "EX_no3_e" in model.reactions:
+    model.reactions.get_by_id("EX_no3_e").lower_bound = 0.0
+
+# Optional: set all other exchange lower bounds to model defaults (no action)
+
+# Run FBA
+solution = model.optimize(objective_sense="max")
+
+# Extract growth rate
+growth_rate = solution.objective_value  # 1/h
+
+# Print growth rate in required format
+print(f"growth_rate: {round(growth_rate, ROUNDDP)}")
+
+# Save summary
+with open(SUMMARY_OUT, "w") as s:
+    s.write(f"Model: iJO1366\n")
+    s.write(f"Objective: BIOMASS_Ec_iJO1366_core_53p95M (maximize)\n")
+    s.write(f"EX_etoh_e lower_bound = -10.0\n")
+    s.write(f"EX_o2_e lower_bound = -20.0\n")
+    s.write(f"EX_no3_e lower_bound = 0.0\n")
+    s.write(f"Solver: {SOLVER}\n")
+    s.write(f"growth_rate: {round(growth_rate, ROUNDDP)} (1/h)\n")
+
+# Save full flux distribution
+with open(CSV_OUT, "w", newline="") as csvfile:
+    writer = csv.writer(csvfile)
+    writer.writerow(["reaction_id", "reaction_name", "flux_value"])
+    for rxn in model.reactions:
+        f = solution.fluxes.get(rxn.id, 0.0)
+        writer.writerow([rxn.id, rxn.name, round(float(f), ROUNDDP)])
+```
+
+Notes / Assumptions / Metadata
+- Growth rate units: 1/h (per hour). The script prints growth_rate: <value> (rounded per ROUNDDP).
+- Temperature is recorded as metadata only; steady-state FBA does not directly use temperature unless temperature-dependent constraints or kinetics are incorporated.
+- The model’s internal GAM/NGAM values will be used unless you request explicit overrides.
+- If EX_etoh_e or other exchange IDs are missing/renamed in your model file, edit the reaction IDs accordingly.
+
+Next steps
+- Confirm solver, CSV path, rounding, and whether to include reaction names (defaults above will be used otherwise).
+- After confirmation I will finalize the script or adjust any additional constraints you want included.
+- If you want, I can also provide a short instruction set for running the script and interpreting the output on a Linux machine.
+
+--- End of system checklist ---

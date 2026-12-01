@@ -1,0 +1,116 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Stated Objective: Pathway Analysis
+
+- Selected Category: Pathway Analysis
+  - Core Purpose: Identify and analyze key metabolic pathways and their contributions
+  - Key Applications (relevant to this experiment):
+    * Identify contribution of fermentation reactions to overall flux under aerobic minimal glucose conditions
+    * Analyze pathway redundancy/alternative routes (fermentation vs respiration)
+    * Evaluate flux partitioning at pyruvate node (PFL, LDH, PDH → TCA)
+  - Typical Outputs (expected):
+    * Flux distribution (flux vector) from FBA
+    * Reaction-level fluxes for ALCD2x, LDH_D, PFL
+    * Pathway activity score (e.g., sum of absolute fluxes or flux fractions)
+    * FVA ranges for fermentation reactions (optional)
+  - Common Use Cases: Systems biology, metabolic network understanding, pathway engineering
+
+Notes: User-specified Task Type: Pathway Analysis (confirmed pending user confirmation)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: e_coli_core (local file: ./downloads/e_coli_core.mat)
+
+- Model validation:
+  - Checked against internal valid-model list: E_coli_Core is a valid model in the system's list. Using the provided local file path is acceptable.
+  - Confirm that the reaction IDs specified (ALCD2x, LDH_D, PFL) are standard BiGG IDs present in E. coli models; treat them as present unless user reports mismatch.
+
+- Rationale for model choice (user-provided): E. coli K-12 core model, small and curated for pathway-level analysis.
+
+- Advantages of using E_coli_Core for this experiment:
+  - Compact and curated core network — faster solve times and clearer pathway interpretation.
+  - Includes central carbon metabolism (glycolysis, TCA, fermentation branches) suitable for comparing respiratory vs fermentative fluxes.
+  - Easier to visualize and attribute flux to canonical reactions (PFL, LDH, ALCD2x).
+
+# Section 3: Parameter Configuration (Optional — fill if user confirms)
+
+- Experimental conditions provided by user:
+  - Organism: Escherichia coli K-12
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (informational; not directly used by standard FBA)
+
+- Proposed formal parameter translations (defaults suggested; please confirm):
+  - Objective: maximize Biomass_Ecoli_core (as specified)
+  - Exchange bounds (proposed defaults):
+    * EX_glc__D_e (glucose uptake) = -10 mmol/gDW/h
+    * EX_o2_e (oxygen uptake) = -20 mmol/gDW/h (aerobic)
+    * Other required minimal salts/exchanges: keep model defaults (allow required inorganic uptake)
+  - Biomass reaction id: Biomass_Ecoli_core (user-specified)
+  - Reaction flux bounds: use model default lower/upper bounds unless otherwise specified
+  - GAM/NGAM: use model defaults unless user requests explicit values (user to confirm)
+  - Note: If you want to investigate near-anaerobic or microaerobic behavior, we can sweep oxygen uptake (robustness analysis).
+
+- Pending items:
+  - User confirmation of uptake rates or provide custom values
+  - Confirm whether to keep model default maintenance parameters
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Required algorithm (user-specified):
+  - FBA (Flux Balance Analysis) — maximize Biomass_Ecoli_core
+
+- Recommended optional analyses to enrich pathway analysis (please confirm which to include):
+  - Flux Variability Analysis (FVA) on fermentation reactions and on biomass to quantify alternative fluxes at optimal growth
+  - Flux sampling (e.g., optGpSampler or CHRR) to characterize distribution of feasible fluxes
+  - Single reaction/gene knockouts for ALCD2x, LDH_D, PFL to check their effect on growth and flux redistribution
+  - Robustness analysis: sweep EX_o2_e and/or EX_glc__D_e and monitor fermentation fluxes
+  - Pathway activity scoring: compute pathway activity as sum(|v_i|) for reactions in pathway, normalized by biomass flux
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Suggested report sections and mapped code outputs:
+  1. Methods
+     - Inputs: model file path, uptake bounds, objective
+     - Code: cobra loading commands, bounds setting, solver and version
+  2. FBA results (primary)
+     - Output: model.optimize() solution
+     - Report: biomass growth rate (1/h), fluxes for ALCD2x, LDH_D, PFL, key central reactions (PDH, TCA entry)
+  3. Pathway activity summary
+     - Output: computed pathway activity score (sum absolute fluxes) and fraction of total carbon flux
+     - Report: ranking of fermentation vs respiration activity
+  4. FVA (if run)
+     - Output: min/max flux ranges for fermentation reactions at optimal growth
+     - Report: whether fermentation reactions can carry flux while maintaining maximal biomass
+  5. Knockout / sensitivity analyses (if run)
+     - Output: simulated growth rate after reaction/gene deletions; robustness curves
+     - Report: effect of disabling PFL/LDH/ALCD2x on growth and metabolic routing
+  6. Interpretation
+     - Output: combined narrative linking flux distributions to metabolic physiology
+     - Report: expected conclusion that fermentation reactions have low flux under aerobic minimal glucose; evidence and caveats
+
+Planned computational steps (runnable outline you can run locally):
+1. Load model from ./downloads/e_coli_core.mat (cobra.io.load_matlab_model)
+2. Set exchange bounds for glucose and oxygen as confirmed
+3. Set objective to Biomass_Ecoli_core and run model.optimize()
+4. Extract fluxes for ALCD2x, LDH_D, PFL and report values
+5. Optionally run FVA for those reactions with fraction of optimal (0.99–1.0) biomass constraint
+6. Optionally perform knockout simulations or robustness sweeps
+7. Summarize pathway activity metrics and generate plots/tables
+
+Expected qualitative result (preliminary interpretation based on network knowledge):
+- Under aerobic minimal glucose growth, E. coli typically routes pyruvate through pyruvate dehydrogenase (PDH) into the TCA cycle and uses oxidative phosphorylation for NADH reoxidation. Fermentative enzymes (PFL, LDH_D, ALCD2x) are primarily active under anaerobic or oxygen-limited conditions. Therefore, we expect:
+  - ALCD2x, LDH_D, and PFL will show near-zero or zero flux under aerobic FBA that maximizes biomass.
+  - FVA may show that some of these reactions could carry flux in alternative optima only if oxygen uptake is limited or if biomass is slightly suboptimal.
+  - Robustness sweep of decreasing oxygen uptake will show increasing flux through fermentation reactions as oxygen becomes limiting.
+
+Pending confirmations from user:
+- Confirm use of local file path ./downloads/e_coli_core.mat
+- Confirm uptake bounds (default proposal: EX_glc__D_e = -10; EX_o2_e = -20) or supply your preferred numbers
+- Confirm whether to run FVA and/or other optional analyses
+- Confirm that you want the runnable Python/Cobra snippet and whether to include plotting
+
+Once you confirm, I will:
+- Provide the final filled checklist (updated) and
+- Produce the runnable code snippet and a detailed narrative interpretation including the expected quantitative outputs and how to read them.

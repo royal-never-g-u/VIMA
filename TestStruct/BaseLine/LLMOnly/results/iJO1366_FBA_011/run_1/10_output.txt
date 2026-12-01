@@ -1,0 +1,89 @@
+I cannot directly load or run the local model file from your filesystem in this chat, so I cannot produce a measured numeric value here. I can, however, give you the exact, ready-to-run Cobra/Python steps (including robust ID handling), explain what I would change in the model to implement your scenario, describe the expected metabolic flux pattern qualitatively, and give a realistic estimated growth-rate range you can compare to your computed result.
+
+1) How to run the requested FBA locally (copy–paste into a Python session where cobra is installed)
+
+- Minimal robust script (uses the local .mat you indicated). Save as run_fba_iJO1366.py and run.
+
+from cobra.io import load_matlab_model
+from cobra import Reaction
+
+# load model (adjust path if needed)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# identify the biomass objective (robust to slight id differences)
+obj_id = 'BIOMASS_Ec_iJO1366_core_53p95M'
+if obj_id not in model.reactions:
+    raise KeyError(f'Biomass objective {obj_id} not found. Available biomass reactions: {[r.id for r in model.reactions if "BIOMASS" in r.id.upper()][:20]}')
+model.objective = model.reactions.get_by_id(obj_id)
+
+# set aerobic conditions: allow O2 uptake (convention: uptake = negative bound)
+# try common oxygen exchange IDs
+o2_ids = ['EX_o2_e','EX_o2(e)','EX_O2(e)','EX_o2(e)']
+o2_rxn = next((model.reactions.get_by_id(rid) for rid in o2_ids if rid in model.reactions), None)
+if o2_rxn is None:
+    # fallback: find exchange reaction that contains 'o2' ignoring case
+    o2_rxn = next((r for r in model.exchanges if 'o2' in r.id.lower()), None)
+if o2_rxn is None:
+    raise KeyError('Could not find O2 exchange reaction in model.')
+o2_rxn.lower_bound = -20.0   # allow O2 uptake up to 20 mmol/gDW/h
+o2_rxn.upper_bound = 1000.0
+
+# set the sole carbon source: EX_2ddglcn(e)
+# common ID variants to try
+cs_candidates = ['EX_2ddglcn(e)','EX_2ddglcn_e','EX_2ddglcn(e)']
+cs_rxn = next((model.reactions.get_by_id(rid) for rid in cs_candidates if rid in model.reactions), None)
+if cs_rxn is None:
+    cs_rxn = next((r for r in model.exchanges if '2ddglcn' in r.id.lower()), None)
+if cs_rxn is None:
+    raise KeyError('Could not find exchange reaction for 2ddglcn in model.')
+# set sole carbon uptake; uptake convention is negative flux
+cs_rxn.lower_bound = -3.0
+cs_rxn.upper_bound = 1000.0
+
+# block other organic carbon uptakes: set all exchange reactions with C-containing metabolites to 0 except biomass and O2 and the specified carbon source
+for ex in model.exchanges:
+    if ex.id == cs_rxn.id or ex.id == o2_rxn.id:
+        continue
+    # keep inorganic ions, water, protons, etc. Commonly allow them; block other organics:
+    # crude heuristic: if reaction transports H/C-containing metabolite and is not explicitly inorganic, set to 0
+    met = next(iter(ex.metabolites))
+    # If metabolite formula exists, use it (requires model.metabolites to hold formula); else use name-based heuristic
+    formula = met.formula or ''
+    name = met.name.lower()
+    if any(atom in formula for atom in ['C']) or any(sub in name for sub in ['glc','glu','acet','succ','lct','fru','mann','rib','glycer','xylose','galactose','2ddglcn','ddglcn']):
+        ex.lower_bound = 0.0
+        ex.upper_bound = 1000.0
+
+# Ensure ammonium, phosphate, sulfate, etc. are available (typical minimal medium)
+for keep in ['EX_nh4_e','EX_nh4(e)','EX_nh4_e(e)','EX_pi_e','EX_pi(e)','EX_so4_e','EX_so4(e)','EX_k_e','EX_mg2_e','EX_na1_e','EX_cl_e','EX_h2o_e','EX_h_e']:
+    if keep in model.reactions:
+        rx = model.reactions.get_by_id(keep)
+        if rx.lower_bound == 0.0:
+            rx.lower_bound = -1000.0
+
+# optimize
+solution = model.optimize()
+print('growth_rate:', solution.objective_value)
+# optionally inspect fluxes
+# print(solution.fluxes[solution.fluxes.abs() > 1e-6].sort_values(ascending=False).head(50))
+
+2) Notes on the exchange IDs and uptake sign conventions
+- Cobra convention: uptake is a negative flux. So set lower_bound = -3.0 to allow uptake of 3 mmol/gDW/h.
+- Exchange reaction names in iJO1366 MAT files sometimes use parentheses (EX_name(e)) or underscore style (EX_name_e). The script above attempts multiple lookup methods.
+- Make sure your model contains the requested biomass objective id "BIOMASS_Ec_iJO1366_core_53p95M". If it does not, list biomass reactions and choose the correct one.
+
+3) What I would expect qualitatively from the solution
+- If 2ddglcn (2-dehydro-3-deoxy-D-gluconate or a related gluconate derivative) can be catabolized by E. coli in the iJO1366 model, flux should enter central carbon metabolism (via ED or glycolysis), produce pyruvate and acetyl-CoA, drive the TCA cycle and NADH formation, and consume O2 via oxidative phosphorylation. Biomass-producing reactions will carry flux.
+- Key active pathways: uptake of 2ddglcn, conversion to a glycolytic intermediate, pyruvate dehydrogenase, TCA cycle, ATP synthase, amino-acid precursor biosynthesis.
+- If the model lacks transport/assimilation reactions for 2ddglcn, growth_rate will be zero.
+
+4) Expected growth-rate numeric range (estimate)
+- With uptake constrained to 3 mmol/gDW/h, and under aerobic minimal conditions, many single-carbon or sugar-like substrates at that uptake rate typically give growth rates in the range ~0.1–0.6 h^-1 depending on how efficiently they feed central metabolism. For a gluconate-like substrate that feeds central metabolism efficiently, a plausible estimate is ~0.2–0.5 1/h.
+- This is only an estimate. The actual growth_rate for iJO1366 with EX_2ddglcn set to -3.0 may be inside or outside this range depending on model-specific transport/enzymatic stoichiometry and maintenance ATP assumptions.
+
+5) Output format you asked for
+- Once you run the script, you will get a single printed line like:
+growth_rate: 0.321456789
+- Please report that numeric value (units: 1/h).
+
+If you want, paste the model.optimize() output (the numeric objective value) here and I will interpret the flux distribution and map the active pathways back to the provided interpretation. If you prefer, I can also produce a ready-to-run notebook that prints the top fluxes and the key pathway fluxes for easier interpretation.

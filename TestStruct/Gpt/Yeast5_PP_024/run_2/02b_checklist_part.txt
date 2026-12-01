@@ -1,0 +1,129 @@
+
+
+# Experimental Plan — Phenotype Prediction (Saccharomyces cerevisiae BY4741)
+MODEL_NAME / model_name: iMM904
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Phenotype Prediction
+- Core Purpose: Predict cell phenotype (growth/no-growth) under the specified environmental and genetic perturbations.
+- Specific Objective (from user): Determine whether S. cerevisiae BY4741 can grow (biomass production) on minimal glucose aerobic medium lacking L-cysteine after single-gene knockout YLL027W, using FBA maximizing biomass.
+
+Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model selected: iMM904 (Yeast genome-scale metabolic model)
+- Rationale for selection:
+  * iMM904 is a widely used S. cerevisiae genome-scale model compatible with COBRA frameworks.
+  * Contains organism-specific metabolism and curated gene–protein–reaction (GPR) associations that enable gene knockout simulations.
+  * Publicly available in MATLAB .mat and SBML formats—compatible with COBRA Toolbox (MATLAB) and COBRApy (Python).
+- Advantages:
+  * Mature model for Saccharomyces cerevisiae enabling phenotype prediction and gene knockout in silico.
+  * Includes biomass reaction(s) suitable for growth maximization objectives.
+  * GPR rules allow mapping from gene IDs (systematic names like YLL027W) to reaction sets to disable for gene knockout simulations.
+
+Notes:
+- The user originally requested Yeast5; per review corrections we will use iMM904 and set model_name = 'iMM904'. If you must use Yeast5, provide the Yeast5 SBML/MAT file and we will adapt.
+
+Section 3: Parameter Configuration (Required / Completed per corrections)
+- Model file: iMM904 (user to provide iMM904.mat or use public standard)
+- Biomass reaction mapping:
+  * Primary plan: Use the model's default biomass reaction (detect automatically). If a specific ID is required and BIOMASS_SC5_notrace is missing, use model.objective or the canonical biomass reaction present in iMM904. The workflow will explicitly check for 'BIOMASS_SC5_notrace' and fall back to model.objective if absent.
+- Exchange (uptake) reactions and bounds:
+  * Glucose uptake: EX_glc__D_e lower bound = -10.0 mmol/gDW/h (set upper bound = 1000 or default positive)
+  * Oxygen uptake: EX_o2_e lower bound = -10.0 mmol/gDW/h
+  * L-cysteine (external) exchange: EX_cys__L_e lower bound = 0.0 (block uptake)
+  * Minimal medium: keep essential inorganic exchanges (NH4, Pi, SO4, K, Na, etc.) open at default bounds — user to confirm or accept model defaults
+- Growth-associated maintenance (GAM) / Non-growth ATP maintenance (NGAM): use model defaults in iMM904 unless user supplies experimental values.
+- Optimization objective: maximize biomass flux (explicit biomass reaction determined above)
+- Growth classification threshold: biomass_flux >= 0.001 => growth; biomass_flux < 0.001 => no-growth
+
+Section 4: Gene Knockout Application (Required / per corrections)
+- Target gene: YLL027W (user-specified)
+- Knockout method:
+  1) Inspect model.genes for presence of 'YLL027W'. If present, identify all reactions associated via GPRs.
+  2) If not present, attempt synonym mapping:
+     - Search gene identifiers and gene name fields for systematic names, standard names, and synonyms (e.g., S288C gene systematic ID YLL027W corresponds to a standard name — mapping required).
+     - If still unresolved, request user-provided mapping.
+  3) Apply KO by constraining to zero the flux bounds of all reactions whose GPR requires the knocked-out gene (i.e., reactions that become inactive after removing the gene per boolean evaluation of GPR).
+  4) Re-run FBA with these reaction bounds set to zero.
+- Implementation note: do not simply remove the gene string — use reaction disabling consistent with the model GPR logic (e.g., if reaction is catalyzed by multiple genes with OR, only disable if all required genes are knocked out; if AND relations exist, disable when any required partner is missing).
+
+Section 5: Algorithm / Analysis Methods (Optional but specified)
+- Primary algorithm: Flux Balance Analysis (FBA) maximizing biomass flux.
+- Secondary checks (recommended to report):
+  * FBA solver status and objective value
+  * Flux distribution (flux vector)
+  * Flux Variability Analysis (FVA) optionally to assess alternative flux patterns for biomass and cysteine production pathways
+  * SingleGeneDeletion or single-gene knockout sensitivity (if running multiple KOs)
+- Growth classification: as above using threshold 0.001
+
+Section 6: Mapping of Report Sections to Code Outputs (Optional)
+- Report section: Predicted growth phenotype (growth/no-growth)
+  * Code output: FBA objective_value (biomass flux). Classification rules apply.
+- Report section: Biomass flux numeric value and solver status
+  * Code output: solution.objective_value and solution.status
+- Report section: Reactions disabled by gene knockout
+  * Code output: list of reaction IDs whose bounds were set to zero, with associated GPRs
+- Report section: Exchange fluxes of interest (glucose, oxygen, cysteine)
+  * Code output: solution.fluxes for EX_glc__D_e, EX_o2_e, EX_cys__L_e
+- Report section: Model gene check and mapping
+  * Code output: presence/absence boolean for 'YLL027W', list of candidate model gene IDs if synonyms found
+- Report section: FVA results (optional)
+  * Code output: FVA ranges for biomass and key reactions
+
+Section 7: Routines / Exact Commands (to run locally)
+- High-level runnable steps to execute locally (COBRApy example — adapt to COBRA Toolbox as needed):
+  1) Load model (iMM904.mat / SBML)
+  2) Identify biomass reaction:
+     - if 'BIOMASS_SC5_notrace' in model.reactions: set objective to that ID
+     - else set objective = model.objective or identify canonical biomass reaction manually
+  3) Verify gene presence:
+     - search model.genes for 'YLL027W' and synonyms
+     - if not found, list candidate gene IDs for manual confirmation
+  4) Map gene -> reactions via model.genes.get_by_id or search reactions whose GPR contains the gene
+  5) Apply KO: for each affected reaction set lower_bound = 0 and upper_bound = 0
+  6) Set exchange bounds:
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -10.0
+     - model.reactions.get_by_id('EX_cys__L_e').lower_bound = 0.0
+     - Ensure other minimal media inorganic exchanges are open per model defaults
+  7) Run FBA (maximize biomass)
+  8) Inspect solution.objective_value and classify growth by threshold 0.001
+  9) Optionally run FVA and record flux ranges for key reactions
+
+- Notes on reaction IDs:
+  * If the model uses different exchange reaction IDs (e.g., EX_glc__D_e vs EX_glc__D_e_REV), inspect model.reactions for likely IDs and adapt bounds accordingly.
+
+Section 8: Expected Outputs and Interpretation
+- Primary numeric result: biomass flux value in mmol/gDW/h
+- Growth classification: growth if biomass_flux >= 0.001; otherwise no growth
+- Additional expected outputs: list of disabled reactions (and their stoichiometry), solver status, exchange fluxes for glucose/oxygen, FVA ranges (if requested)
+
+Section 9: Pending / Required Inputs from the User
+- Confirm preferred execution environment: COBRApy or COBRA Toolbox (MATLAB)
+- Provide iMM904 model file now OR confirm that the public iMM904 should be used locally
+- Confirm whether you want automatic synonym mapping for YLL027W (I will attempt; user must confirm mapping if ambiguous)
+- Confirm solver preference (GLPK, CPLEX, Gurobi) — optional
+
+Section 10: Troubleshooting & Edge Cases
+- If the model lacks a gene with ID YLL027W:
+  * Attempt automated mapping; if ambiguous, require user confirmation.
+  * If gene maps to multiple reactions with OR logic, KO may have limited effect — inspect GPR boolean logic.
+- If the biomass reaction is absent or named unexpectedly:
+  * Fallback to model.objective or ask user to provide explicit biomass ID.
+- If EX_cys__L_e is absent or has a different ID:
+  * Search exchange reactions for 'cys', 'cysteine', or metabolite id containing 'cys__L' and set its lower bound to 0.0.
+- If solver fails or returns infeasible:
+  * Check that at least essential exchanges are open; inspect NGAM/GAM settings; run diagnose for blocked reactions.
+
+Section 11: Final classification rule for the experiment
+- Growth phenotype determination:
+  * If biomass_flux (post-KO & constraints) >= 0.001 mmol/gDW/h => Phenotype = growth
+  * Else => Phenotype = no-growth
+
+References / Examples (for local execution):
+- I will include exact COBRApy and/or COBRA Toolbox commands in the final checklist once you confirm environment and whether you will provide the model file.
+
+End of checklist.
+
+--- End of SYSTEM CHECKLIST ---
+
+Next step: please answer the questions in Part 1 (preferred environment, model file availability, gene mapping preference, solver). Once I receive your answers I will finalize and produce the full runnable commands and a final assertion of predicted phenotype classification instructions.

@@ -1,0 +1,169 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected category: Pathway Analysis
+
+- Core Purpose:
+  Identify and analyze the TCA (tricarboxylic acid) cycle contribution to aerobic respiration and quantify pathway activity under M9-like minimal medium with glucose as carbon source.
+
+- Key Applications (as applied here):
+  * Identify contribution of TCA reactions to biomass-maximizing flux distribution
+  * Quantify pathway activity (sum|flux|, active reaction counts, normalized scores)
+  * Compare FBA, pFBA and FVA-derived robustness of TCA activity
+
+- Typical Outputs to produce:
+  * Predicted growth rate (mmol/gDW/h or 1/h)
+  * Flux vector (reaction fluxes at optimal biomass)
+  * TCA_Cycle pathway activity metrics: sum|flux|, number of active reactions, normalized activity score
+  * FVA ranges for TCA reactions and key adjacent reactions
+  * pFBA parsimonious flux vector (optional)
+  * Solver status and run metadata (GAM, NGAM, objective value)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260
+  - Validation: iAF1260 is on the list of valid models.
+  - Organism: Escherichia coli K-12 MG1655
+
+- Rationale for selection:
+  * iAF1260 is a well-established, curated genome-scale model of E. coli widely used for flux analyses and pathway-level studies.
+  * Contains a detailed representation of central carbon metabolism including the TCA cycle, respiratory chain and exchange reactions appropriate for simulating aerobic growth on glucose.
+  * Good community support and compatibility with COBRA frameworks (COBRApy, COBRA Toolbox), facilitating reproducible FBA/pFBA/FVA workflows.
+
+- Advantages of iAF1260 for this task:
+  * Comprehensive reaction and gene-reaction associations for central metabolism.
+  * Established biomass objective functions (including Ec_biomass_iAF1260_core_59p81M).
+  * Commonly used parameterization (GAM/NGAM values known or provided).
+  * Compatible reaction IDs for exchange fluxes (e.g., EX_glc__D_e, EX_o2_e), which simplifies the exact exchange-bounds settings required.
+
+Section 3: Parameter Configuration (Optional — populated because sufficient details provided)
+
+- Experimental conditions (user-provided):
+  * Organism: Escherichia coli K-12 MG1655
+  * Carbon source: glucose
+  * Oxygen availability: aerobic
+  * Medium type: M9-like minimal medium
+  * Temperature: 37°C (recorded as metadata; temperature is not directly used by standard FBA but saved in metadata)
+
+- Objective:
+  * Maximize biomass production
+  * Objective function name (explicit): Ec_biomass_iAF1260_core_59p81M
+  * Optimization method: FBA (primary); optional pFBA and FVA per user choice
+
+- Exchange flux bounds (explicit per Review Corrections):
+  * EX_glc__D_e = -10.0 mmol/gDW/h  (glucose uptake)
+  * EX_o2_e = -20.0 mmol/gDW/h     (oxygen uptake)
+
+- M9-like minimal medium inorganic/trace uptake (proposed bounds — confirm):
+  * EX_nh4_e = -1000.0 mmol/gDW/h  (ammonium uptake)
+  * EX_pi_e (phosphate) = -1000.0 mmol/gDW/h  (use model-specific ID if different)
+  * EX_so4_e = -1000.0 mmol/gDW/h  (sulfate uptake)
+  * EX_mg2_e = -1000.0 mmol/gDW/h  (magnesium uptake)
+  * Trace metals: allow according to model defaults (or set -1000 if you prefer explicit open uptake)
+
+  Note: I will match exchange IDs exactly to the model (e.g., EX_pi_e vs EX_p_i_e) by extracting IDs from iAF1260. Please confirm whether you prefer -1000 (effectively unlimited) or constrained bounds (e.g., -10) for these inorganics.
+
+- Maintenance parameters (run metadata — explicit):
+  * Growth-Associated Maintenance (GAM) = 59.81 (recorded)
+  * Non-Growth-Associated Maintenance (NGAM) = 8.39 (recorded)
+
+- Biomass objective setup:
+  * Load model iAF1260
+  * Confirm the biomass objective reaction Ec_biomass_iAF1260_core_59p81M is present and set as the model objective before optimization.
+
+Section 4: The Experimental Algorithms (Optional — included per user correction)
+
+- Planned algorithmic workflow (sequence):
+  1. Load iAF1260 model (COBRApy / equivalent)
+  2. Verify presence of Ec_biomass_iAF1260_core_59p81M; set it as the objective (maximize)
+  3. Set GAM = 59.81 and NGAM = 8.39 in model metadata or applicable reactions (if model encodes maintenance as ATP hydrolysis flux, set NGAM reaction lower/upper bounds accordingly)
+  4. Set exchange bounds explicitly:
+     - EX_glc__D_e = -10.0
+     - EX_o2_e = -20.0
+     - EX_nh4_e, EX_pi_e, EX_so4_e, EX_mg2_e = -1000.0 (or user-specified)
+  5. Run FBA maximizing biomass.
+  6. Validate solver solution (status optimal, objective value > 0).
+     - If growth = 0, check: (a) EX_glc__D_e and EX_o2_e are set correctly, (b) biomass objective exists, (c) essential nutrient uptakes allowed.
+  7. Optionally run pFBA to obtain parsimonious flux distribution (minimize total flux subject to optimal biomass).
+  8. Optionally run FVA to compute min/max allowable flux for each reaction at optimal biomass (or within a specified fraction of optimal, e.g., 99%).
+  9. Map reactions belonging to the TCA_Cycle using the model’s reaction IDs (extract from the model; if user provides a list, use that).
+  10. Compute pathway activity metrics for TCA_Cycle:
+      - sum_abs_flux = sum(|flux_i|) for reactions in TCA_Cycle
+      - active_reaction_count = number of TCA reactions with |flux| > threshold (e.g., 1e-6)
+      - normalized_activity_score = (sum_abs_flux) / (sum_abs_flux_all_pathways) or scaled per reaction count (specify metric variant)
+      - FVA ranges per TCA reaction
+      - pFBA fluxes per TCA reaction (if pFBA run)
+  11. Export results (flux vector, pFBA fluxes, FVA ranges, pathway activity report, solver log).
+
+- Algorithms to be used (explicit):
+  * FBA (linear programming) — required
+  * pFBA (parsimonious FBA) — optional, per user confirmation
+  * FVA (Flux Variability Analysis) — optional, per user confirmation
+  * (MOMA / ROOM not selected by default; can be added if desired)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Final report sections (mapped to code outputs):
+  1. Run metadata
+     - Model: iAF1260
+     - Biomass objective: Ec_biomass_iAF1260_core_59p81M
+     - GAM: 59.81, NGAM: 8.39
+     - Exchange bounds: EX_glc__D_e = -10, EX_o2_e = -20, list of inorganic bounds
+     - Solver and status
+     - Optimization method and tolerances
+     - (Source: run setup variables / log)
+  2. Optimization summary
+     - Solver status (optimal / infeasible / unbounded)
+     - Objective value (predicted growth rate)
+     - (Source: solver output)
+  3. Flux distribution (FBA)
+     - Full flux vector (reaction ID, flux)
+     - Highlight TCA reactions (reaction IDs from model)
+     - (Source: FBA solution object)
+  4. pFBA results (if run)
+     - Parsimonious flux vector
+     - Comparison to FBA fluxes
+     - (Source: pFBA solution)
+  5. FVA results (if run)
+     - Per-reaction min/max flux at optimal biomass (or near-optimal fraction)
+     - TCA reaction ranges highlighted
+     - (Source: FVA output)
+  6. Pathway activity summary (TCA_Cycle)
+     - TCA reaction list (model IDs)
+     - sum_abs_flux (FBA)
+     - active_reaction_count (thresholded)
+     - normalized_activity_score(s) (method used noted)
+     - FVA-supported robustness metrics (fraction of TCA reactions with non-zero ranges)
+     - (Source: computed metrics from flux vectors and FVA)
+  7. Diagnostics & checks
+     - If growth <= 0: check list that was run (EX_glc__D_e, EX_o2_e, biomass objective present)
+     - Warnings about any reactions in a pathway that are missing or have ambiguous mapping
+     - (Source: validation checks during run)
+
+Validation & Sanity Checks (explicit)
+- Confirm model load and biomass objective presence before optimization.
+- Confirm EX_glc__D_e and EX_o2_e exchange IDs and bounds are set as requested.
+- Confirm pathway mapping uses the model’s reaction IDs (automatic extraction with a fallback to ask the user for clarifications if any expected TCA reactions are missing).
+- Confirm solver returned "optimal" and predicted growth > 0. If growth == 0, the run will automatically suggest fixes (should be: verify exchanges and biomass objective).
+- Record GAM and NGAM in run metadata.
+
+Files / Exports to be produced (suggested)
+- Markdown report (human-readable) with embedded tables for fluxes and pathway metrics.
+- CSV files:
+  - fba_fluxes.csv (reaction_id, flux)
+  - pfba_fluxes.csv (if pFBA run)
+  - fva_ranges.csv (reaction_id, min, max)
+  - pathway_activity.csv (pathway_name, sum_abs_flux, active_reactions, normalized_score)
+- JSON metadata (model, bounds, GAM, NGAM, solver, objective)
+
+Pending confirmations from user (required to finalize):
+- Q3: Preferred solver?
+- Q4: Run pFBA and FVA? (Yes/No for each)
+- Q5: Use automatic extraction of TCA reaction IDs or provide custom mapping?
+- Q6: Confirm inorganic uptake bounds (-1000) or provide alternative values
+- Q8: Desired output formats (Markdown, CSV, JSON)
+
+Notes / Caveats
+- I cannot execute the solver here; I will prepare the complete reproducible protocol and code snippets (COBRApy recommended) that you or your compute environment can run. The plan includes explicit commands to set exchange bounds by the exact model IDs (EX_glc__D_e and EX_o2_e) and metadata values for GAM and NGAM.
+- Pathway mapping will use model reaction IDs extracted from iAF1260. If some TCA reactions are split or appear with alternative IDs, I will list them and ask your confirmation before finalizing mapping.
+
+End of checklist.

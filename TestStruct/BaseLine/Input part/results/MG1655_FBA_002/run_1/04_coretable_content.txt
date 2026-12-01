@@ -1,0 +1,78 @@
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- User-stated objective: Flux Balance Analysis (FBA)
+- Classification: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution under steady-state; maximize biomass objective
+  - Confirmed Key Applications: Calculate metabolic fluxes under optimal growth; predict growth rate and flux distribution under defined uptake constraints
+  - Typical Outputs: Flux vector (mmol/gDW/hr), growth rate (1/hr)
+- User confirmation required: confirm FBA classification (assumed confirmed by request)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260 (confirmed present in valid models list)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale (from user): model matches organism and task
+- Advantages of iAF1260 (recommended rationale to include in report):
+  - Well-curated genome-scale reconstruction for E. coli K-12 MG1655.
+  - Large coverage of metabolic reactions (~1,260 ORFs modeled) giving comprehensive central carbon, biosynthesis and energy metabolism representation.
+  - Widely used benchmark model for E. coli FBA studies — good community support and reproducibility.
+  - Compatible with COBRA/COBRApy; contains canonical ATP maintenance and biomass reactions enabling precise GAM/NGAM control.
+- Confirmation required: user confirm they accept iAF1260 (it is available and valid).
+
+Section 3: Parameter Configuration (Optional — filled because user provided parameters)
+- Medium/environment:
+  - Carbon source: glucose (EX_glc bound set to -11.0 mmol/gDW/hr)
+  - Oxygen: aerobic (EX_o2 bound set to -18.2 mmol/gDW/hr)
+  - Medium type: minimal (only essential exchange reactions open; user to confirm or provide explicit list)
+  - Temperature: 37°C (note: FBA normally not temperature-dependent; include as metadata)
+- Uptake constraints (explicit):
+  - EX_glc: lower bound = -11.0 mmol/gDW/hr (in COBRApy set reaction.lower_bound = -11.0)
+  - EX_o2: lower bound = -18.2 mmol/gDW/hr
+- Maintenance energy:
+  - GAM: 59.81 mmol ATP/gDW — to be implemented by adjusting biomass reaction ATP stoichiometry (confirm acceptance)
+  - NGAM: 8.39 mmol ATP/gDW/hr — to be implemented by setting ATP maintenance reaction (ATPM) lower bound to 8.39 (or -8.39 depending on solver sign conventions)
+- Forced-zero constraints:
+  - forced_zero_flux_count: 152
+  - forced_zero_flux_description: "152 reactions identified to be unavailable to the cell under glucose aerobic conditions"
+  - Action required: user must provide exact list of reaction IDs to set lower_bound=upper_bound=0. If not provided, user to confirm default action (see Q2 above).
+- Flux-split constraints:
+  - flux_split_ratios: {'NDH-1:NDH-2': '1:1', 'reaction_pairs': [['NADH10', 'NADH17pp'], ['NADH5', 'NADH16pp'], ['NADH9', 'NADH18pp']], 'description': '3 pairs of reactions with different quinone usage'}
+  - Action: Need exact reaction IDs as they appear in the model. Plan is to add linear constraints enforcing flux(r1) - flux(r2) = 0 for 1:1 ratio, or scaled equality for other ratios.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — objective: maximize Ec_biomass_iAF1260_core_59p81M
+- Solver: Default COBRApy solver (e.g., glpk/cplex/gurobi depending on user environment) — specify solver selection in runnable script.
+- Optional additional analyses recommended (not requested but suggested):
+  - Flux Variability Analysis (FVA) for robustness on flux ranges
+  - Reaction essentiality analysis (single gene knockouts) to complement FBA results
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section -> code output mapping:
+  - "Predicted growth rate" -> model.optimize().objective_value
+  - "Flux distribution" -> model.optimize().fluxes (pandas Series)
+  - "Constrained reactions (forced-zero list)" -> list of reactions set to 0 (check bounds)
+  - "Maintenance settings" -> biomass reaction stoichiometry modification (GAM) and ATPM lower bound (NGAM)
+  - "Flux-split constraints enforcement" -> model.problem.constraints showing equality constraints enforcing 1:1 ratios
+  - "Solver status and feasibility" -> solution.status and solution.problem (check for infeasible/unbounded)
+- Expected numerical result: growth_rate (to be computed upon execution). Currently pending execution.
+
+Implementation notes and next steps (actions required from user):
+- Confirm whether you want me to (A) produce a runnable COBRApy script you will run locally, or (B) attempt to run (not possible here) — choose A unless you will paste execution outputs back here.
+- Provide the exact list of 152 reaction IDs to force to zero, or confirm a default (I can provide a conservative default list to close non-essential exchanges/sinks if you allow).
+- Confirm the exact reaction IDs for the three NADH reaction pairs (are they exactly 'NADH10', 'NADH17pp', etc. in your model?) so I can add precise linear constraints.
+- Confirm whether to modify the biomass reaction stoichiometry to adjust GAM or whether you prefer to keep the biomass reaction as-is (if the model already encodes a different GAM).
+
+When you confirm the above, I will produce:
+- A complete, commented COBRApy script that:
+  - loads './downloads/iAF1260.mat'
+  - verifies objective reaction exists and sets it
+  - sets EX_glc and EX_o2 bounds
+  - sets NGAM via ATPM reaction bound
+  - modifies GAM by adjusting biomass ATP coefficient
+  - applies forced-zero reactions
+  - adds linear equality constraints for NDH-1:NDH-2 and the specified pairs
+  - runs model.optimize()
+  - saves growth rate and flux vector to CSV
+- Exact instructions on how to run the script and how to interpret outputs.
+
+Please reply with confirmations to Q1–Q3 and provide the forced-zero reaction list (or permission to use defaults).

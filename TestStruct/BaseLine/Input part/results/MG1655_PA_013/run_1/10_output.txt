@@ -1,0 +1,53 @@
+Summary answer
+- Prediction: Under aerobic minimal medium with glucose as the sole carbon source and biomass maximization, canonical gluconeogenesis will be effectively inactive (near-zero net flux through the dedicated gluconeogenic enzymes). The metabolic network will route carbon through glycolysis (EMP), the TCA cycle, the pentose phosphate pathway (for NADPH and precursor supply), and the respiratory chain — these will be the most active subsystems supporting growth.
+- Rationale: Cells growing on glucose synthesize triose/hexose phosphates by glycolysis in the glycolytic (catabolic) direction; gluconeogenesis (synthesis of hexoses from C3 or C2 substrates) is induced only when carbon sources do not directly feed upper glycolysis. Key gluconeogenic enzymes (e.g., PEP carboxykinase pckA, fructose-1,6-bisphosphatase fbp, PEP synthetase ppsA) are not required when glucose is abundant, so their net flux is expected to be ≈0 in an optimal biomass FBA solution.
+
+Expected flux-pattern details (what you should see when you run the model)
+- Biomass flux: nonzero and maximized.
+- Gluconeogenesis-specific reactions:
+  - Fructose-1,6-bisphosphatase (fbp): flux ≈ 0 (no net F1,6BP → F6P flow).
+  - PEP carboxykinase (pckA): flux ≈ 0 (no OAA → PEP flow for gluconeogenesis).
+  - PEP synthetase (ppsA): flux ≈ 0 (no pyruvate → PEP flow).
+- Shared or reversible reactions:
+  - Phosphoglucose isomerase (pgi) and aldolase (fba) are present and will carry flux, but in the glycolytic direction (glucose → triose phosphates), not in a net gluconeogenic direction.
+- Active subsystems (highest summed fluxes expected):
+  1. Glycolysis / sugar transport (glucose uptake via PTS or permease + glycolytic enzymes: ptsG/GLCpts, glk/pfkA/gapA/pgk/eno/pyk)
+  2. TCA cycle (gltA, acn, icd, sucAB, sdh, fum, mdh) for energy and precursors
+  3. Oxidative phosphorylation / respiratory chain (NADH dehydrogenase, cytochromes, ATP synthase) for ATP generation under aerobic growth
+  4. Pentose phosphate pathway (zwf/pgl/gnd and downstream reactions) to supply NADPH and pentose precursors
+  5. Biosynthetic subsystems (amino acid, nucleotide precursors) and transport reactions supplying ions and cofactors
+- Anaplerotic reactions: PEP carboxylase (ppc) or pyruvate carboxylase (if present) will show fluxes to refill TCA pool; note directionality is consistent with glycolytic input (PEP → OAA via ppc is commonly active).
+
+Recommended quantitative checks to confirm gluconeogenesis inactivity
+1. Flux-sum (pathway activity): sum(abs(fluxes[reactions_in_gluconeogenesis])). Expect a value close to zero (below a small threshold, e.g., 0.01 mmol/gDW/h).
+2. Signature reaction fluxes: inspect fluxes of fbp, pckA, ppsA specifically. If all are ≈0, gluconeogenesis is inactive.
+3. Flux variability analysis (FVA) on these reactions at optimal growth: if the minimum and maximum flux ranges include only near-zero values, the pathway is not operable under those constraints.
+4. Reaction knockouts: single deletions of fbp/pckA/ppsA should have negligible effect on growth rate on glucose (non-essential).
+5. Subsystem ranking: sum absolute flux per subsystem (group by reaction.annotation['subsystem'] or reaction.subsystem) to rank active pathways — glycolysis, TCA, PPP, and respiration should rank highest.
+
+Specific entities to inspect in iAF1260
+- Genes: pckA, fbp, ppsA, pgi, fbaA/fbaB; reaction IDs in iAF1260 may vary (search by gene-reaction associations or reaction names containing "fructose-1,6-bisphosphatase", "phosphoenolpyruvate carboxykinase", "phosphoenolpyruvate synthase"/"PPS", "phosphoglucose isomerase", "fructose-bisphosphate aldolase").
+- Transport: EX_glc__D_e (glucose exchange), PTS or permease reactions (ptsG/GLCpts).
+- Energy/respiration: NADH dehydrogenase(s), cytochrome oxidase(s) (cyo, cyd), ATP synthase (ATPS).
+
+Actionable protocol I recommend you run (if you want exact numbers)
+1. Load iAF1260 (local .mat), set objective to Ec_biomass_iAF1260_core_59p81M (or model default if that ID is not present).
+2. Set medium:
+   - Open minimal inorganic exchanges (NH4, Pi, SO4, H2O, CO2, H+ etc.).
+   - Enable glucose uptake (EX_glc__D_e) and oxygen uptake (EX_o2_e). Typical bounds: glucose LB = -10 mmol/gDW/h, oxygen LB = -20 mmol/gDW/h (or use model defaults).
+   - Close other carbon sources (set their exchange LB = 0).
+3. Run FBA: solution = model.optimize().
+4. Extract fluxes and compute:
+   - Growth rate = solution.objective_value.
+   - pathway_flux_sum = sum(abs(solution.fluxes[gluconeogenesis_reaction_list])).
+   - Inspect fluxes of fbp, pckA, ppsA, pgi, fbaA/B.
+5. Run FVA on gluconeogenesis reactions to get ranges.
+6. Optionally run single_reaction_deletion or single_gene_deletion on key gluconeogenesis genes to test essentiality.
+
+Interpretation guidance
+- If the pathway_flux_sum << 0.01 mmol/gDW/h and signature reactions are ≈0, classify gluconeogenesis as inactive under the given conditions.
+- If some gluconeogenesis reactions show non-zero flux, inspect whether those fluxes are due to reversibility of shared enzymes or if the model has alternate carbon fluxes (e.g., if model allows uptake of other gluconeogenic substrates or internal cycles that require reverse flux).
+- High fluxes in glycolysis, TCA, PPP and respiratory-chain reactions corroborate aerobic glucose catabolism supporting biomass.
+
+Concise conclusion
+- Under the stated conditions (glucose, aerobic, minimal, biomass maximization), gluconeogenesis should be essentially inactive. The most active pathways will be glycolysis, the TCA cycle, the pentose phosphate pathway, and oxidative phosphorylation. To confirm and quantify this for iAF1260, run the FBA and the simple checks recommended above (flux-sum for canonical gluconeogenic reactions, per-reaction FVA, and subsystem flux summation).

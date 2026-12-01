@@ -1,0 +1,67 @@
+Summary
+I can’t run the iAF1260 model from here, but I will (1) give the exact, ready-to-run COBRApy steps you need to reproduce the experiment on your machine (using the local ./downloads/iAF1260.mat file), (2) show how to extract the growth rate and the flux distribution, and (3) indicate a realistic expected growth-rate range and interpretation so you can verify the result.
+
+Exact code to run (copy & run locally)
+- Requires cobra (COBRApy) and scipy/io for MATLAB .mat model import. Save as a script or run in a Python REPL.
+
+import cobra
+
+# Load model from local .mat file
+model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+# Set objective
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# Prepare minimal aerobic medium with EX_glcr(e) as sole carbon source.
+# First close all exchange uptakes (set lower bound = 0) to create a clean minimal medium,
+# then open the exchanges required for growth (glycerate/glycolate/glycerol exchange id below must match model).
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# Allow uptake of glycerol/glycolate depending on reaction id in model
+# Common BiGG ids to try: 'EX_glcr_e' (as requested). If that id is absent, check model.reactions for similar ids.
+model.reactions.get_by_id('EX_glcr_e').lower_bound = -10.0   # allow glycerol/glcr uptake up to 10 mmol/gDW/hr
+
+# Allow oxygen uptake (aerobic)
+# Typical O2 uptake bound used in many FBA setups: -20 (mmol/gDW/hr). Make it sufficiently permissive for aerobic growth.
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# Provide essential inorganic nutrients for minimal medium (commonly required)
+# Set generous uptake bounds for these (or adjust to match your minimal medium)
+for essential in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_h_e','EX_ca2_e','EX_fe2_e']:
+    if essential in model.reactions:
+        model.reactions.get_by_id(essential).lower_bound = -1000.0
+
+# Run FBA
+solution = model.optimize()
+
+# Growth rate (1/h or per hour; COBRA uses 1/h if biomass is defined that way)
+growth_rate = solution.objective_value
+print('growth_rate =', growth_rate)
+
+# Optional: full flux distribution (sparse)
+# Print the top fluxes by absolute value
+fluxes = solution.fluxes
+print(fluxes[fluxes.abs() > 1e-6].sort_values(key=abs, ascending=False).head(40))
+
+How to interpret the output
+- The printed growth_rate is solution.objective_value. Units are model-specific but typically 1/h (per hour) when using biomass objective functions for E. coli.
+- The flux vector solution.fluxes gives predicted steady-state reaction rates (mmol/gDW/hr). Exchange reaction signs: negative for uptake, positive for secretion.
+
+Expected result (typical)
+- Because you did not specify uptake constraints in your request, I set sensible defaults above:
+  - EX_glcr_e lower bound = -10 mmol/gDW/hr (carbon-limited)
+  - EX_o2_e lower bound = -20 mmol/gDW/hr (aerobic)
+  - inorganic nutrients unconstrained (sufficient)
+- Under those typical bounds iAF1260 commonly gives a biomass rate in the range ~0.3–0.8 1/h on glycerol-like carbon sources. A plausible reference result is ~0.5–0.7 1/h. Exact value depends on:
+  - the model’s exact exchange reaction id and stoichiometry,
+  - the uptake bound(s) you choose for EX_glcr_e and O2,
+  - whether additional cofactors or uptake of trace metals are allowed.
+
+If you run the exact script above, you will get a numeric value printed as:
+growth_rate = <numeric_value>
+
+If you want, run the snippet and paste the printed growth_rate here and I will:
+- confirm it is sensible for iAF1260 on EX_glcr(e) aerobically on minimal medium,
+- provide the key fluxes (glycolysis, TCA, ATP synthase, oxygen uptake, uptake flux of EX_glcr_e),
+- explain any bottlenecks or how changing uptake bounds (e.g., EX_glcr_e from -10 to -20) will change growth.

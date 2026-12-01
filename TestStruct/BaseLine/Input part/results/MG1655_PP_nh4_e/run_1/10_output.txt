@@ -1,0 +1,38 @@
+Short answer
+- Under the stated conditions (minimal medium, aerobic, ammonia available as the sole specified nutrient, no carbon source specified) the iAF1260 model cannot produce biomass. Predicted phenotype: No growth (biomass flux = 0 < growth_threshold 0.01 1/hr).
+
+Reasoning
+- Biomass production requires a carbon source (carbon skeletons and energy) in addition to a nitrogen source. Ammonium (EX_nh4_e) supplies nitrogen but not carbon. With no uptake-enabled organic carbon exchange (e.g., glucose, acetate, glycerol) the network has no source of carbon to synthesize biomass precursors, so the biomass reaction cannot carry flux.
+- Oxygen availability (aerobic) and unlimited NH4 do not rescue growth in the absence of any carbon/organic substrate.
+
+Practical checks / reproducible steps you can run locally (COBRApy)
+1) Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2) Verify/set objective:
+   if 'Ec_biomass_iAF1260_core_59p81M' in model.reactions:
+       model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+   else:
+       # use model.objective or set to model.reactions.get_by_id('<default_biomass_id>')
+
+3) Ensure ammonia uptake is open:
+   model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000
+
+4) (Current user scenario) Do NOT open any carbon exchange reactions (leave defaults closed).
+   solution = model.optimize()
+   print(solution.status, solution.objective_value)
+
+   Interpretation: solution.objective_value will be 0 (or very near 0). Since 0 < 0.01 the phenotype = "No growth".
+
+If you want a growth-positive test (recommended)
+- Provide a carbon source. Example standard test:
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10   # enable glucose uptake
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20      # aerobic oxygen uptake
+  - model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000   # unlimited ammonia
+  - solution = model.optimize()
+
+  Interpretation: with a carbon source (e.g., glucose) and oxygen enabled the model normally yields a positive biomass flux well above 0.01 1/hr (i.e., viable growth). Exact growth rate depends on the uptake bounds you choose and the objective reaction present in the model.
+
+What I report
+- Under the experiment as stated (only ammonia specified as nutrient) the predicted growth phenotype is: No growth (biomass flux = 0, below threshold 0.01 1/hr).
+- To obtain a growth prediction you must specify a carbon source (I can re-run the analysis for glucose, acetate, or another carbon source if you tell me which one and the uptake bounds you want).

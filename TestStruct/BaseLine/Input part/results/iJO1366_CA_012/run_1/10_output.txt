@@ -1,0 +1,100 @@
+Summary
+- I cannot directly load or run the iJO1366 model in this chat environment, so I did not execute FBA here. Below I give (1) a reproducible, minimal workflow you can run locally on ./downloads/iJO1366.mat to obtain the requested results, (2) the expected qualitative and approximate quantitative effects of reducing oxygen availability from a moderate (aerobic) level to a minimal (near‑anaerobic) level on biomass and flux distribution, and (3) recommended post‑processing and interpretation steps (including which reactions/exchanges to inspect). If you want, I can run these steps for you if you permit code execution or provide the numeric outputs from a local run.
+
+Reproducible FBA workflow to run locally (Python / COBRApy)
+1) Load model and set objective:
+- model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # confirm this ID exists; otherwise set model.reactions[<id>].objective_coefficient = 1
+
+2) Set medium and uptake bounds (suggested minimal medium with glucose):
+- block alternative carbon sources (set their EX flux bounds to 0)
+- open inorganic exchanges as required (NH4, Pi, SO4, H2O, CO2, H+, Fe2/Fe3)
+- set glucose uptake: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # mmol/gDW/h (example)
+- baseline oxygen (moderate aerobic): model.reactions.get_by_id('EX_o2_e').lower_bound = -20  # example
+- test oxygen (minimal): set EX_o2_e.lower_bound = -1  # example
+
+3) Compute FBA for both conditions:
+- baseline_solution = model.optimize()
+- store baseline_growth = baseline_solution.objective_value
+- save baseline_fluxes = baseline_solution.fluxes.copy()
+
+- change oxygen bound to test value and re-optimize:
+- model.reactions.get_by_id('EX_o2_e').lower_bound = -1
+- test_solution = model.optimize()
+- test_growth = test_solution.objective_value
+- test_fluxes = test_solution.fluxes.copy()
+
+4) Compute quantitative comparisons:
+- percent_change_growth = 100 * (test_growth - baseline_growth) / baseline_growth
+- delta_flux = test_fluxes - baseline_fluxes
+- rank reactions by absolute(delta_flux) to find most shifted reactions
+- examine exchange fluxes: EX_glc__D_e, EX_o2_e, EX_co2_e, EX_ac_e, EX_for_e, EX_lac__D_e
+
+5) (Optional) FVA to assess alternative flux ranges:
+- run cobra.flux_analysis.flux_variability_analysis(model, model.reactions, fraction_of_optimum=0.99)
+
+Commands/printouts to include in report
+- Baseline biomass (mmol/gDW/h or 1/h depending on model)
+- Test biomass
+- Percent change in growth
+- Top 10 reactions with largest absolute Δflux (give reaction ID, name, baseline flux, test flux, Δflux)
+- Exchange flux report (EX_ reactions)
+- Short pathway interpretation (glycolysis, TCA, oxidative phosphorylation, fermentative routes)
+
+Expected qualitative effects when oxygen uptake is strongly reduced
+(These are mechanistic expectations for E. coli genome-scale models such as iJO1366; exact numbers must be obtained by running the model.)
+
+1) Growth rate (biomass objective)
+- Expect a significant decrease in maximum biomass flux when oxygen availability is strongly limited versus moderate aerobic conditions. Under aerobic conditions E. coli maximizes biomass using respiration; with minimal oxygen the cell relies more on substrate-level phosphorylation (fermentation) giving lower ATP yield per glucose and lower maximal growth rate.
+- Typical order of magnitude: aerobic growth rates on glucose in iJO1366 variants are often ~0.6–1.0 h−1 (model dependent); near‑anaerobic growth rates often drop to ~0.1–0.4 h−1. The precise drop depends on the oxygen bound and model settings.
+
+2) Central carbon metabolism shifts
+- Glycolytic flux (upper glycolysis, PFK, GAPDH, PGK, PYK) usually increases or remains high (to provide ATP and NADH) because more glucose must be consumed per unit biomass under low‑oxygen conditions.
+- Pyruvate branchpoint: flux will be rerouted away from pyruvate dehydrogenase (PDH) + full TCA toward fermentative pathways (pyruvate formate lyase, lactate dehydrogenase if present/allowed, or mixed acid fermentation).
+- TCA cycle and oxidative phosphorylation: substantial reductions in flux through TCA cycle enzymes (citrate synthase, isocitrate dehydrogenase, α‑ketoglutarate dehydrogenase) and electron transport chain complexes (NADH dehydrogenase, cytochrome oxidases) because the terminal electron acceptor (O2) is limited.
+
+3) Fermentation and secretion
+- Increased secretion of reduced fermentation products: acetate (EX_ac_e), formate (EX_for_e), ethanol (if modeled), and sometimes succinate and lactate, depending on model constraints. Acetate secretion (via Pta-AckA) commonly increases in microaerobic/anaerobic shifts.
+- CO2 production may decrease relative to aerobic (but glycolysis + pyruvate cleavage still generate CO2 via some routes); flux partitioning changes.
+
+4) Redox balancing
+- Increased flux through reactions that regenerate NAD+ (e.g., lactate dehydrogenase, alcohol dehydrogenase, formate production) or through fermentative pathways; decreased use of respiratory NADH oxidation.
+
+5) ATP budget and maintenance
+- ATP synthase flux via oxidative phosphorylation decreases; the cell compensates with increased glycolytic ATP production. Overall ATP yield per glucose drops, contributing to slower growth.
+
+Which reactions/exchanges to inspect first (high priority)
+- EX_o2_e (oxygen uptake) — verify bound changes
+- BIOMASS_Ec_iJO1366_core_53p95M — objective flux
+- EX_glc__D_e — glucose uptake flux (should equal set bound if uptake is limiting)
+- EX_ac_e, EX_for_e, EX_lac__D_e, EX_succ_e — fermentation products secretion
+- Reactions at pyruvate branchpoint: pyruvate dehydrogenase (pdh), pyruvate formate lyase (pfl), lactate dehydrogenase (ldh)
+- TCA core: citrate synthase (CS), isocitrate dehydrogenase (ICDH), α‑KG dehydrogenase (AKGDH)
+- OxPhos: NADH dehydrogenase(s), cytochrome oxidases, ATP synthase
+
+How to interpret the numeric outputs
+- Growth reduction: a large percent decrease (>30–50%) indicates oxygen is growth-limiting for biomass yield under given glucose supply. Smaller decreases (<10–20%) imply the model can partially sustain growth anaerobically or oxygen bound chosen is still adequate.
+- Top Δflux reactions indicate network rewiring. For example:
+  - Large negative Δflux in NADH dehydrogenase / cytochrome oxidase and ATP synthase → confirms reduced respiration.
+  - Large positive Δflux in pfl, ackA/pta, ldh → indicates increased fermentation.
+- Check if glucose uptake becomes limiting: if glucose uptake equals the set bound and biomass is lower, oxygen limitation is causing inefficient ATP generation. If glucose is not at capacity but growth still declines, other constraints or maintenance energy might be limiting.
+
+Suggested numerical thresholds and reporting format
+- Report absolute biomass flux and 95% confidence from FVA if run.
+- Use percent change in biomass (rounded to 1–2 decimal places).
+- List top 10 reactions by absolute Δflux; include subsystem annotation when available.
+- Include a small table of exchange fluxes (EX_glc__D_e, EX_o2_e, EX_co2_e, EX_ac_e, EX_for_e, EX_lac__D_e) baseline vs test vs Δ.
+
+Example of the concise results table to produce after you run it locally
+- Baseline (moderate O2): biomass = X (units), key exchanges: EX_glc__D_e = -10 (if uptake bound), EX_o2_e = -20, EX_ac_e = 0.12, EX_for_e = 0.00, EX_co2_e = 6.10
+- Test (minimal O2): biomass = Y, key exchanges: EX_glc__D_e = -10, EX_o2_e = -1, EX_ac_e = 1.8, EX_for_e = 0.9, EX_co2_e = 4.2
+- Percent change biomass = 100*(Y-X)/X = Z%
+
+(Above numbers are illustrative only — run the model to obtain exact figures.)
+
+Next steps I can take for you
+- If you want me to run the exact analysis on ./downloads/iJO1366.mat here, allow code/model execution and I will return the numeric baseline and test biomass fluxes, full flux vectors, ranked Δflux table, exchange flux summary, and an interpretation tied back to the expected effects listed above.
+- Alternatively, run the provided COBRApy commands locally and paste the objective values and top Δfluxes here; I will analyze and interpret them in detail.
+
+Bottom line (concise interpretation)
+- Reducing oxygen availability in iJO1366 while keeping glucose supply constant will generally reduce predicted biomass yield and rewire fluxes from respiration/TCA toward fermentative pathways, increasing secretion of reduced products (acetate, formate, etc.) and increasing glycolytic throughput. The magnitude of growth reduction and exact flux shifts must be determined by running FBA on the model file with the oxygen bounds you choose — the steps and outputs above will give you a complete, reproducible result set and interpretation.

@@ -1,0 +1,75 @@
+# Experimental Plan Checklist (filled from your request)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Classification: Phenotype Prediction
+  - Core Purpose: Predict cell phenotype (growth/non-growth) of E. coli K-12 MG1655 under specified environmental conditions.
+  - Key Applications (relevant): analyze effect of succinate as sole carbon source under aerobic minimal medium; determine viability under model constraints.
+  - Typical Outputs: predicted growth rate (biomass flux), condition-specific flux distribution, viability call (growth / no growth).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260 (confirmed valid model from available list)
+  - Model file (user-provided): ./downloads/iAF1260.mat
+  - Biomass objective specified: Ec_biomass_iAF1260_core_59p81M (user-specified; please confirm it exists in the model)
+- Advantages of using iAF1260 for E. coli K-12 MG1655:
+  - Well-established genome-scale reconstruction for E. coli with broad coverage of metabolic reactions and validated biomass definitions.
+  - Suitable for phenotype predictions on various carbon sources (including succinate) and for aerobic/anaerobic perturbations.
+  - Supported by COBRA toolbox / COBRApy workflows and widely used in literature, facilitating reproducibility.
+
+Section 3: Parameter Configuration (Optional — filled where specified)
+- Organism: Escherichia coli K-12 MG1655
+- Environment:
+  - Carbon source: succinate as sole carbon source (EX_succ(e))
+    - User-specified: "unlimited"
+    - Implementation (requires confirmation): EX_succ_e lower bound = -1000 (or other numeric). Please confirm numeric value.
+  - Oxygen availability: aerobic
+    - Implementation (requires confirmation): EX_o2_e lower bound = -1000 (or other numeric). Please confirm numeric value or a specific uptake rate.
+  - Medium type: minimal (assume M9-like minimal medium unless specified)
+    - Implementation (requires confirmation): allow inorganic nutrient exchanges (NH4, PO4, SO4, K, Na, Mg, Fe, H2O, H+, CO2) with permissive negative bounds (e.g., -1000); all other organic carbon sources closed (bounds = 0).
+- Maintenance parameters:
+  - Growth-associated and non-growth associated maintenance (GAM/NGAM): use model defaults unless you specify numerical values.
+- Growth threshold:
+  - growth_threshold = 0.01 1/hr (viability cutoff). Rule: biomass_flux >= 0.01 => viable growth.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+- Objective: maximize biomass objective function (Ec_biomass_iAF1260_core_59p81M)
+- Solver: use default COBRApy solver (e.g., glpk/cplex/gurobi depending on your setup)
+- Suggested additional analyses (optional):
+  - Flux Variability Analysis (FVA) to assess alternative flux ranges for biomass-supporting solutions.
+  - Single gene/reaction knockout scans to identify essential genes/reactions under succinate + aerobic minimal medium (if growth occurs).
+  - Sensitivity (robustness) on succinate uptake rate to find minimal uptake supporting growth.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and mapped code outputs:
+  - Predicted growth phenotype: model.optimize().objective_value (biomass flux). Compare to growth_threshold to report "viable" or "non-viable".
+  - Key exchange fluxes: fluxes for EX_succ_e and EX_o2_e from solution.fluxes (to confirm uptake is used).
+  - Supporting flux distribution: full flux vector solution.fluxes (for e.g., central carbon metabolism).
+  - If non-viable: identify blocked reactions, and check essential precursor synthesis pathways (e.g., amino acid biosynthesis) from flux analysis.
+  - Optional: FVA results => ranges for biomass and selected reactions.
+
+Suggested COBRApy commands (to run locally)
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Confirm biomass reaction present:
+  - 'Ec_biomass_iAF1260_core_59p81M' in [r.id for r in model.reactions]
+- Set exchange bounds (example defaults — confirm before running):
+  - model.reactions.get_by_id('EX_succ_e').lower_bound = -1000
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -1000
+  - # Close other carbon sources: set their EX_* lower_bounds = 0
+  - # Allow minimal medium inorganic nutrients (example):
+    - model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000
+    - model.reactions.get_by_id('EX_pi_e').lower_bound = -1000
+    - model.reactions.get_by_id('EX_so4_e').lower_bound = -1000
+- Set objective:
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- Run FBA:
+  - solution = model.optimize()
+  - biomass = solution.objective_value
+- Decide phenotype:
+  - viable = (biomass >= 0.01)
+- Inspect exchange fluxes:
+  - succ_flux = solution.fluxes['EX_succ_e']
+  - o2_flux = solution.fluxes['EX_o2_e']
+
+Next steps
+- Please confirm the items in Part 1 (exchange bound conventions; minimal medium composition; biomass ID) so I can finalize the plan and provide the exact run commands and the interpretation rule (biomass >= 0.01 => growth). If you want me to assume the numeric defaults (EX_succ_e and EX_o2_e = -1000; minimal inorganic nutrients open at -1000), say "Proceed with defaults" and I will finalize the plan accordingly.

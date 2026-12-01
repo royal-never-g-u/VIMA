@@ -1,0 +1,44 @@
+Summary conclusion (constraint_effect)
+- Changing oxygen_availability from aerobic (baseline) to anaerobic (test) on the Yeast5 model (BIOMASS_SC5_notrace objective, glucose minimal medium) is predicted to cause a loss or strong reduction of biomass production. In a strictly minimal medium with no extra supplements, the model becomes infeasible for growth (biomass flux → 0) under anaerobic conditions.
+- Mechanistic effect: O2 removal disables oxygen-dependent biosynthetic pathways (sterol and unsaturated fatty acid synthesis, some heme and sterol-linked reactions). These block essential biomass precursor production in Yeast5, so the BIOMASS_SC5_notrace reaction cannot be satisfied. Fluxes therefore re-route from respiration to fermentative pathways (ethanol, CO2, glycerol), oxidative phosphorylation and TCA fluxes go to (near) zero, and cytosolic NADH reoxidation is maintained by ethanol/glycerol production where feasible.
+
+Reasoning / steps taken (conceptual analysis)
+1. Define scenario
+   - Organism/model: Yeast5 (Saccharomyces cerevisiae)
+   - Medium: glucose minimal medium (no extra supplements specified)
+   - Objective: maximize BIOMASS_SC5_notrace (FBA)
+   - Constraint parameter: oxygen_availability: baseline = aerobic (O2 uptake allowed), test = anaerobic (O2 uptake set to 0)
+
+2. Key model structural facts (why this matters)
+   - Yeast requires molecular oxygen for biosynthesis of sterols and many unsaturated fatty acids (and for heme biosynthesis and some oxygenases). Many genome-scale S. cerevisiae biomass descriptions (including Yeast5 variants) include sterols / UFAs as essential biomass components.
+   - In vivo, S. cerevisiae can ferment glucose anaerobically only when the medium is supplemented with sterol and unsaturated fatty acids (or when precursors are available). Without these supplements the cells cannot build membranes and other essential components and cannot proliferate.
+   - Yeast5 encodes oxygen-dependent synthesis routes; removing oxygen therefore breaks paths to essential biomass precursors and typically makes the biomass reaction infeasible.
+
+3. Predicted FBA outcomes (aerobic vs anaerobic)
+   - Aerobic baseline:
+     - O2 uptake allowed → respiratory chain and TCA are active.
+     - High ATP yield per glucose; flux can be allocated to biomass synthesis → non-zero optimal biomass flux.
+     - Byproducts: relatively low ethanol production; CO2 mainly from TCA; low glycerol.
+   - Anaerobic test (strictly no O2, minimal medium, no sterol/oleate uptake):
+     - Oxygen-dependent biosyntheses blocked → key biomass precursors cannot be synthesised → biomass reaction infeasible (optimal biomass flux = 0).
+     - If solver still finds a feasible network state, it will show zero growth and glucose may be channeled to maintenance/fermentation reactions (ethanol, glycerol) but not to biomass.
+     - Internal flux signature if growth were possible: glycolytic flux high, pyruvate decarboxylase → alcohol dehydrogenase flux high (ethanol formation), glycerol-3-phosphate dehydrogenase flux increased for NADH reoxidation, TCA and oxidative phosphorylation fluxes ~0.
+
+4. Minimal interventions to restore anaerobic growth in the model
+   - Add uptake (exchange) reactions for sterols (ergosterol) and an unsaturated fatty acid source (e.g., oleate/Tween 80) and allow those to be imported from medium. With these supplements the oxygen-dependent biosynthesis requirement is bypassed and the model typically attains a positive anaerobic biomass flux (lower than aerobic).
+   - Alternative: allow a small nonzero O2 uptake (microaerobic) to permit biosynthesis; or modify the biomass composition to remove oxygen-dependent components (not biologically realistic).
+   - Expected effect of supplementation: positive but lower biomass flux compared to aerobic; flux distribution dominated by fermentation (ethanol and glycerol production), lower ATP per glucose.
+
+5. Diagnostic flux changes to inspect (recommended outputs if computing)
+   - Objective value (biomass flux) in aerobic vs anaerobic.
+   - Exchange fluxes: EX_glc(e), EX_o2(e), EX_etoh(e), EX_co2(e), EX_glyc(e).
+   - Key internal fluxes: pyruvate decarboxylase (PDC), alcohol dehydrogenase (ADH), glycerol-3-phosphate dehydrogenase (GPD), citrate synthase (TCA entry), complex IV / cytochrome oxidase (respiration).
+   - Reaction status: oxygen-dependent reactions that become blocked anaerobically (sterol desaturase, fatty acid desaturases, heme/oxygenase steps).
+
+Interpretation and biological relevance
+- The predicted constraint_effect (aerobic → anaerobic) aligns with known biology of S. cerevisiae CEN.PK: without sterol/unsat fatty acids supplied, true anaerobic growth on minimal glucose is not possible. The model therefore correctly captures the oxygen-dependence of membrane lipid and sterol synthesis required for growth.
+- Practically, to model laboratory anaerobic fermentations for S. cerevisiae one must either (a) supplement the medium in silico with sterol and unsaturated fatty acid uptake, or (b) allow limited O2 for biosynthesis (microaerobic), or (c) use a biomass formulation adapted for anaerobic growth.
+
+If you want, I can:
+- Provide the specific list of oxygen-dependent reactions in Yeast5 that block biomass under anaerobiosis.
+- Produce a runnable instruction list (model load, bounds to change, objective solve, flux reports) so you can execute the comparison and get quantitative flux and biomass values.

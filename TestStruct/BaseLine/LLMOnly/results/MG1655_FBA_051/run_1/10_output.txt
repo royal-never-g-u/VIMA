@@ -1,0 +1,68 @@
+I don’t have the ability to run code or load the local .mat file in your environment from here. I can, however, give the exact, runnable COBRApy commands and explain the steps you should run locally to get the precise growth_rate and flux distribution for iAF1260 with EX_rmn(e) as the sole carbon source under aerobic minimal conditions.
+
+Exact Python (COBRApy) script to run locally
+- Save as a .py and run in the same working directory that contains ./downloads/iAF1260.mat
+
+from cobra import io
+# load the MATLAB model file (provided path)
+model = io.load_matlab_model('./downloads/iAF1260.mat')
+
+# set objective
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# Ensure aerobic condition: allow O2 uptake (example bound: -20)
+# Reaction id might be 'EX_o2_e' or 'EX_o2(e)' — adapt if different in the model
+if 'EX_o2_e' in model.reactions:
+    model.reactions.EX_o2_e.lower_bound = -20.0
+elif 'EX_o2(e)' in model.reactions:
+    model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+else:
+    # print available O2 exchange ids to help debugging
+    print([r.id for r in model.reactions if 'o2' in r.id.lower() and 'ex' in r.id.lower()])
+
+# Set ribose exchange (carbon source). Common IDs: 'EX_rmn_e' or 'EX_rmn(e)'
+# Set lower_bound negative to permit uptake. Example: -10 mmol/gDW/hr
+if 'EX_rmn_e' in model.reactions:
+    model.reactions.EX_rmn_e.lower_bound = -10.0
+elif 'EX_rmn(e)' in model.reactions:
+    model.reactions.get_by_id('EX_rmn(e)').lower_bound = -10.0
+else:
+    print('EX_rmn exchange not found. Available carbon EX reactions:')
+    print([r.id for r in model.reactions if r.id.startswith('EX_')][:50])
+
+# Optionally close other carbon sources (recommended for minimal medium).
+# Example: set all EX_ reactions except essential salts, EX_rmn and EX_o2 to 0 uptake
+for rxn in model.exchanges:
+    if rxn.id not in ('EX_rmn_e', 'EX_rmn(e)', 'EX_o2_e', 'EX_o2(e)'):
+        # keep common inorganic exchanges open (H2O, H+, NH4, Pi, SO4, K, Na, etc.)
+        # adjust the list below to match model reaction ids you want to keep open
+        keep = {'EX_h2o_e','EX_h_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e'}
+        if rxn.id not in keep:
+            rxn.lower_bound = 0.0
+
+# Run FBA
+solution = model.optimize()
+
+# Report growth rate and core fluxes
+print('growth_rate =', solution.objective_value)
+# To inspect fluxes:
+# for r in model.reactions:
+#     if abs(solution.fluxes[r.id]) > 1e-6:
+#         print(r.id, solution.fluxes[r.id])
+
+What this returns and how to interpret
+- The printed line growth_rate = <value> will be the predicted growth rate (units: 1/h or 1/hr in these models).
+- solution.fluxes contains the full steady-state flux distribution you can inspect or export.
+
+Notes and recommendations
+- Reaction IDs can differ slightly between file formats: EX_rmn(e) vs EX_rmn_e. If get-by-id fails, list model.reactions to find the exact ID.
+- The chosen uptake bounds matter: I set EX_rmn to -10 and EX_o2 to -20 mmol/gDW/h as common examples. If your model uses different default exchange bounds, results will differ.
+- Minimal medium: ensure only inorganic salts and the chosen carbon source are open for uptake.
+- The objective Ec_biomass_iAF1260_core_59p81M is the biomass reaction you specified; make sure it exists in the loaded model.
+
+Qualitative expectation (biological interpretation)
+- EX_rmn(e) supplies ribose. Ribose catabolism feeds the pentose phosphate pathway and then glycolysis; it generally yields lower biomass than glucose on a per-mmol basis.
+- Under aerobic conditions, respiration will enable higher ATP yield and thus higher growth than anaerobic conditions, but exact growth_rate depends on allowed uptake rate of ribose and oxygen.
+- The FBA solution will show ribose uptake, flux through pentose phosphate pathway enzymes, and oxygen uptake supporting oxidative phosphorylation; biomass flux will be the maximum feasible under constraints.
+
+If you would like, paste the printed solution.objective_value that your run produces and I will help interpret it and the key fluxes (PPP, glycolysis, TCA, ATP synthase, acetate secretion, etc.). If you allow me to run the model in this environment, I can execute the analysis and return the exact growth_rate and flux distribution.

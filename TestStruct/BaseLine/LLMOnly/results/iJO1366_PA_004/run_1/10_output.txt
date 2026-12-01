@@ -1,0 +1,60 @@
+Summary of assumptions
+- Model: iJO1366 for E. coli K‑12 MG1655, objective = BIOMASS_Ec_iJO1366_core_53p95M (maximization).
+- Medium: minimal (typical M9-like), carbon source = glucose.
+- Aerobic conditions.
+- No bespoke uptake constraints provided → assume typical default bounds used in many iJO1366 workflows (e.g. glucose uptake ~10 mmol·gDW−1·h−1, O2 uptake sufficiently permissive). If you use different uptake limits, absolute flux numbers will change but qualitative pathway ranking is robust.
+
+High‑level outcome (qualitative)
+- Under aerobic, glucose‑minimal, biomass‑maximizing FBA, central carbon and energy metabolism focuses on: (1) high flux through glycolysis (EMP), (2) active TCA cycle, (3) active oxidative phosphorylation (ETC + ATP synthase) to regenerate NAD+ and produce most ATP, (4) the oxidative pentose phosphate pathway (oxPPP) at moderate flux to supply NADPH for biosynthesis, (5) biosynthetic pathways for amino acids/nucleotides drawing carbon from central metabolism, and (6) a variable acetate overflow flux (pta/ackA) if the glucose uptake rate drives overflow metabolism.
+- Oxidative phosphorylation is a major energetic route in the optimal solution: NADH (and some FADH2) produced by glycolysis→pyruvate→PDH→TCA is reoxidized by the respiratory chain; proton motive force drives ATP synthase to supply the ATP demand of growth. In short: oxidative phosphorylation carries large electron flux and supplies the bulk of ATP under these conditions.
+
+Expected pathway activity ranking (most → least active)
+1. Glycolysis (EMP pathway) — largest carbon throughput from glucose to pyruvate.
+2. TCA cycle — receives most acetyl‑CoA flux and supplies reducing equivalents (NADH, FADH2) and precursor metabolites.
+3. Oxidative phosphorylation (ETC + ATP synthase) — major NADH/FADH2 oxidation route and main ATP producer under aerobic growth.
+4. Pentose phosphate pathway (oxidative branch) — moderate flux to produce NADPH for biosynthesis and ribose‑5‑phosphate for nucleotide synthesis; non‑oxidative PPP shunts back to glycolysis.
+5. Biosynthetic pathways (amino acid, nucleotide, lipid precursors) — active according to biomass composition.
+6. Overflow/fermentation pathways (e.g., acetate production via phosphotransacetylase/acetate kinase) — may carry measurable flux depending on glucose uptake rate and oxygen availability; fermentative pathways (lactate, ethanol, formate) are generally inactive under fully aerobic conditions.
+
+Key reactions/components to inspect for oxidative phosphorylation activity
+- NADH dehydrogenases (complex I / NDH‑1 and NDH‑2): main entry points for electrons from NADH into ETC.
+- Succinate dehydrogenase (complex II): connects TCA to ETC (FADH2 electrons).
+- Terminal oxidases: cytochrome bo3 (cyoABCDE) typically predominates at high O2; cytochrome bd (cydAB) may be lower under high O2.
+- ATP synthase (FoF1 ATPase): major ATP formation reaction.
+- Acetate pathway: phosphotransacetylase (pta) and acetate kinase (ackA) for acetate secretion (sign of overflow).
+- Pentose phosphate enzymes (zwf, gnd) for NADPH generation.
+
+Qualitative flux relationships you should observe (normalized per mmol glucose uptake)
+- Glycolytic flux ≈ input glucose flux (upper and lower glycolysis match unless carbon is diverted).
+- PDH flux ≈ most pyruvate → acetyl‑CoA (aerobic); pyruvate oxidase / PFL are suppressed under aerobic conditions.
+- Citrate synthase and downstream TCA reactions carry a major fraction of acetyl‑CoA flux.
+- Total NADH production (from glycolysis, PDH, TCA) ≫ 0 and is reoxidized primarily by respiratory chain fluxes.
+- ATP generation: majority from oxidative phosphorylation (ETC → ATP synthase); substrate‑level ATP (glycolysis, TCA substrate steps) contributes a smaller fraction.
+- OxPPP flux is non‑zero and tuned to biosynthetic NADPH demand (often a significant fraction of upper glycolytic carbon is routed into the oxPPP in biomass‑optimized states).
+
+What to compute exactly (recommended checks to quantify pathway activity)
+- Optimize model for biomass (BIOMASS_Ec_iJO1366_core_53p95M) and record the optimal growth rate.
+- Extract the flux vector and inspect/record fluxes of the reactions listed above (NDH(s), SUCD (sdh), terminal oxidases, ATP synthase, zwf/gnd, pta/ackA, citrate synthase, pyruvate dehydrogenase).
+- Compute pathway sums: e.g., sum absolute fluxes for all glycolysis reactions, TCA reactions, PPP reactions, and oxidative phosphorylation reactions (all ETC complexes + ATP synthase). Compare these pathway totals and express as fractions of total carbon uptake or relative to each other.
+- Compute ATP production breakdown: estimate ATP produced by ATP synthase (stoichiometry: protons → ATP depends on model) vs substrate‑level ATP (glycolysis ATP generating steps and other substrate‑level producing reactions).
+- Compute NADH reoxidation flux: sum NADH oxidation reactions in ETC; compare to NADH production in central metabolism — this will show coupling strength.
+- Check exchange fluxes: CO2 production, O2 uptake, acetate secretion (EX_ac_e), and H2O/ proton balance to confirm respiratory activity.
+
+Interpretation and likely quantitative signatures (what you will probably observe)
+- Biomass flux near typical literature values for glucose aerobic growth in iJO1366 (on the order of ~0.6–1.0 h−1 when glucose uptake ≈10 mmol·gDW−1·h−1; exact value depends on uptake bounds).
+- High flux through ATP synthase and respiratory complexes. OxPhos supplies the majority (commonly >70%) of ATP required for biomass under aerobic growth on glucose.
+- Nonzero flux through oxPPP, sized to meet NADPH demands for biosynthesis; the oxPPP fraction often increases if biosynthetic NADPH needs are high.
+- Low or zero flux through anaerobic fermentation reactions (e.g., lactate dehydrogenase, formate production) and PFL under aerobic conditions.
+- Possible moderate acetate secretion if glucose uptake is high relative to respiratory capacity (overflow); this is visible as positive EX_ac_e flux.
+
+Concrete next steps you can run locally to obtain exact numbers
+- Load the iJO1366 model and run FBA maximizing BIOMASS_Ec_iJO1366_core_53p95M.
+- Inspect flux values of: PDH (pyruvate dehydrogenase), CS (citrate synthase), ACON, ICDH, AKGDH, SUCD (succinate dehydrogenase), zwf/gnd, NADH dehydrogenases (nuo / ndh), cyo/cyd terminal oxidases, ATP synthase (atp), pta and ackA, and key exchange fluxes (EX_glc__D_e, EX_o2_e, EX_co2_e, EX_ac_e).
+- Sum fluxes per pathway (glycolysis, PPP, TCA, oxidative phosphorylation) and compute percentages.
+
+Short conclusion (for pathway_name = "Oxidative Phosphorylation")
+- Oxidative phosphorylation is predicted to be highly active and essential for maximizing biomass under aerobic glucose minimal conditions: it oxidizes the bulk of NADH produced by central metabolism and supplies most ATP via ATP synthase. Thus the oxidative phosphorylation pathway will be among the top active pathways (together with glycolysis and TCA) in the FBA solution for BIOMASS_Ec_iJO1366_core_53p95M on glucose/aerobic minimal medium.
+
+If you want, I can provide:
+- a ready checklist of reaction IDs in iJO1366 to extract, or
+- a short snippet of commands (COBRApy style) to compute the pathway sums and ATP/NADH balances from the optimized solution so you can get exact numeric fluxes from your local model file. Which would you prefer?

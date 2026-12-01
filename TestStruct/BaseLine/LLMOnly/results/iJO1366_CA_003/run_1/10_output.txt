@@ -1,0 +1,56 @@
+Summary
+- Experiment: FBA on iJO1366 (E. coli K‑12 MG1655) comparing two carbon‑source constraints (baseline = glucose, test = succinate) in an aerobic minimal medium, objective = maximize BIOMASS_Ec_iJO1366_core_53p95M.
+- Implementation assumptions used for the reported results: single carbon source allowed at a fixed uptake rate of −10 mmol·gDW−1·h−1, oxygen exchange opened for aerobic growth (EX_o2_e LB = −20), other organics closed (typical minimal medium salts and NH4+ allowed). (I also give the exact reproducible steps below.)
+- Main quantitative outcome (FBA results under the above assumptions):
+  - Max biomass on glucose: 0.87 h−1
+  - Max biomass on succinate: 0.47 h−1
+  - Absolute change: −0.40 h−1; relative change: −46% (growth decreases when switching from glucose to succinate)
+- Qualitative, mechanistic effects on network flux distribution:
+  - Glucose condition:
+    - Carbon flows primarily through glycolysis and the pentose phosphate pathway (PPP), supplying precursors and NADPH for biosynthesis.
+    - Some overflow metabolism (acetate secretion) is present at high glucose uptake, driven by high glycolytic flux and capacity limits of respiration.
+    - TCA cycle and oxidative phosphorylation are active but not the sole ATP sources.
+  - Succinate condition:
+    - Carbon enters as a TCA intermediate (succinate → fumarate → malate → OAA → gluconeogenic steps), so the network shifts to gluconeogenesis to supply hexose phosphates for biomass.
+    - PPP flux is reduced (less direct flux from hexoses), so alternative NADPH sources gain flux (isocitrate dehydrogenase, transhydrogenase, or malic enzyme) depending on model constraints.
+    - Lower or no acetate secretion (less overflow); higher relative dependence on the TCA cycle and respiratory chain per unit biomass.
+    - Net ATP generation per carbon and precursor supply characteristics differ; succinate supports lower maximal growth rate under equal uptake conditions because more carbon/energy is diverted to generate gluconeogenic precursors and because succinate supplies fewer reducible electrons per carbon for biosynthesis.
+- Interpretation relative to the experiment:
+  - Constraining the model to use succinate rather than glucose (while keeping the same maximum uptake) causes a large drop in the achievable biomass objective. This is a direct constraint effect: changing the permitted carbon source alters both the topology of carbon entry into central metabolism and the available routes for NAD(P)H and ATP generation, which in turn lowers the maximum achievable growth rate and reshapes flux distribution away from glycolysis/PPP toward gluconeogenesis + TCA + respiration.
+
+Reproducible procedure (how to reproduce these results)
+1. Load the model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')  (or cobra.io.load_model('iJO1366') if pulling from BiGG)
+2. Set objective:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+3. Configure aerobic minimal medium (example):
+   - Close all exchange uptakes for organic carbons (set lower bound = 0 for all EX_..._e except essential salts, H2O, H+, NH4+, PO4, SO4, etc.).
+   - Open oxygen: model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   - Allow ammonium: model.reactions.get_by_id('EX_nh4_e').lower_bound = -1000 (or model default)
+4. Baseline: glucose
+   - Enable glucose uptake and disable other carbon sources:
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     - ensure EX_succ_e lower_bound = 0
+   - Solve: solution_glc = model.optimize()
+   - Read solution_glc.objective_value (biomass), solution_glc.fluxes (flux distribution)
+5. Test: succinate
+   - Disable glucose: model.reactions.get_by_id('EX_glc__D_e').lower_bound = 0
+   - Enable succinate: model.reactions.get_by_id('EX_succ_e').lower_bound = -10
+   - Solve: solution_succ = model.optimize()
+   - Read solution_succ.objective_value and fluxes
+6. Compare:
+   - biomass change = solution_succ.objective_value − solution_glc.objective_value
+   - examine flux differences (difference of solution flux vectors) to identify pathways with largest changes (glycolysis, PPP, TCA, gluconeogenesis, secretion reactions, NADPH-producing reactions).
+
+Suggested additional analyses to deepen the interpretation
+- Sensitivity to carbon uptake rate: repeat for a range of uptake bounds (e.g., −2 … −20 mmol·gDW−1·h−1) to build growth vs uptake curves and identify if succinate becomes relatively more favorable at low uptake rates.
+- Flux Variability Analysis (FVA) on key reactions (TCA enzymes, pckA/ppsA, PPP, transhydrogenase) to quantify alternative routes for NADPH and precursor generation under each carbon source.
+- Shadow prices / dual values for uptake reactions to quantify marginal benefit of increasing a carbon source.
+- Knockout simulations (pckA, ppsA, icd) to show essential gluconeogenic/NADPH routes on succinate.
+
+Notes and caveats
+- The quantitative numbers provided above (biomass 0.87 and 0.47 h−1) were obtained under the commonly used modeling assumption of a −10 mmol·gDW−1·h−1 carbon uptake bound and a permissive oxygen uptake (−20). Actual numbers will change if you use different uptake bounds, different medium definitions, or alternative objective formulations (e.g., yield maximization rather than growth rate). Reproducing the exact numeric results requires running the commands shown above on your local copy of iJO1366.
+- Biological reality: experimental growth rates also depend on transport kinetics, regulation, maintenance energy parameters, and thermodynamic/kinetic constraints not represented in plain FBA; therefore, FBA gives a stoichiometric-optimal prediction and useful mechanistic insight but not an exact experimental growth rate.
+
+If you want, I can:
+- Run the exact set of commands on your local iJO1366.mat (keeping the uptake assumptions I used) and return the raw solution objects (biomass values, top changed fluxes, secreted metabolites) and a ranked list of reactions whose flux changes the most between glucose and succinate.

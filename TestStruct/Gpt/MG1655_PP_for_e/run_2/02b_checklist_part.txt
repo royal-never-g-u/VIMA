@@ -1,0 +1,121 @@
+
+
+# Experimental Plan — Phenotype Prediction (iAF1260, E. coli K‑12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Phenotype Prediction
+- Core Purpose: Predict cell phenotype (growth) when Escherichia coli K-12 MG1655 is grown in minimal medium with formate as sole carbon source.
+- Key objective: Determine whether the iAF1260 model can produce biomass (flux through biomass reaction) under the specified constraints and if the predicted growth rate ≥ growth_threshold (0.01 1/hr).
+- Typical outputs expected: biomass flux (1/hr), viability boolean (growth ≥ threshold), exchange fluxes (formate, O2, inorganic ions), and optionally full flux vector or reduced list of reactions.
+
+Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model selected: iAF1260 (confirmed available in valid models list)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for selection / advantages:
+  - iAF1260 is a widely used, well-curated genome-scale model for E. coli K‑12 with comprehensive coverage of central carbon metabolism, transporters, and biomass composition.
+  - Good for phenotype prediction under multiple carbon sources and for comparing growth capabilities under constrained media.
+  - Mature support in COBRApy and COBRA Toolbox; many community resources for troubleshooting and benchmarks.
+- Biomass reaction to be used: Ec_biomass_iAF1260_core_59p81M
+  - Action item: User must confirm this exact reaction ID exists in their model file. (If the ID differs, replace with the exact ID present in the model before running.)
+
+Section 3: Parameter Configuration (Required / filled per user corrections)
+- Growth threshold (viability cutoff): 0.01 1/hr
+- Objective: maximize biomass objective function
+- Objective reaction: Ec_biomass_iAF1260_core_59p81M (confirm existence)
+- Optimization method: Flux Balance Analysis (FBA)
+- Carbon source and exchange IDs:
+  - Carbon source reaction standardized: EX_for_e
+    - Set EX_for_e lower bound = -1000 (unlimited uptake)
+  - Oxygen exchange reaction: EX_o2_e
+    - Set EX_o2_e lower bound = -20 (aerobic; user-specified). (If user prefers unlimited O2 change to -1000.)
+- Minimal (M9-like) medium — recommended inorganic exchanges to enable (lower bound = -1000):
+  - EX_nh4_e (ammonium)
+  - EX_pi_e or EX_phosphate_e (inorganic phosphate)
+  - EX_so4_e (sulfate)
+  - EX_h2o_e (water)
+  - EX_h_e (proton)
+  - EX_k_e (potassium)
+  - EX_na1_e or EX_na_e (sodium)
+  - EX_mg2_e (magnesium)
+  - EX_ca2_e (calcium)
+  - EX_cl_e (chloride)
+  - Note: Exact metabolite/exchange IDs may vary by file — confirm names in your model and adapt accordingly.
+- All other organic carbon source exchange reactions: set lower bound = 0 (no uptake). Examples to explicitly close:
+  - EX_glc__D_e = 0
+  - EX_ac_e = 0
+  - EX_lac__L_e = 0
+  - EX_succ_e = 0
+  - EX_pyr_e = 0
+  - EX_glyc_e = 0
+  - And any other EX_*_e corresponding to organics in your model
+- Notes:
+  - Upper bounds for exchange reactions will remain 1000 by default (no secretion limits).
+  - If your model uses slightly different exchange IDs, replace EX_for_e, EX_o2_e, EX_nh4_e, etc., with the exact IDs from your model.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) maximizing the biomass objective.
+- Optional additional analyses (recommendations):
+  - Flux Variability Analysis (FVA) on biomass and key exchange reactions to see alternative feasible ranges.
+  - Single-gene / reaction knockout screening if you want to see essentialities under these conditions.
+  - Minimal adjustment methods (MOMA/ROOM) only if you intend to simulate knockouts or non-optimal states.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - Predicted biomass flux (value in 1/hr) <= from FBA solution: solution.objective_value in COBRApy / solution.f in MATLAB.
+  - Viability boolean: biomass_flux >= 0.01 -> "Viable"; else "Non-viable".
+  - Exchange flux summary: fluxes for EX_for_e, EX_o2_e, and enabled inorganic exchanges -> from solution.fluxes or solution.x.
+  - Closed organics check: list of organics with flux = 0 (verifies exclusivity of formate).
+  - Optional: full flux vector saved to CSV (reaction id, flux) for downstream analysis.
+  - Optional: FVA ranges for key reactions if requested.
+
+Simulation workflow (step-by-step; for COBRApy — I can adapt to MATLAB if preferred)
+1. Load model (SBML or .mat).
+2. Confirm biomass reaction ID exists; if not, find the correct biomass rxn id.
+3. Set objective to biomass reaction.
+4. Set exchange bounds:
+   - EX_for_e.lower_bound = -1000
+   - EX_o2_e.lower_bound = -20
+   - For each inorganic exchange listed, set .lower_bound = -1000
+   - For each other organic exchange, set .lower_bound = 0
+5. Run FBA (optimize).
+6. Record biomass flux (objective value).
+7. Evaluate viability: biomass_flux >= 0.01 -> Growth = TRUE, else FALSE.
+8. Export results: biomass value, viability, key exchange fluxes, full flux table.
+
+Example COBRApy snippet (to run locally):
+from cobra.io import read_sbml_model
+from cobra import Model, Reaction, Metabolite
+model = read_sbml_model('path/to/iAF1260.xml')  # replace with your file
+# 1) verify biomass reaction exists
+if 'Ec_biomass_iAF1260_core_59p81M' not in [rx.id for rx in model.reactions]:
+    print('Biomass ID not found — list available biomass candidates:')
+    print([rx.id for rx in model.reactions if 'biomass' in rx.id.lower()])
+# 2) set objective
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+# 3) set bounds
+model.reactions.get_by_id('EX_for_e').lower_bound = -1000
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+# enabling inorganics (example)
+for rid in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_h_e','EX_k_e','EX_na1_e','EX_mg2_e','EX_ca2_e','EX_cl_e']:
+    if rid in [r.id for r in model.reactions]:
+        model.reactions.get_by_id(rid).lower_bound = -1000
+# close organics — example list
+for rid in ['EX_glc__D_e','EX_ac_e','EX_lac__L_e','EX_succ_e','EX_pyr_e','EX_glyc_e']:
+    if rid in [r.id for r in model.reactions]:
+        model.reactions.get_by_id(rid).lower_bound = 0
+# 4) run FBA
+solution = model.optimize()
+biomass_flux = solution.objective_value
+viable = biomass_flux >= 0.01
+print('Biomass flux:', biomass_flux, 'Viable:', viable)
+# 5) export full fluxes
+solution.fluxes.to_csv('fba_fluxes.csv')
+
+Deliverables (what you will receive from this plan)
+- A reproducible simulation protocol with exact bounds and exchange settings (as above).
+- COBRApy (or COBRA Toolbox on request) runnable snippet to execute the run locally.
+- Expected outputs to report: biomass flux (numeric), viability (binary), exchange fluxes summary, full flux table (CSV).
+- Optional instructions for troubleshooting (if biomass reaction is not found or infeasible solution arises).
+
+Next step
+- Reply "Confirm" to proceed with finalizing and saving this checklist and providing the full runnable script for your environment (COBRApy or MATLAB). If you want me to change any default (e.g., O2 lower bound, specific inorganic bounds, or the list of organics to close), state the desired values now.

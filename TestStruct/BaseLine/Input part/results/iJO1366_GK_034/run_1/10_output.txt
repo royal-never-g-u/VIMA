@@ -1,0 +1,119 @@
+I cannot run the iJO1366 model here, but I can (A) give you a ready-to-run COBRApy script that performs the requested single‑gene knockout (b3386) under minimal glucose aerobic conditions and (B) show how to interpret the results and produce the essentiality call. Run the script below on your machine (it uses the local .mat file you indicated: ./downloads/iJO1366.mat).
+
+Key decisions I used (please change if you prefer other values):
+- Medium: minimal, single carbon = D‑glucose
+- Glucose uptake: EX_glc__D_e lower_bound = -10 mmol·gDW^-1·h^-1
+- Oxygen uptake: EX_o2_e lower_bound = -20 mmol·gDW^-1·h^-1
+- Essentiality rule: KO growth < 1e-6 → essential. Also report relative growth ratio (KO/WT).
+
+Runnable COBRApy script (copy/paste and run in Python with cobra installed):
+
+from cobra import io
+from cobra.flux_analysis import single_gene_deletion
+from cobra.manipulation.delete import delete_model_genes
+import pandas as pd
+
+# 1) Load model (local .mat)
+model = io.load_matlab_model('./downloads/iJO1366.mat')  # adjust path if needed
+
+# 2) Check gene presence
+gene_id = 'b3386'
+if gene_id not in {g.id for g in model.genes}:
+    print(f"Gene {gene_id} not found in model.genes. Available gene IDs (sample):")
+    print(list(model.genes)[:20])  # inspect if needed
+    raise SystemExit("Gene not found. Check gene id or model annotation.")
+
+# 3) Set objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # ensure this reaction exists
+if model.objective.expression is None:
+    raise SystemExit("Objective reaction not found. Verify BIOMASS_Ec_iJO1366_core_53p95M exists in the model.")
+
+# 4) Configure minimal glucose aerobic medium
+# Close all uptake (set exchange lower bounds to 0), then open required ones
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# essential inorganic exchanges often allowed - adapt if your model already opens them
+inorganic = ['EX_h2o_e','EX_co2_e','EX_h_e','EX_nh4_e','EX_pi_e','EX_so4_e']
+for ex in inorganic:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# set glucose and oxygen uptakes
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+
+# 5) WT optimization
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print(f"WT growth (objective value): {wt_growth:.6g}")
+
+# 6) Single-gene deletion (FBA method) — returns growth for knockout
+deletion_df = single_gene_deletion(model, [gene_id], method='fba')  # DataFrame with 'growth'
+ko_growth = float(deletion_df.loc[gene_id, 'growth'])
+print(f"KO growth (single_gene_deletion): {ko_growth:.6g}")
+
+# 7) Alternative: compute full KO flux vector (so you can inspect flux changes)
+mko = model.copy()  # work on a copy
+delete_model_genes(mko, [gene_id])   # remove gene and adjust affected reactions
+ko_solution = mko.optimize()
+ko_fluxes = ko_solution.fluxes
+# Save fluxes if desired
+wt_solution.fluxes.to_csv('WT_fluxes_b3386.csv')
+ko_fluxes.to_csv('KO_fluxes_b3386.csv')
+
+# 8) Compute ratio and essentiality call
+growth_ratio = ko_growth / wt_growth if wt_growth > 0 else float('nan')
+essentiality_threshold = 1e-6
+if ko_growth < essentiality_threshold:
+    essential_call = 'essential'
+else:
+    essential_call = 'non-essential'
+print(f"Growth ratio KO/WT: {growth_ratio:.6g}")
+print(f"Essentiality call (KO growth < {essentiality_threshold}): {essential_call}")
+
+# 9) Optionally list reactions associated with the gene and flux changes
+gene_obj = model.genes.get_by_id(gene_id)
+associated_rxns = [r.id for r in gene_obj.reactions]
+print(f"Reactions associated with {gene_id}: {associated_rxns}")
+
+# compute flux changes and save
+flux_change = (wt_solution.fluxes - ko_fluxes).abs()
+flux_change = flux_change[flux_change > 1e-8].sort_values(ascending=False)
+flux_change.to_csv('flux_changes_b3386.csv')
+
+# 10) Save summary
+summary = pd.DataFrame([{
+    'gene_id': gene_id,
+    'WT_growth': wt_growth,
+    'KO_growth': ko_growth,
+    'growth_ratio': growth_ratio,
+    'essentiality': essential_call
+}])
+summary.to_csv('gene_deletion_summary_b3386.csv', index=False)
+print("Summary and flux files saved: gene_deletion_summary_b3386.csv, WT_fluxes_b3386.csv, KO_fluxes_b3386.csv, flux_changes_b3386.csv")
+
+How to interpret the outputs
+- WT_growth: objective value (mmol·gDW^-1·h^-1) for unmodified model under the specified medium.
+- KO_growth: objective after removing gene b3386 (via FBA gene-deletion rules).
+- Growth ratio: KO/WT. If WT growth is zero, ratio is not defined—investigate model setup.
+- Essentiality decision (as used above):
+  - If KO_growth < 1e-6 → call "essential" (no growth).
+  - Else → "non-essential". Optionally classify severe defects if growth_ratio < 0.10 (10% of WT).
+
+What the script saves
+- gene_deletion_summary_b3386.csv — gene, WT_growth, KO_growth, growth_ratio, essentiality.
+- WT_fluxes_b3386.csv, KO_fluxes_b3386.csv — full flux vectors for WT and KO.
+- flux_changes_b3386.csv — reactions with flux changes (magnitude), useful to see impacted pathways.
+
+Troubleshooting and notes
+- If gene b3386 is not found in model.genes, the script will stop. Use:
+    print([g.id for g in model.genes]) or search model.genes for synonyms/NCBI locus tags to find the correct id (some models use different locus tags or names).
+- If the biomass reaction ID differs in your MAT file, replace BIOMASS_Ec_iJO1366_core_53p95M with the correct biomass reaction id from model.reactions (print a list or inspect model.objective).
+- If you prefer different uptake rates (e.g., unlimited oxygen), set EX_o2_e.lower_bound = -1000.
+- The single_gene_deletion function uses gene–reaction boolean rules to determine which reactions are disabled; using delete_model_genes on a model copy gives you a KO flux vector you can inspect.
+
+If you want, I can:
+- Modify the script to use different uptake bounds or a different essentiality cutoff.
+- Provide a short sample interpretation template you can paste into a report to accompany the CSVs.
+- If you run the script and paste the numeric WT and KO growth values here, I will call essential/non-essential and list the most impacted reactions and pathways and relate them to the provided interpretation.

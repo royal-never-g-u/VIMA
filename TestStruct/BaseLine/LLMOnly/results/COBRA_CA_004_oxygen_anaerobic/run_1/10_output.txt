@@ -1,0 +1,56 @@
+Summary
+- Objective: maximize Biomass_Ecoli_core in the e_coli_core model under anaerobic minimal-glucose conditions.
+- Constraint applied: EX_o2_e uptake set to 0 mmol/gDW/hr (oxygen unavailable).
+- Primary effect: removal of O2 abolishes respiration (oxidative phosphorylation), lowers ATP yield per glucose and therefore reduces maximal biomass production; the network reroutes flux from respiration into fermentative pathways to reoxidize NADH and produce ATP substrate-level phosphorylation. Carbon is increasingly excreted as reduced fermentation products.
+
+Setup assumptions used for the qualitative analysis
+- Default e_coli_core bounds are assumed for all other reactions (notably glucose uptake left at its usual negative lower bound, typically -10 mmol/gDW/hr in the model).
+- Medium: minimal (only essential ions, ammonia, phosphate etc. available).
+- Temperature has no direct effect in common FBA implementations (no temperature-dependent kinetics used); thermodynamics not modified.
+
+Expected effects on objective (biomass)
+- Maximal biomass decreases relative to aerobic conditions. In typical e_coli_core behavior with glucose uptake ≈10 mmol/gDW/hr:
+  - Aerobic optimal growth ≈ 0.8–0.9 1/hr (model-dependent).
+  - Anaerobic optimal growth typically drops substantially (order of 30–60% reduction); the exact value depends on glucose uptake and reaction reversibilities in the specific model instance.
+- Reason: oxidative ATP generation via the electron transport chain is unavailable, so ATP must be supplied by substrate-level phosphorylation (glycolysis and acetate formation), which yields less ATP per glucose and forces excretion of partially oxidized carbon.
+
+Key pathway/flux re-distributions under EX_o2_e = 0
+1. Glycolysis (EMP) becomes the main route for carbon to generate ATP and pyruvate. Flux through glucose PTS and lower glycolysis increases relative to per-carbon respiratory flux.
+2. Pyruvate fate shifts from pyruvate dehydrogenase + complete TCA + respiration to fermentative branches:
+   - Pyruvate formate-lyase (PFL) active: pyruvate → acetyl-CoA + formate.
+   - Acetyl-CoA → acetate (via PTA/ACK) to produce ATP by substrate-level phosphorylation; acetate excretion increases.
+   - Acetyl-CoA → ethanol (via acetaldehyde dehydrogenase and alcohol dehydrogenase) to reoxidize NADH; ethanol secretion may increase.
+   - Lactate dehydrogenase may carry flux (pyruvate → lactate) to reoxidize NADH if present; lactate secretion can appear depending on model parameterization.
+   - Succinate can be produced via reductive branch reactions (partial TCA activity or fumarate reductase) depending on available electron acceptors and model scope.
+3. TCA cycle flux is strongly reduced and operates in a more branched or incomplete manner (reductive branches for biosynthetic precursors rather than full oxidation).
+4. Respiratory dehydrogenases and terminal oxidases carry zero flux (NADH dehydrogenase, cytochrome oxidases), and proton motive force–driven ATP synthase flux is minimal/zero for aerobic ATP production.
+5. NADH reoxidation is achieved by fermentative reduction steps (ethanol, lactate, succinate formation) rather than by the electron transport chain.
+
+Expected changes in exchange fluxes (qualitative)
+- EX_ac_e (acetate): increased secretion (major fermentation product).
+- EX_for_e (formate): increased secretion (from PFL).
+- EX_etoh_e (ethanol): increased secretion (NADH sink), model-dependent magnitude.
+- EX_lac__D_e (lactate): may increase if lactate dehydrogenase is available and favorable.
+- EX_succ_e (succinate): may increase moderately (reductive branch), depending on network.
+- EX_co2_e: increased CO2 release from glycolysis/pyruvate-processing steps.
+- EX_o2_e: zero (by constraint).
+
+Feasibility and alternative optima
+- The network remains feasible (biomass > 0) under anaerobic conditions in typical e_coli_core with a reasonable glucose uptake bound. However, the model typically admits multiple alternative optimal flux distributions that yield the same biomass while varying proportions of fermentation products (e.g., acetate vs ethanol vs lactate). This degeneracy is common because multiple pathways can reoxidize NADH with similar impact on biomass.
+- To quantify ambiguity, run Flux Variability Analysis (FVA) on key exchange and redox reactions to get min/max fluxes at optimal biomass; or perform flux sampling to see distribution of feasible solutions.
+
+Physiological interpretation
+- Absence of oxygen forces a shift from efficient respiratory ATP generation to less-efficient substrate-level phosphorylation; to maintain redox balance and ATP supply, E. coli diverts carbon into excreted reduced compounds (formate, ethanol, acetate, lactate). The decreased biomass production reflects the lower energetic efficiency and the need to excrete carbon that cannot be fully oxidized.
+- The stoichiometry of fermentation ensures NADH produced in glycolysis is reoxidized: e.g., 1 glucose → 2 pyruvate → (acetate + formate) + ATP or (ethanol) consuming NADH, etc. The net ATP/glucose falls, limiting biosynthetic capacity.
+
+Recommended follow-up analyses (to obtain precise quantitative results and uncertainties)
+- Run FBA with EX_o2_e set to 0 and record the Biomass_Ecoli_core flux (gives the exact maximal growth rate under the model’s current glucose uptake bound).
+- Perform FVA at the optimal biomass to determine ranges for EX_ac_e, EX_for_e, EX_etoh_e, EX_lac__D_e, and key internal reactions (PFL, PDH, PTA, ADH, LDH, fumarate reductase).
+- If you want to explore dependence on carbon availability, sweep glucose uptake (e.g., -1 to -20 mmol/gDW/hr) under anaerobic conditions and plot biomass and product secretion rates.
+- To simulate stricter minimal medium or other constraints (e.g., limiting phosphate or nitrogen), set corresponding exchange bounds and re-run FBA.
+- If seeking robustness: perform single or double gene knockouts (e.g., pfl or pta) to predict shifts in fermentation products and growth.
+
+Concise conclusion
+- Setting EX_o2_e = 0 in the e_coli_core model forces an anaerobic metabolic state with loss of respiratory ATP production, reduced maximal biomass, and rerouting of carbon flux into fermentative excreted products (acetate, formate, ethanol, lactate, succinate depending on model). The precise biomass reduction and flux magnitudes depend on the glucose uptake bound and on alternative optimal solutions; FVA or sampling is recommended to quantify ranges and ambiguities.
+
+If you want, I can: (a) run the exact simulation on the provided e_coli_core.mat and report numeric fluxes (biomass value and top exchange fluxes) and FVA ranges, or (b) provide the exact commands to run locally to reproduce the above analysis. Which would you prefer?

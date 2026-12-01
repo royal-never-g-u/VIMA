@@ -1,0 +1,100 @@
+Summary
+- I could not run the Yeast5 model here, so I provide: (A) a reproducible, minimal COBRApy protocol you can run to perform the exact FBA comparisons requested; (B) the expected qualitative and mechanistic effects of lowering nitrogen availability from "nitrogen_moderate" to "nitrogen_minimal" when maximizing BIOMASS_SC5_notrace on the Yeast5 model (Saccharomyces cerevisiae BY4741, glucose, aerobic, minimal medium); and (C) a recommended set of fluxes/reports to extract so you get precise numeric results and can relate them to biological interpretation.
+
+Reproducible protocol (COBRApy-style steps you can execute)
+1. Load model
+- load Yeast5 (model id on BiGG: "yeast5") with cobra.io.load_model('yeast5') or by downloading the XML and loading.
+
+2. Set medium (minimal, glucose carbon source, aerobic)
+- Set default bounds to 0 for all exchange reactions, then allow:
+  - EX_glc__D_e (or model-specific glucose exchange): lower bound = -10 mmol gDW^-1 h^-1 (example uptake)
+  - EX_o2_e : lower bound = -20 (sufficient aerobic supply)
+  - Set any required ions/metabolites for minimal medium (e.g., H2O, H+, K+, Na+, PO4, SO4, etc.) to typical unconstrained uptake (e.g., lower bound = -1000 or -10 as appropriate).
+  - Ensure BIOMASS_SC5_notrace is present and is the objective.
+
+3. Define nitrogen availability parameter and two conditions
+- Identify ammonium exchange reaction id (commonly EX_nh4_e). If model uses other nitrogen carriers (e.g., nitrate, amino acids), pick the biologically relevant one(s).
+- Baseline (nitrogen_moderate): EX_nh4_e lower bound = -5 mmol gDW^-1 h^-1 (example moderate N)
+- Test (nitrogen_minimal): EX_nh4_e lower bound = -0.5 mmol gDW^-1 h^-1 (example minimal N)
+  - (You can use other numeric values; the analysis logic below assumes moderate >> minimal.)
+
+4. Run FBA for each condition
+- Set model.objective = "BIOMASS_SC5_notrace"
+- model.optimize() for each N condition (after setting exchange bounds)
+
+5. Extract results
+- Objective value (growth rate; model.solution.objective_value)
+- Fluxes of interest (model.solution.fluxes) for:
+  - EX_glc__D_e (glucose uptake)
+  - EX_o2_e (oxygen uptake)
+  - EX_co2_e (CO2 secretion)
+  - EX_etoh_e (ethanol secretion)
+  - EX_glyc_e or reactions for glycerol/trehalose/glycogen if present (storage)
+  - Key central metabolism: PFK, PYK, PDH, citrate synthase (CS), isocitrate dehydrogenase (IDH)
+  - Amino-acid biosynthesis branchpoints (e.g., GLN synthetase (GLN1), ASN, ALA, aromatic AA precursors)
+  - ATP maintenance (ATPM)
+- Compute per-reaction percent change: (flux_test - flux_baseline) / |flux_baseline| * 100.
+
+6. Optional: Flux variability analysis (FVA) with objective fixed near optimum (e.g., 99%) to see alternative pathways.
+
+Example COBRApy commands (compact)
+- model = cobra.io.load_model('yeast5')
+- set exchange bounds as above (model.reactions.get_by_id('EX_nh4_e').lower_bound = -5, etc.)
+- model.objective = 'BIOMASS_SC5_notrace'
+- baseline_solution = model.optimize()
+- change EX_nh4_e.lower_bound = -0.5
+- test_solution = model.optimize()
+- extract fluxes and compare.
+
+Expected qualitative results and interpretation (constraint_effect)
+1. Biomass (objective) — primary expected effect
+- Lowering nitrogen availability (moderate → minimal) will reduce the maximum achievable biomass flux (growth rate). Rationale: nitrogen is limiting for protein and nucleotide synthesis; with less nitrogen incoming, the network cannot meet precursor demand for biomass even if carbon and oxygen are available.
+- Interpretation: The constraint_parameter = nitrogen_availability has a negative effect on the BIOMASS_SC5_notrace objective; biomass flux will drop (possibly sharply if N is strongly limiting). The magnitude depends on numeric bounds chosen for EX_nh4_e and on whether other nitrogen sources in the model are available.
+
+2. Carbon flux partitioning — expected rerouting under N-limitation
+- With growth limited by nitrogen (but glucose still abundant), excess carbon cannot be used for biomass (protein, nucleic acids). The model typically reallocates carbon into:
+  - Storage compounds (glycogen, trehalose) and/or lipid synthesis
+  - Fermentation products (ethanol) — in yeast this is likely if glucose uptake rate is high (Crabtree effect); under N-limitation yeast diverts more carbon to ethanol and other secreted metabolites
+  - Glycerol production may increase as a redox/overflow route
+- Interpretation: Reduced nitrogen forces excess carbon to overflow/excretion routes; thus flux through ethanol/glycerol/export reactions is expected to increase relative to baseline, unless glucose uptake itself is constrained down by regulatory assumptions.
+
+3. Central carbon metabolism and respiration
+- If oxygen remains unconstrained (aerobic), the cell can respire; but because biomass synthesis demand drops, flux through TCA and biosynthetic branches decreases. Depending on how glucose uptake is constrained, you may see:
+  - Decreased flux through amino-acid biosynthesis pathways
+  - Possibly increased ethanol secretion if growth is strongly N-limited and glucose uptake is high (overflow metabolism)
+  - ATP maintenance (non-growth ATP consumption) may represent a larger fraction of total ATP demand; fraction of flux devoted to maintenance increases
+- Interpretation: TCA-cycle and biosynthetic precursor fluxes linked to growth will decline; respiratory flux may decline proportionally.
+
+4. Amino-acid biosynthesis and nitrogen assimilation
+- Flux through ammonium assimilation reactions (e.g., GLN1, GLT1) and downstream amino-acid synthesis reactions will drop because of limited NH4 uptake. Some branched amino-acid biosynthesis reactions will be downregulated in flux solutions.
+- Interpretation: The network reduces flux through nitrogen-intensive biosynthetic pathways; precursors may accumulate or be channeled to other sinks.
+
+5. Possible non-linearities and threshold effects
+- If nitrogen uptake bound is above the threshold required to support near-maximal biomass, small reductions may have minimal effect until a threshold is crossed. Below that threshold (test condition), biomass may collapse rapidly.
+- Interpretation: Constraint_effect may be non-linear; compare absolute flux and percent change.
+
+Practical outputs to report (what to include in your result file)
+- Growth rate (biomass flux) baseline and test, absolute numbers and % change.
+- Exchange fluxes: EX_nh4_e, EX_glc__D_e, EX_o2_e, EX_co2_e, EX_etoh_e, EX_glyc_e (if present).
+- Selected intracellular fluxes: GLN1 (glutamine synthetase), GLT1 (glutamate synthase), PYK (pyruvate kinase), PDH, citrate synthase, IDH.
+- Top reactions (by absolute flux change) and list of reactions that go to zero / become active when N is minimal.
+- FVA results on biomass-correlated reactions (optional).
+
+Concrete hypothetical (illustrative) outcomes — example pattern (do not treat these as exact)
+- Baseline (NH4 = -5): biomass = ~0.30 h^-1
+- Test (NH4 = -0.5): biomass = ~0.05–0.10 h^-1 (≈70–85% drop)
+- EX_etoh_e: baseline 2 mmol/gDW/h → test 4 mmol/gDW/h (increase)
+- Flux through GLN1: baseline high → test very low or zero
+- TCA flux (CS): baseline moderate → test decreased
+These illustrate the expected qualitative pattern: large biomass decrease, decreased amino-acid biosynthesis fluxes, increased secretion/overflow fluxes.
+
+How to relate the conclusions back to the provided interpretation
+- Provided interpretation parameter: constraint_parameter = nitrogen_availability. The analysis shows that nitrogen_availability is a strong determinant of attainable biomass flux in Yeast5 under glucose/aerobic/minimal conditions. The baseline vs test comparison demonstrates the constraint_effect: decreasing nitrogen reduces growth and causes clear rerouting of fluxes (reduced biosynthesis, increased carbon overflow/excretion).
+- Baseline condition (nitrogen_moderate) supports substantial growth; test condition (nitrogen_minimal) constrains biomass and pushes carbon toward non-growth sinks. This exactly aligns with the interpreted effect of imposing a stricter nitrogen constraint on the network.
+
+If you want exact numeric results
+- Run the COBRApy protocol above on your machine (or send me the run outputs) and I will compare the two flux solutions, compute percent changes, and produce tables/plots of the reaction-level constraint effects and a ranked list of most affected reactions/pathways.
+
+If you want, I can also:
+- Provide a ready-to-run Python script that implements the above, computes differences, generates a ranked list and simple plots (biomass bar chart, volcano-style plot of flux changes).
+- Extend the analysis to FVA, shadow price (dual) analysis to quantify how much additional NH4 uptake would increase biomass (sensitivity), or mixed-integer approaches to simulate regulatory uptake changes.

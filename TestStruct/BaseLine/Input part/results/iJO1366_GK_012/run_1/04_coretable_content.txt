@@ -1,0 +1,85 @@
+# Experimental Plan — Metabolic Modeling Checklist (Markdown)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism.
+- Key Applications:
+  - Identify essential and non-essential genes for survival.
+  - Analyze the impact of gene knockout(s) on metabolite synthesis and growth.
+- Typical Outputs to be produced:
+  - Wild-type growth rate (biomass flux)
+  - Mutant (b1276 knockout) growth rate
+  - Absolute and relative growth of knockout vs wild-type
+  - Essentiality call (essential / non-essential) using a defined threshold
+- Use case for this run: Determine whether gene b1276 is essential in iJO1366 under aerobic glucose minimal medium at 37°C.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: iJO1366
+- Model availability check: iJO1366 is in the Valid Models list (supported).
+- Local model file (to be used): ./downloads/iJO1366.mat (user to confirm exact filename).
+- Advantages of iJO1366 for this experiment:
+  - Comprehensive genome-scale model for E. coli K-12 MG1655 with broad coverage of central metabolism and biomass formulation.
+  - Widely used and well-curated for gene essentiality and knockout simulations.
+  - Contains realistic biomass reaction(s), enabling robust growth-rate predictions under defined minimal media.
+  - Compatible with COBRApy and supports common analyses such as FBA, single-gene deletion, FVA.
+
+Section 3: Parameter Configuration (Optional — filled with provided info and defaults)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (informational; not directly used by stoichiometric FBA)
+- Biomass objective function (user-specified): BIOMASS_Ec_iJO1366_core_53p95M (to be verified to exist in model)
+- Uptake constraints (user: none specified). Proposed default bounds for reproducible minimal aerobic glucose medium (please confirm):
+  - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/hr
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/hr
+  - All other uptake EX_... lower bounds = 0 (no additional carbon sources)
+- Maintenance parameters:
+  - GAM/NGAM: use model defaults (no manual override unless user requests)
+- Notes / Pending confirmations:
+  - Confirm local file path ./downloads/iJO1366.mat
+  - Confirm gene ID mapping for "b1276" in the model
+  - Confirm uptake rate values or instruct to use defaults
+  - Confirm biomass reaction ID or allow the script to auto-identify
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+- Gene knockout implementation options:
+  - Use cobra.flux_analysis.single_gene_deletion (vectorized and reports growth for each gene)
+  - Or perform manual knockout via: model.genes.get_by_id('b1276').knock_out() followed by model.optimize()
+- Solver: default COBRApy solver (e.g., glpk, cplex, gurobi) — ensure an appropriate solver is installed locally.
+- Planned outputs:
+  - model.optimize() to obtain wild-type solution (growth rate)
+  - gene knockout simulation to obtain mutant growth rate
+  - optional: save flux distributions for both cases to CSV if requested
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections mapped to code outputs:
+  - “Wild-type growth rate” ← model.optimize().objective_value
+  - “Mutant growth rate (b1276 knockout)” ← knockout solution objective_value
+  - “Absolute change” ← mutant_growth - wildtype_growth
+  - “Relative growth (%)” ← 100 * mutant_growth / wildtype_growth (handle wildtype ≈ 0)
+  - “Essentiality call” ← based on threshold (see below)
+  - “Flux comparison” (optional) ← CSV files with reaction fluxes for wild-type and mutant
+- Essentiality decision rule (select and confirm one):
+  - Recommended default: essential if mutant_growth < max(1e-6, 0.01 * wildtype_growth)
+    - i.e., either absolute growth < 1e-6 OR relative growth < 1% → essential
+  - Alternatively: use 10% relative threshold (user preference)
+- Output format:
+  - Table with: gene id | wild-type growth | mutant growth | relative growth (%) | essential/non-essential
+  - Optionally attach flux CSVs and the model used (if permitted)
+
+Pending user confirmations / choices before producing final runnable script:
+- Confirm that ./downloads/iJO1366.mat is correct and accessible.
+- Confirm that "b1276" is the exact gene ID in the model (or request a small pre-check to list gene IDs).
+- Confirm uptake bounds to use (defaults suggested above or user-specified).
+- Confirm biomass reaction ID (BIOMASS_Ec_iJO1366_core_53p95M) exists or instruct auto-select default objective.
+- Confirm essentiality threshold (I recommend relative <1% + absolute <1e-6 numeric safeguard).
+- Indicate if you want flux distributions saved to CSV.
+
+Suggested next action (you can reply with one concise instruction):
+- Reply "Use defaults and produce script" — I will generate the full COBRApy script and precise run instructions that you can execute locally.
+- Or supply the confirmations/changes requested above.
+
+(End of checklist)

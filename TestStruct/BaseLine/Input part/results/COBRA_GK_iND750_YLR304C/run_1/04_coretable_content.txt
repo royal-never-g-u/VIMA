@@ -1,0 +1,94 @@
+(Experimental plan in Markdown)
+
+# Experimental Plan: Gene Knockout Analysis — iND750 (Saccharomyces cerevisiae S288C)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification: Gene Knockout Analysis
+- Core Purpose:
+  - Simulate the effect of the gene knockout YLR304C on cell growth and metabolism in the iND750 S. cerevisiae model
+- Key Applications for this experiment:
+  - Determine whether YLR304C is essential for growth under minimal glucose aerobic conditions
+  - Identify impact of the gene deletion on maximum biomass flux
+- Typical outputs expected:
+  - Wild-type growth rate (objective value)
+  - Knockout growth rate (objective value)
+  - Essentiality call (essential / non-essential) using defined thresholds
+- Decision rule (proposed):
+  - Primary: KO growth < 10% of WT growth → essential
+  - Secondary absolute check: KO growth < 1e-6 (near zero) → essential
+  - If KO growth ≥ 10% of WT → non-essential (but may be growth impaired)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iND750
+  - Model availability: Confirmed in supported model list
+  - Local file path suggested: ./downloads/iND750.mat
+  - COBRA load instruction (user will run locally): model = cobra.io.load_matlab_model('./downloads/iND750.mat')
+- Rationale for selection:
+  - iND750 is a curated genome-scale reconstruction for Saccharomyces cerevisiae S288C; it contains yeast-specific reactions and gene–protein–reaction (GPR) associations appropriate for gene knockout simulations.
+- Advantages of iND750:
+  - Yeast-specific metabolic coverage and curated biomass definitions
+  - GPR associations enable in-silico gene deletions via standard COBRA operations
+  - Widely used and interpretable results for essentiality analysis in S. cerevisiae
+
+Section 3: Parameter Configuration (Optional — filled with provided inputs and proposed defaults)
+- Experiment-specified parameters:
+  - Organism: Saccharomyces cerevisiae S288C
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 30°C (note: temperature is metadata; flux model does not directly use temperature unless kinetic constraints are added)
+- Uptake constraints (user did not provide numeric bounds). Proposed defaults for a reproducible run:
+  - Glucose uptake (EX_glc__D_e or model-specific glucose exchange): -10 mmol/gDW/h
+  - Oxygen uptake (EX_o2_e or model-specific O2 exchange): -20 mmol/gDW/h
+  - All other exchange uptakes set to 0 for minimal medium except model-default inorganic salts if present
+- Biomass objective:
+  - Requested objective expression: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+  - Note: The run will verify that both reaction IDs exist in the loaded model. If they are not present, the script will list biomass-like reactions for user selection.
+- Maintenance (GAM/NGAM):
+  - Not specified by user. The model's internal maintenance parameters will be used (iND750 typically includes GAM/NGAM in stoichiometry); explicit GAM/NGAM change requires user instruction.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) to be used:
+  - Flux Balance Analysis (FBA) — optimize the linear objective specified
+  - Single-gene knockout simulation (via deletion of gene YLR304C using COBRApy gene-deletion utilities)
+- Implementation notes:
+  - Use COBRApy's model optimization routine: solution = model.optimize()
+  - Implement gene deletion with delete_model_genes(model, ['YLR304C']) or with the single_gene_deletion utility
+  - Compare objective_value between WT and KO models
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  - "Model load and checks" → printed model summary, list of biomass reaction IDs (from model.reactions)
+  - "Wild-type FBA result" → solution.objective_value and flux vector (solution.fluxes)
+  - "KO (YLR304C) FBA result" → KO solution.objective_value and flux vector
+  - "Essentiality determination" → a textual call based on numeric comparison (KO growth relative to WT and absolute threshold)
+  - "Additional diagnostics" → reactions knocked-out by GPR propagation, flux differences, and optionally shadow prices or blocked reactions
+- Essentiality thresholds used:
+  - Relative threshold: KO_growth < 0.10 * WT_growth → essential
+  - Absolute threshold: KO_growth < 1e-6 → essential
+- Suggested table entries for report:
+  - WT growth (1 row)
+  - KO growth (1 row)
+  - Relative growth (KO/WT)
+  - Call (essential / non-essential)
+  - Notes on model assumptions (uptake bounds, objective selection)
+
+Practical runnable COBRApy protocol (to run locally)
+- Summary of steps that will be included in the runnable script:
+  1. Load model: cobra.io.load_matlab_model('./downloads/iND750.mat')
+  2. List biomass reactions (print any reactions with "BIOMASS" in ID/name) for confirmation
+  3. Set objective to the linear combination if both reactions present, or set to chosen biomass reaction
+  4. Set exchange bounds for glucose and oxygen as confirmed by user (defaults: glucose = -10, oxygen = -20)
+  5. Run WT FBA and record objective_value
+  6. Create a copy and delete gene YLR304C (delete_model_genes), then run FBA
+  7. Compare WT and KO growth and output essentiality call using thresholds
+- Example code (ready-to-run; run in your environment and paste back results if you want me to finalize interpretation). Note: if reaction IDs differ, adjust before running.
+
+Example (outline) code snippet you will run locally (COBRApy):
+- I will provide this exact script after you confirm the uptake-defaults and biomass reaction selection preference.
+
+Next steps for you:
+- Confirm the three items in the first part: biomass reaction IDs (or allow the script to list them), uptake bounds (use defaults or specify), and essentiality threshold (use relative 10% + absolute 1e-6 or other).
+- I will then output the final runnable script plus the completed checklist ready for your run, and I will explain how to interpret the numeric outputs.
+
+If you prefer I produce the runnable script immediately with default choices (glucose=-10, oxygen=-20 and 10% threshold), reply "Run with defaults" and I will attach the ready-to-run code and finalize the checklist.

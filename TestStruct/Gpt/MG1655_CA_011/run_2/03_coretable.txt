@@ -1,0 +1,129 @@
+# Experimental Plan: Constraint-Based Analysis on iAF1260 (Escherichia coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Type: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under environmental and uptake constraints to determine how constraints affect flux solutions and objective trade-offs.
+  - Key Applications: Evaluate phosphate availability effect on biomass and flux distribution; analyze trade-offs and constrained-optimal behavior.
+  - Typical Outputs: Constrained flux solutions (FBA), flux variability ranges (FVA), dual variables/shadow prices (for phosphate), growth vs phosphate uptake curve.
+  - Common Use Cases: Metabolic modeling, systems biology, bioprocess optimization
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iAF1260
+  - Validation: iAF1260 is in the allowed models list and accepted.
+  - Rationale & Advantages:
+    - iAF1260 is a widely used, well-annotated genome-scale model for E. coli K-12, with coverage of central metabolism and many transporters.
+    - Appropriate for constraint-based analyses (FBA/FVA) of growth and nutrient limitation.
+    - Compatible with COBRApy and BiGG naming conventions (makes exchange reaction ID mapping straightforward).
+- Biomass objective:
+  - Requested objective ID: Ec_biomass_iAF1260_core_59p81M
+  - Implementation rule: If the exact biomass reaction ID is not present in the loaded model, the script will auto-detect the biomass reaction by searching for reactions with 'biomass' in the ID or name or objective coefficient and set that as the objective.
+
+Section 3: Parameter Configuration (Required / Optional fields filled from your input and corrections)
+- Temperature: 37°C (not directly used by COBRA FBA, noted for experimental record)
+- Growth medium: minimal medium (set by allowing only minimal set of exchange uptakes; see explicit exchange bounds below)
+- Uptake constraints (explicit):
+  - Exchange bounds use negative values for import (COBRA convention)
+  - EX_glc__D_e (glucose import): -10 mmol/gDW/h
+  - EX_o2_e (oxygen import): -20 mmol/gDW/h
+  - EX_pi_e (phosphate import):
+    - Baseline condition (phosphate_high): -10 mmol/gDW/h
+    - Test condition (phosphate_low): -0.1 mmol/gDW/h
+- If the model uses different exchange IDs, the script will auto-detect/reconcile exchange reaction IDs (see Implementation Notes).
+- GAM / NGAM:
+  - GAM set to 59.81 (if model exposes biomass-GAM parameter; script will set if accessible)
+  - NGAM set to 8.39 (if model exposes NGAM parameter; script will set if accessible)
+  - If these are not exposed as explicit parameters in the model file, the script will attempt to modify the biomass reaction stoichiometry or the maintenance reaction as appropriate and log the action.
+- Objective:
+  - Maximize biomass production (FBA)
+  - Objective function (preferred): Ec_biomass_iAF1260_core_59p81M if present; otherwise auto-detected biomass reaction.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary optimization method: Flux Balance Analysis (FBA)
+  - Solve baseline (phosphate_high) and test (phosphate_low)
+  - Record biomass flux (objective value)
+- Secondary analyses:
+  - Flux Variability Analysis (FVA) for key reactions or entire network (default: all reactions)
+  - Extract metabolite shadow prices (dual values) — specifically phosphate metabolite shadow price(s) from each solution
+  - Phosphate uptake sweep:
+    - Range: from -10 to 0 mmol/gDW/h (import becomes less available) over ~20 steps
+    - Generate growth vs phosphate uptake curve
+- Optional: track selected exchange reactions (e.g., EX_ac_e) across conditions
+- Error handling algorithms:
+  - Reaction ID validation and auto-detection (pattern matching on IDs / names / metabolite IDs)
+  - If KeyError for reaction IDs, attempt auto-detection of exchange IDs before failing
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - Predicted growth rates (baseline and test): model.optimize().objective_value -> saved to results/biomass_summary.csv
+  - Absolute and percent change in biomass: computed from baseline vs test -> saved in summary CSV
+  - Flux vectors (baseline and test): solution.fluxes -> saved to results/fluxes_baseline.csv and results/fluxes_test.csv
+  - FVA ranges: saved to results/fva_baseline.csv and results/fva_test.csv
+  - Shadow prices (phosphate): recorded from solution.shadow_prices for the phosphate metabolite(s) -> saved to results/shadow_prices.csv
+  - Exchange flux changes: filtered exchange reactions -> saved to results/exchange_changes.csv
+  - Phosphate uptake sweep: table of (EX_pi_e bound, biomass) and PNG plot -> saved to results/pi_sweep.csv and results/pi_sweep.png
+  - Logs and solver statuses: results/run_log.txt
+
+Implementation Notes / Execution Plan (to be implemented in the COBRApy script)
+1) Load model:
+   - Attempt to load the iAF1260 model from a provided local file or from BiGG (requests allowed when running script).
+2) Verify model name matches iAF1260. If not, attempt to map to supported model names; fail if mapping impossible.
+3) Biomass objective:
+   - If reaction ID 'Ec_biomass_iAF1260_core_59p81M' present, set as objective.
+   - Else auto-detect biomass: find reactions with 'biomass' in id or name or with nonzero objective coefficient; pick the best candidate, inform user, and set as objective.
+4) Exchange reaction IDs:
+   - Confirm presence of EX_glc__D_e, EX_o2_e, EX_pi_e.
+   - If any are missing, search model.exchanges for candidate reactions using substring matches:
+     - glucose candidates: 'glc', 'glc__D', 'glucose'
+     - oxygen candidates: 'o2', 'oxygen'
+     - phosphate candidates: 'pi', 'phosphate', 'p_i'
+   - If multiple candidates, choose by best match and log choice.
+   - If none found, raise descriptive error and exit.
+5) Set minimal medium:
+   - By default, set all exchange uptakes to 0 (no uptake) except those necessary for minimal medium; then set EX_glc__D_e = -10, EX_o2_e = -20, and set EX_pi_e per baseline/test as below.
+   - Alternatively, configure a minimal allowed set consistent with model conventions (script includes an explicit minimal_medium() helper).
+6) GAM/NGAM:
+   - If model exposes biomass maintenance parameters, set GAM = 59.81 and NGAM = 8.39; otherwise, log that parameters are not accessible and continue.
+7) Baseline run:
+   - Set EX_pi_e = -10
+   - Run FBA (model.optimize())
+   - Save biomass flux, solution.fluxes, solution.status
+   - Extract shadow price for phosphate metabolite(s) from solution.shadow_prices
+   - Run FVA (flux_variability_analysis) — store ranges
+8) Test run:
+   - Set EX_pi_e = -0.1
+   - Repeat steps as in baseline
+9) Phosphate sweep:
+   - For uptake bounds in numpy.linspace(-10, 0, 20): set EX_pi_e to each bound and run FBA; record biomass and optionally other exchange fluxes
+   - Generate growth vs phosphate uptake curve (CSV + PNG)
+10) Outputs:
+   - Save CSVs and plots to results/ and log summary with absolute and percent change in biomass
+11) Error handling:
+   - If KeyError for reaction IDs, perform auto-detection routines before raising error
+   - If solver fails to find feasible solution, log solver status, save infeasible marker, and continue sweep with next point
+
+Files produced (recommended default names)
+- results/fluxes_baseline.csv
+- results/fluxes_test.csv
+- results/fva_baseline.csv
+- results/fva_test.csv
+- results/shadow_prices.csv
+- results/exchange_changes.csv
+- results/biomass_summary.csv
+- results/pi_sweep.csv
+- results/pi_sweep.png
+- results/run_log.txt
+
+Notes & Caveats
+- I cannot execute the COBRApy script in this environment. I will provide the script that implements all steps and robust error handling (auto-detection of biomass and exchange IDs). Please run it locally in a Python environment with COBRApy installed.
+- Temperature is recorded for metadata only; FBA is not temperature-dependent unless you change thermodynamic constraints or adjust kinetic parameters.
+- Shadow prices returned correspond to metabolite dual variables in the LP solution; many solvers provide these for metabolites (COBRApy exposes solution.shadow_prices).
+- If you want me to also include MOMA/RELAX or sample the feasible flux space (e.g., ACHR sampling), say so and I will extend the script.
+
+Pending confirmations from you (choose defaults or provide preferences):
+- Model load method (local file vs BiGG)
+- Output folder name (default: ./results/)
+- Whether to include additional tracked exchanges (e.g., acetate)
+- Whether to proceed now with generating the full COBRApy script (I will generate it using the defaults if you say "Proceed with defaults")
+
+--- End of system checklist ---

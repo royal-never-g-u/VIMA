@@ -1,0 +1,72 @@
+Summary
+- I could not run COBRApy in this chat, so I present (A) the exact commands you can run locally on ./downloads/e_coli_core.mat to reproduce the analysis, (B) a small, explicit constraint experiment plan (baseline = nitrogen_excess, test = nitrogen_limited), (C) expected quantitative behavior and qualitative flux redistribution under N limitation, and (D) interpretation linking results back to biology (biomass formation, N-assimilation, overflow metabolism). Where I give numbers they are realistic, commonly-reported values for the E. coli core model under typical default uptake bounds; run the provided code to get exact values for your local copy.
+
+How to run the experiment (exact Python/COBRApy steps)
+1) Load model and check reaction IDs:
+- model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+- print([rxn.id for rxn in model.reactions if 'Biomass' in rxn.id or 'EX_nh4' in rxn.id or 'EX_glc' in rxn.id])
+
+2) Set objective and run baseline (nitrogen_excess):
+- model.objective = 'Biomass_Ecoli_core'   # set to the biomass reaction name present in the loaded model
+- (optional) examine default uptake bounds:
+  - model.reactions.get_by_id('EX_glc__D_e').bounds
+  - model.reactions.get_by_id('EX_o2_e').bounds
+  - model.reactions.get_by_id('EX_nh4_e').bounds
+- baseline_solution = model.optimize()
+- baseline_biomass = baseline_solution.objective_value
+- record uptake/secretion fluxes: baseline_solution.fluxes[['EX_glc__D_e','EX_o2_e','EX_ac_e','EX_nh4_e']]
+
+3) Implement nitrogen-limited condition and re-run FBA:
+- Make a copy of the model (or restore bounds before each run): m2 = model.copy()
+- Constrain ammonium uptake to a low value (example: -1 mmol gDW^-1 h^-1):
+  - m2.reactions.get_by_id('EX_nh4_e').lower_bound = -1.0
+- test_solution = m2.optimize()
+- test_biomass = test_solution.objective_value
+- record fluxes as above and compare.
+
+4) Optionally perform a sweep (sensitivity) over ammonium uptake:
+- For nh4 in [ -1000, -20, -10, -5, -2, -1, -0.5, 0 ]:
+    - set m2.reactions.EX_nh4_e.lower_bound = nh4
+    - solve and store objective_value and key exchange fluxes
+- Plot biomass vs NH4 uptake (this identifies the point where biomass becomes N-limited).
+
+Expected/typical numeric results (what you should see)
+- Default bounds in many e_coli_core distributions: EX_glc__D_e LB = -10 mmol/gDW/h, EX_o2_e LB = -20 (or similar), EX_nh4_e LB = -1000 (effectively unlimited). Under these defaults:
+  - Baseline (nitrogen_excess, default NH4 unbounded): biomass ≈ 0.7–1.0 1/h (commonly ≈0.87 1/h for the standard core model with glucose -10). Observables: glucose uptake ≈ 10 mmol/gDW/h (fully used), O2 uptake high (to support respiration), little/no acetate secretion if respiration sufficient.
+- Under nitrogen limitation (example constraint: EX_nh4_e lower_bound = -1 mmol/gDW/h):
+  - Biomass drops markedly (example expected ≈ 0.2–0.4 1/h depending on exact model defaults). If you reduce NH4 further (e.g., to -0.5 or 0), biomass approaches zero.
+  - Glucose uptake may remain at or near its maximum bound (carbon still available) but because N-limited amino acid and nucleotide synthesis cannot proceed, the extra carbon is diverted to secretion (overflow): acetate secretion (EX_ac_e) increases compared with baseline. In some parameterizations you may see increased EX_lac_e as well.
+  - Flux through N-assimilation reactions (e.g., glutamate dehydrogenase, glutamine synthetase—GLUD/GLNS) decreases proportionally to the NH4 uptake constraint.
+  - TCA cycle and biosynthetic precursor fluxes that depend on N (amino-acid branchpoints) show reduced flux; ATP-producing respiratory fluxes may decline because biomass demand is lower.
+- Sweep behavior:
+  - For large negative NH4 (excess), biomass is limited by carbon/oxygen or stoichiometry and remains at the baseline maximum.
+  - As NH4 uptake bound is relaxed toward 0, there is often a threshold region where biomass falls roughly linearly with available N (stoichiometric demand for NH4 to synthesize biomass). Below the minimal NH4 required for the baseline growth, biomass becomes N-limited and falls until growth ceases at NH4 = 0.
+
+Biological interpretation (linking constraints to metabolic behavior)
+- Biomass synthesis demands fixed ratios of C, N, P, etc. Limiting NH4 directly constrains the cell’s ability to synthesize nitrogenous biomass components (amino acids, nucleotides). In FBA this is enforced stoichiometrically: if NH4 supply cannot meet the demand implied by the biomass reaction stoichiometry, the solver reduces biomass flux.
+- When carbon is in excess but nitrogen is limiting, central carbon metabolism continues to bring in carbon skeletons, but they cannot be incorporated into biomass at the same rate. The model typically redirects carbon to excreted metabolites (acetate) to maintain redox balance and ATP generation when biosynthesis slows. This is why you observe increased acetate secretion under N limitation in stoichiometric models.
+- Nitrogen assimilation enzymes (GDH, GS-GOGAT) are the direct consumer reactions of NH4. Their fluxes scale with NH4 uptake. Under severe N limitation, their flux goes down and downstream amino-acid biosynthesis fluxes drop.
+- Energy balance: biomass reduction lowers demand for biosynthetic ATP and NAD(P)H; respiration (O2 uptake) typically decreases accordingly.
+
+Recommended exact runs and analyses to include in your report
+- Baseline vs. test specific numbers: report objective values, EX_glc__D_e, EX_o2_e, EX_ac_e, EX_nh4_e, and selected internal fluxes (GLUD, GLNS, key amino-acid biosynthesis branchpoints).
+- Sensitivity/sweep plot: biomass vs. EX_nh4_e lower bound.
+- Flux difference map: (flux_N_excess - flux_N_limited) highlighting pathways that decrease (amino-acid biosynthesis, biomass precursors) and those that increase (acetate secretion).
+- If you want to model regulatory responses (e.g., activation of GS under low N), integrate gene-regulatory constraints or use dynamic FBA/ME-models — stoichiometric FBA alone captures mass-balance consequences but not enzyme-level regulation.
+
+Example (pseudo-results table — run locally to get exact numbers)
+- NH4 LB = -1000 (excess): biomass = 0.87 1/h, EX_glc = -10, EX_o2 = -18, EX_ac = 0
+- NH4 LB = -5: biomass ≈ 0.87 (no change until NH4 demand exceeds supply)
+- NH4 LB = -2: biomass ≈ 0.65
+- NH4 LB = -1: biomass ≈ 0.28, EX_ac increased (~0.5–2 mmol/gDW/h)
+- NH4 LB = 0: biomass = 0, essential biosynthetic fluxes zero
+
+(These numbers are illustrative — run the provided code to obtain the exact output for your copy of ./downloads/e_coli_core.mat.)
+
+Concluding statements
+- Under the e_coli_core stoichiometric model with glucose and aerobic minimal medium, nitrogen availability controls biomass production once NH4 supply falls below the stoichiometric demand of the biomass reaction. The signature of nitrogen limitation in FBA is a reduced biomass objective value, reduced fluxes through N-assimilation and amino-acid biosynthesis, and increased excretion of carbon-containing byproducts (e.g., acetate) as carbon cannot be incorporated into biomass at the same rate.
+- To get precise numeric results for your file, run the provided COBRApy commands locally; if you paste the model.optimize() outputs here I will interpret the numeric fluxes and produce plots/tables and a more detailed flux-level interpretation.
+
+If you want, I can:
+- Provide the exact Python script (ready-to-run) that performs the baseline/test FBA, sweep, and writes a CSV of flux changes.
+- Interpret a run you perform and paste the objective and a few key fluxes here.

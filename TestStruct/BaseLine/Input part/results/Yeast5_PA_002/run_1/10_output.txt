@@ -1,0 +1,67 @@
+Short answer / next step
+- I cannot find a local Yeast5 model. Yeast5 is unavailable; to proceed I will use the well-curated iMM904 S. cerevisiae model (recommended alternative). Please confirm you accept iMM904 (or supply another model).
+- Please confirm these choices so I can run the analysis and return numeric results (FBA fluxes, pathway activity score, FVA ranges, knockout impacts, figures, and tables):
+  1) Use model iMM904? (recommended)
+  2) Use the model default biomass reaction (recommended) or map your BIOMASS_SC5_notrace to a model reaction ID (please supply mapping if you prefer the latter)?
+  3) Exchange uptake bounds: set glucose uptake = -10 mmol·gDW^-1·h^-1 and oxygen uptake = -20 mmol·gDW^-1·h^-1 (typical aerobic/minimal defaults). Accept or provide alternate values.
+  4) Enable FVA and single-gene knockouts in addition to FBA? (recommended)
+  5) Output format preference: concise table + brief interpretation (default) or full CSV/plots archive?
+
+Planned analysis (what I will do once you confirm)
+1. Model selection and load
+   - Download/load the selected model (iMM904) using COBRApy.
+2. Medium & uptake constraints
+   - Set minimal medium: open required inorganic exchanges; block alternative carbon sources.
+   - Set glucose and oxygen exchange lower bounds to the confirmed values.
+3. Biomass objective
+   - Set objective to the model biomass reaction (or the mapped BIOMASS_SC5_notrace if you provide the mapping).
+4. Identify methionine-pathway reactions
+   - Auto-extract pathway reactions by subsystem annotation and name (searching for subsystem/name containing "methionine" and related enzyme names: MET2, MET6, MET17, MET3, MET14, MET16, MET5/MET10 equivalents).
+   - If annotation is incomplete, also include reactions involving homoserine -> O-acetylhomoserine -> homocysteine -> methionine, and sulfate assimilation reactions.
+5. Flux Balance Analysis (FBA)
+   - Optimize biomass (maximize) and record the optimal growth rate (biomass flux) and the full flux distribution.
+6. Pathway activity scoring
+   - Compute pathway activity as:
+     - Flux sum: sum(|v_i|) over pathway reactions, and
+     - Net methionine production flux (if exchange/transport of methionine exists),
+     - Normalized activity = pathway_flux_sum / biomass_flux (or / total_network_flux) so activity is comparable across conditions.
+   - Report reactions ranked by absolute flux contribution to the pathway sum (top contributors).
+7. Flux Variability Analysis (FVA) (if enabled)
+   - Compute min/max feasible flux for each pathway reaction at 90% of optimum (or fraction you confirm).
+   - Identify reactions with narrow ranges (rigid, likely bottlenecks) vs wide ranges (flexible).
+8. Essentiality / knockout analysis (if enabled)
+   - Single-gene and/or single-reaction deletions for pathway reactions and key upstream reactions (e.g., sulfate assimilation, methionine synthase).
+   - Report knockouts that (a) reduce biomass significantly and (b) collapse pathway flux — identify essential steps.
+9. Optional flux sampling (if requested)
+   - Provide distributions for pathway fluxes across feasible solution space.
+
+Typical COBRApy commands I will use (summary)
+- model = cobra.io.load_model('iMM904')
+- Set bounds: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10; model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+- solution = model.optimize()
+- pathway_rxns = [r for r in model.reactions if r.subsystem and 'methionine' in r.subsystem.lower() or 'methionine' in r.name.lower()]
+- pathway_flux_sum = sum(abs(solution.fluxes[r.id]) for r in pathway_rxns)
+- fva = cobra.flux_analysis.flux_variability_analysis(model, [r.id for r in pathway_rxns], fraction_of_optimum=0.9)
+- knockouts: cobra.flux_analysis.single_gene_deletion(model, gene_list) and/or single_reaction_deletion
+
+Expected qualitative outcomes and biological interpretation I will check and report
+- Under aerobic minimal glucose, methionine biosynthesis requires both carbon skeletons (homoserine derived from aspartate family) and sulfur assimilation (sulfate -> sulfide -> incorporation). Hence, pathway activity depends on sulfur uptake/availability and NADPH/ATP supply.
+- Likely high-contribution reactions (based on pathway topology):
+  - Homoserine O-acetyltransferase (homoserine -> O-acetylhomoserine),
+  - O-acetylhomoserine sulfhydrylase (incorporates sulfide -> homocysteine),
+  - Methionine synthase (homocysteine -> methionine),
+  - ATP sulfurylase, APS kinase, sulfite/nitrite reductase components (sulfate assimilation upstream).
+- Bottlenecks: enzymes in sulfate activation/assimilation (ATP sulfurylase) and methionine synthase often show constrained fluxes; FVA will identify which reactions are flux-limiting vs flexible.
+- If methionine can be imported in the model (EX_met_e), the model may prefer uptake over biosynthesis if uptake is open; under minimal medium with no methionine in medium, biosynthesis will be active and its cost may slightly reduce maximal biomass.
+- Knockouts of core MET genes (or their model reaction equivalents) are expected to reduce methionine production and may be lethal or growth-reducing if no external methionine is available.
+
+Deliverables I will provide after running the analysis
+- Optimal biomass flux (growth rate).
+- Table of methionine pathway reactions with: reaction ID, reaction name, stoichiometry, optimized flux, absolute contribution, and FVA min/max.
+- Pathway activity score(s): flux_sum, net methionine production, normalized activity.
+- Ranked list of top contributing reactions and interpretation (which steps supply precursors, which are bottlenecks).
+- Knockout table: gene/reaction -> relative biomass after deletion -> effect on methionine flux.
+- Short interpretation summary relating results to the "Amino Acid Biosynthesis - Methionine" subsystem and experimental context (aerobic minimal glucose, 30°C).
+- Optional plots: barplot of reaction flux contributions, FVA error bars, knockout impact heatmap.
+
+Please confirm the five points at top (model choice, biomass mapping, glucose/oxygen bounds, enable FVA/knockouts, output preference). Once you confirm, I will run the analyses and return the quantitative pathway_activity results and interpretations.

@@ -1,0 +1,89 @@
+# Experimental Plan Checklist (filled)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications:
+    * Analyze effect of nutrient limitations (arginine as sole nitrogen source)
+    * Predict growth phenotype on minimal medium with D‑glucose carbon source and aerobic conditions
+  - Typical Outputs: Predicted growth rate (biomass flux), metabolite uptake fluxes (glucose, oxygen, arginine), viability call (growth >= 0.01 1/hr)
+  - Common Use Cases: Bioprocess design, metabolic engineering
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260 (Escherichia coli K‑12 MG1655)
+  - Validated against internal list: iAF1260 is an accepted model in the available models list.
+- Rationale / Advantages of using iAF1260:
+  - Well-curated genome-scale model for E. coli K‑12 MG1655 with broad reaction coverage of central metabolism and amino acid catabolism.
+  - Commonly used in literature for carbon/nitrogen source phenotype predictions and for evaluating arginine metabolism.
+  - Compatible with standard COBRA toolboxes (COBRApy, COBRA Toolbox).
+- Required confirmation:
+  - Confirm that the biomass objective ID in your model is: Ec_biomass_iAF1260_core_59p81M
+  - Confirm the exact exchange reaction IDs in your model for: EX_glc__D_e, EX_o2_e, EX_arg_L_e, EX_nh4_e, EX_gln_L_e, EX_nh3_e
+  - Note: If any IDs differ, please supply exact IDs to avoid KeyError during execution.
+
+Section 3: Parameter Configuration (Provided by user / Required)
+- Organism: Escherichia coli K‑12 MG1655
+- Temperature: 37°C (recorded, not used directly by typical stoichiometric FBA)
+- Medium type: Minimal medium
+- Oxygen availability: aerobic
+- Carbon source:
+  - Explicitly set to D‑glucose: EX_glc__D_e bound = -10 mmol·gDW^-1·h^-1
+- Oxygen uptake:
+  - EX_o2_e bound = -20 mmol·gDW^-1·h^-1
+- Nitrogen source:
+  - Sole nitrogen source: EX_arg_L_e bound = -1000 mmol·gDW^-1·h^-1 (large negative bound to allow uptake)
+  - Blocked alternative nitrogen sources:
+    * EX_nh4_e bound = 0
+    * EX_gln_L_e bound = 0
+    * EX_nh3_e bound = 0
+- Other exchange bounds:
+  - All other default exchange bounds remain as in the model unless explicitly specified
+- Uptake constraints (additional user-specified):
+  - EX_arg_L(e): unlimited uptake allowed (set to large negative bound as above)
+- Maintenance / Energetic parameters:
+  - GAM/NGAM: use model defaults unless user provides explicit values (pending confirmation)
+- Growth threshold:
+  - viability cutoff: growth_threshold = 0.01 1/hr
+- Objective:
+  - maximize biomass reaction: Ec_biomass_iAF1260_core_59p81M (user-specified; please confirm exact ID)
+
+Section 4: The Experimental Algorithms (Optional — included)
+- Primary optimization:
+  - Flux Balance Analysis (FBA) — maximize biomass objective
+- Diagnostics (to execute if FBA yields zero growth):
+  1. Inspect flux of EX_arg_L_e in the FBA solution (is arginine uptake occurring?)
+  2. Flux Variability Analysis (FVA):
+     - on the biomass reaction (to check alternative feasible growth flux values)
+     - on arginine catabolism and transport reactions (to check pathway feasibility)
+     - Suggested reaction list for arginine pathway (to be confirmed or adjusted to match model reaction IDs): arginine transport reactions (EX_arg_L_e, ARGt transport), arginine catabolic enzymes (e.g., arginine deiminase, arginase, ornithine transcarbamylase if represented), related transaminases and urea cycle reactions.
+  3. Control test: temporarily open EX_nh4_e to -1 or -10 mmol·gDW^-1·h^-1 and re-run FBA to verify model's ability to grow with ammonium as nitrogen source.
+  4. If still zero, inspect blocked sinks/pathways and any required cofactor uptakes.
+- Optional additional analyses (if requested):
+  - Minimization of Metabolic Adjustment (MOMA) for simulated knockouts
+  - Single gene/reaction essentiality scans
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and expected code outputs:
+  1. FBA summary
+     - Output: optimal biomass flux (1 numeric value, mmol·gDW^-1·h^-1)
+     - Decide viability: growth_rate >= 0.01 → "viable"; < 0.01 → "non‑viable"
+  2. Uptake fluxes
+     - Output: flux values for EX_glc__D_e, EX_o2_e, EX_arg_L_e
+  3. Diagnostics (if performed)
+     - Output: arginine uptake flux, FVA ranges for biomass and specified arginine-related reactions
+     - Output: FBA result with EX_nh4_e opened (growth rate and uptake fluxes)
+  4. Interpretation
+     - Statement whether the model can produce biomass under specified constraints and whether arginine serves as usable nitrogen source
+  5. Appendices (optional)
+     - COBRApy script used, model loading commands, exact bounds set, and commands for FVA and diagnostic steps
+
+Execution notes and next steps (actions I need from you)
+- Please confirm or correct the exact reaction IDs in your iAF1260 model for:
+  - biomass objective: Ec_biomass_iAF1260_core_59p81M
+  - exchanges: EX_glc__D_e, EX_o2_e, EX_arg_L_e, EX_nh4_e, EX_gln_L_e, EX_nh3_e
+- Tell me whether to:
+  - use model default GAM/NGAM (yes/no) and if no, provide values;
+  - include the runnable COBRApy script and whether you prefer Python 3 / COBRApy version details.
+- Once you confirm, I will:
+  - produce the final experimental plan and a runnable COBRApy script that performs FBA with the exact bounds and the diagnostic steps you requested, and
+  - interpret the outputs (growth rate and viability call).

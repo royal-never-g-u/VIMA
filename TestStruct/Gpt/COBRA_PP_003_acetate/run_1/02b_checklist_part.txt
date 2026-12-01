@@ -1,0 +1,95 @@
+
+
+# Experimental Plan — Metabolic Modeling Checklist (Markdown)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Phenotype Prediction (confirmed by user)
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- Key Application(s) for this experiment:
+  * Analyze effect of acetate as sole carbon source under aerobic minimal medium
+  * Predict whether E. coli K-12 can produce biomass (growth phenotype)
+- Typical Outputs expected:
+  * Predicted growth rate (biomass flux, 1/hr)
+  * Growth phenotype (growth/no-growth) by comparison to growth_threshold
+  * Condition-specific flux distribution (optional)
+- User-provided parameters relevant to this section:
+  * growth_threshold = 0.01 1/hr
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model requested by user: e_coli_core
+- Validated model name (internal): E_coli_Core — model found in valid models list (match confirmed pending user confirmation).
+- Organism: Escherichia coli K-12
+- Advantages of using E_coli_Core:
+  * Compact, curated core model containing central carbon metabolism (glycolysis, TCA, PPP, glyoxylate shunt), respiration, and biomass reaction — fast to simulate.
+  * Useful for hypothesis testing on central metabolism and carbon-source switching.
+  * Well-suited for teaching and rapid phenotype predictions; lower computational overhead than a genome-scale model.
+- Note / Action Item:
+  * Confirm the biomass reaction ID in the model ("Biomass_Ecoli_core" was provided). If that ID differs in the actual model file, the model's default biomass reaction should be used.
+
+Section 3: Parameter Configuration (Optional, user-supplied parameters filled where available)
+- Organism: Escherichia coli K-12
+- Medium: Minimal, acetate as sole carbon source
+- Temperature: 37°C (informational; not explicitly used in FBA calculation)
+- Carbon source:
+  * EX_ac_e lower bound = -10.0 mmol/gDW/hr (user-specified)
+- Oxygen availability:
+  * Aerobic (user-specified). Numeric bound for EX_o2_e: NOT PROVIDED (action required).
+    - Recommended default for aerobic: EX_o2_e LB = -20 mmol/gDW/hr (or leave unbounded LB = -1000 if you want non-limited O2)
+- Exchange/medium policy:
+  * Default plan: close other organic carbon exchanges (LB = 0) so acetate is sole organic carbon source; permit standard mineral/ion exchanges as per model defaults. Confirm if different policy desired.
+- Maintenance parameters:
+  * GAM/NGAM: NOT specified — default model values recommended (confirm to use defaults).
+- Objective:
+  * Objective: maximize biomass production
+  * Objective reaction (user-specified): Biomass_Ecoli_core — please confirm this exact reaction ID exists in the model or allow use of model default biomass reaction.
+- Optimization method:
+  * FBA (Flux Balance Analysis)
+- Growth threshold:
+  * growth_threshold = 0.01 1/hr (user-provided)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: FBA (user-specified)
+- Optional additional analyses you may want to run (recommended after FBA):
+  * Flux Variability Analysis (FVA) to find alternative feasible ranges for fluxes
+  * Gene knockout / single reaction deletion analysis to identify robustness to perturbations
+  * Sensitivity scan across EX_ac_e and EX_o2_e uptake bounds to map growth landscape
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  * Predicted growth rate (report) <—> objective value (biomass flux) from FBA solver
+  * Growth phenotype (report) <—> binary classification: biomass_flux >= growth_threshold -> "growth"; else "no growth"
+  * Condition-specific fluxes for key pathways (report) <—> flux vector from FBA solution (e.g., fluxes through glyoxylate shunt, TCA, ATP synthase)
+  * Table of exchange fluxes (report) <—> EX_ac_e, EX_o2_e, other opened/closed exchanges in simulated model
+  * Notes on model assumptions and constraints (report) <—> summary of boundary conditions and GAM/NGAM values
+
+Predicted phenotype (reasoned, pending numeric oxygen bound and objective ID confirmation):
+- Reasoned prediction: E. coli K-12 on acetate in aerobic minimal medium is expected to grow. The E_coli_Core model includes pathways (acetate -> acetyl-CoA, glyoxylate shunt, TCA, respiration) that enable biomass formation under aerobic acetate uptake.
+- Conditional statement: Provided EX_ac_e = -10 mmol/gDW/hr and a reasonable oxygen uptake allowance (e.g., EX_o2_e LB = -20 or unbounded), the model is expected to yield a biomass flux > 0 and above the growth_threshold (0.01 1/hr). Therefore expected outcome: Growth = YES.
+- Important caveats:
+  * If oxygen uptake is severely limited (EX_o2_e LB close to 0), or if the biomass reaction name does not match the model, the actual FBA may return no growth.
+  * This checklist provides a planned analysis and a reasoned prediction; the definitive result requires running the FBA with the exact model file and bounds.
+
+Next steps / Recommended runnable procedure (to obtain the definitive computed result):
+1. Load E_coli_Core model (e.g., in COBRApy or COBRA Toolbox).
+2. Set exchange bounds:
+   - EX_ac_e.lb = -10.0
+   - EX_o2_e.lb = (user decision; recommended -20.0)
+   - Close other organic carbon exchange LB = 0
+3. Set objective to the confirmed biomass reaction (e.g., "Biomass_Ecoli_core" or model default).
+4. Run FBA (linear programming, default solver).
+5. Read objective_value = biomass_flux. Classify growth if biomass_flux >= 0.01 1/hr.
+6. Optionally run FVA or flux sampling for robustness.
+
+Action items for you to finalize the plan (please respond):
+- Confirm Task = Phenotype Prediction (yes/no).
+- Confirm use of model E_coli_Core (yes/no).
+- Confirm biomass reaction ID ("Biomass_Ecoli_core") OR allow use of model default.
+- Provide numeric oxygen uptake lower bound (EX_o2_e LB) or accept recommended EX_o2_e LB = -20 mmol/gDW/hr.
+- Confirm whether to close all other organic exchange reactions except acetate (recommended yes).
+- Do you want a COBRApy script to run locally that will:
+  * set the bounds,
+  * run FBA,
+  * print biomass flux,
+  * classify growth vs threshold? (yes/no)
+
+Once you respond to these action items I'll (a) finalize the checklist with the confirmed numeric values, (b) produce a one-click-ready small COBRApy script you can run, and (c) label the final predicted phenotype (growth/no growth) based on the computed biomass flux (or on the reasoned prediction if you prefer not to run code).

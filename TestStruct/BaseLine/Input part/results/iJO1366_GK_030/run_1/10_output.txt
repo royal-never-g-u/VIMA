@@ -1,0 +1,111 @@
+Summary
+I cannot run the iJO1366 FBA here, but I will give a complete, ready-to-run COBRApy procedure (using your local ./downloads/iJO1366.mat) and an explicit decision rule so you can get the essential/non‑essential call immediately. If you run the script and paste the WT and mutant growth values (or the whole output), I will interpret them and list affected reactions and likely metabolic compensations.
+
+Recommended decision rule
+- Compute WT biomass flux (v_WT).
+- Compute mutant biomass flux after deleting b2464 (v_mut).
+- Call essential if v_mut < max(1e-6, 0.01 * v_WT) (i.e., <1e-6 absolute OR <1% of WT). Adjust threshold if you prefer a different cutoff.
+
+What to run (COBRApy script)
+1) Save and run the script below in a Python environment with cobra installed and access to ./downloads/iJO1366.mat.
+
+Python (COBRApy) script — ready to run
+- This script:
+  - loads iJO1366 from your local .mat file
+  - sets a minimal glucose + aerobic medium (default glucose uptake = -10, O2 = -20)
+  - computes WT growth
+  - shows reactions associated to gene b2464
+  - deletes gene b2464 using GPR rules
+  - computes mutant growth
+  - prints results and an essential/non-essential call
+
+Script:
+from cobra import io, Reaction, Model
+from cobra.manipulation import delete_model_genes
+import cobra
+
+# Load model (local file)
+model = io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Ensure correct biomass reaction is objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Set minimal + glucose + aerobic medium (adjust bounds if you prefer)
+# Close alternative carbon sources if desired (the script leaves model defaults except these)
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+else:
+    print("Warning: EX_glc__D_e not found in model reactions")
+
+if 'EX_o2_e' in model.reactions:
+    model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+else:
+    print("Warning: EX_o2_e not found in model reactions")
+
+# Open common inorganic exchanges (optional)
+for ex in ['EX_nh4_e', 'EX_pi_e', 'EX_so4_e', 'EX_h2o_e', 'EX_co2_e', 'EX_h_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Wild-type FBA
+wt_solution = model.optimize()
+v_WT = float(wt_solution.objective_value)
+print(f"WT biomass flux: {v_WT:.6g} (mmol·gDW^-1·h^-1)")
+
+# Reactions associated with gene b2464 (pre-deletion)
+gene_id = 'b2464'
+if gene_id in [g.id for g in model.genes]:
+    gene_obj = model.genes.get_by_id(gene_id)
+    rxn_list = [r.id for r in gene_obj.reactions]
+    print(f"Reactions associated with {gene_id}: {rxn_list}")
+else:
+    print(f"Gene {gene_id} not present in model.genes")
+
+# Create mutant copy and delete gene
+mutant = model.copy()
+delete_model_genes(mutant, [gene_id])
+
+# Mutant FBA
+mut_solution = mutant.optimize()
+v_mut = float(mut_solution.objective_value)
+print(f"Mutant biomass flux (Δ{gene_id}): {v_mut:.6g} (mmol·gDW^-1·h^-1)")
+
+# Essentiality call
+threshold = max(1e-6, 0.01 * v_WT)  # default cutoff: <1e-6 absolute OR <1% of WT
+is_essential = v_mut < threshold
+status = 'ESSENTIAL' if is_essential else 'NON-ESSENTIAL'
+ratio = (v_mut / v_WT) if v_WT > 0 else 0.0
+print(f"Growth ratio (mut/WT): {ratio:.6g}")
+print(f"Threshold for essential call: {threshold:.6g}")
+print(f"Essentiality call for {gene_id}: {status}")
+
+# Optional: list reactions knocked out (those constrained to zero by GPR)
+# Identify reactions that became blocked or had GPR removed
+affected = []
+for rxn in model.reactions:
+    # if rxn required gene and in mutant the reaction has no genes or is constrained
+    if rxn in mutant.reactions:
+        # same id present; compare bounds or gene associations
+        rxn_mut = mutant.reactions.get_by_id(rxn.id)
+        if rxn_mut.gene_reaction_rule.strip() == '' and rxn.gene_reaction_rule.strip() != '':
+            affected.append(rxn.id)
+    else:
+        affected.append(rxn.id)
+print(f"Reactions potentially affected by deletion (GPR changes): {affected}")
+
+How to interpret outputs
+- If WT biomass = 0: the model medium/objectives may be incorrect. Check you set EX_glc__D_e and EX_o2_e and biomass reaction id.
+- If v_mut ≈ v_WT (ratio ~1): gene is non-essential; deletion has no effect under these conditions.
+- If v_mut ≈ 0 or < threshold: gene is predicted essential.
+- If v_mut reduced but not zero (e.g., ratio 0.2): deletion causes growth defect — not strictly essential, but has severe effect.
+
+If you’d like, I can:
+- Modify uptake bounds (different glucose or O2 uptake) and re-run analysis instructions.
+- Provide code to run single_gene_deletion for many genes.
+- Explain likely metabolic compensations once you paste the mutant fluxes or the list of affected reactions.
+
+Next step
+Run the script locally and paste the printed WT and mutant biomass flux (or paste the whole output). I will then:
+- make the essential/non-essential call (if not already clear),
+- list exact reactions removed by the GPR,
+- summarize which pathways are disrupted and plausible compensatory routes.

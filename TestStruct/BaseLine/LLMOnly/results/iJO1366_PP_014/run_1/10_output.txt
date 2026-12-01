@@ -1,0 +1,30 @@
+Short answer
+- Prediction: No growth — the iJO1366 model cannot produce biomass when 3cmp[e] is the sole carbon source under standard aerobic minimal-medium assumptions (biomass flux = 0).
+
+Rationale and reasoning
+1. Default minimal-medium assumptions
+   - By “minimal medium” I assume the standard iJO1366 minimal salts availability (inorganic ions, NH4+ or NH3 as nitrogen, phosphate, sulfate, trace metals) and oxygen uptake allowed for aerobic growth. No other organic carbon sources are available except the specified one (3cmp[e]).
+   - Temperature (37°C) does not affect FBA stoichiometry/feasibility and so does not change the optimization result.
+
+2. Key points why growth is not predicted
+   - For growth on a non-standard organic compound as sole carbon source the model must have (a) an exchange (transport) reaction that allows uptake of that compound from the extracellular compartment, and (b) internal metabolic reactions that convert the compound into central metabolites (e.g., glycolysis/TCA cycle precursors, precursor metabolites required for biomass).
+   - In iJO1366 there is no canonical pathway annotated for “3cmp” (a non‑standard metabolite name). Absent an annotated transport and catabolic pathway that funnels 3cmp into central carbon metabolism, the model cannot produce the biomass precursors and the optimizer will return zero flux through the biomass objective.
+
+3. Expected optimization result
+   - With the BIOMASS_Ec_iJO1366_core_53p95M objective and only 3cmp[e] available as organic carbon, FBA will yield biomass flux = 0 (no feasible flux distribution supporting growth).
+
+How to confirm this in the model (suggested diagnostics)
+- Check whether an exchange reaction for 3cmp exists (name typically EX_3cmp_e or EX_3cmp[e]). If it does not exist, adding an exchange reaction and setting its lower bound to a negative uptake value (e.g., -10 mmol·gDW^-1·h^-1) is required to allow uptake.
+- Check whether 3cmp has any intracellular reactions (look for metabolite 3cmp_c and reactions that consume it). If none exist, there is no catabolism.
+- Run FBA with objective BIOMASS_Ec_iJO1366_core_53p95M and verify biomass flux. If flux = 0, inspect blocked reactions and shadow prices to see missing precursor supply.
+
+Minimal interventions that would enable growth (examples)
+- Add a transport/exchange reaction for 3cmp[e] plus one or more catabolic reactions to convert 3cmp into a central metabolite (e.g., convert 3cmp -> propionate or -> pyruvate or another metabolite with existing pathways). Once 3cmp can be converted into a metabolite that feeds into central metabolism, biomass production may become feasible.
+- Alternatively, allow uptake of a known utilizable carbon source (e.g., glucose) to restore growth without changing metabolism.
+
+Interpretation relative to the experiment
+- The phenotype prediction (growth_phenotype = no growth) follows from the absence in iJO1366 of annotated transport/catabolic routes for a non-standard exogenous compound named 3cmp. The model requires explicit reactions to import and degrade novel carbon sources; without them, FBA finds no way to supply the biomass precursors and the predicted phenotype is non-growing.
+
+If you want, I can:
+- Check the iJO1366 file to confirm whether EX_3cmp_e or intracellular 3cmp reactions are present and report exact solver output (biomass flux), or
+- Propose and evaluate minimal reaction additions (stoichiometry) that would enable growth on 3cmp and re-run FBA to quantify the achievable growth rate.

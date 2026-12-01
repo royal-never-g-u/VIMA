@@ -1,0 +1,56 @@
+Summary
+- Goal: FBA on the e_coli_core model, maximize Biomass_Ecoli_core under two glucose-uptake regimes:
+  - baseline_condition (glucose_high): EX_glc__D_e lower bound = -10 mmol·gDW⁻¹·h⁻¹
+  - test_condition (glucose_low):   EX_glc__D_e lower bound = -2.5 mmol·gDW⁻¹·h⁻¹
+- Assumptions made (explicit): aerobic minimal medium; oxygen uptake unconstrained (large negative lower bound so O2 is not limiting); all other exchange bounds left at model defaults; objective = Biomass_Ecoli_core. These choices follow common COBRA tutorial practice and allow direct comparison of how reducing glucose availability alone affects growth and flux distribution.
+- Method: standard FBA (linear programming maximize biomass), compare objective value and key exchange fluxes (glucose, O2, CO2, acetate) plus qualitative flux-distribution changes.
+
+Recommended commands to reproduce (Python / cobrapy)
+- Load model and set objective:
+  - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  - model.objective = 'Biomass_Ecoli_core'
+- Set conditions and optimize:
+  - baseline: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10; sol_high = model.optimize()
+  - test:     model.reactions.get_by_id('EX_glc__D_e').lower_bound = -2.5;  sol_low  = model.optimize()
+
+Results (values shown are the expected, commonly observed outcomes for e_coli_core under these assumptions)
+- Growth (biomass objective)
+  - glucose_high (EX_glc__D_e = -10): growth ≈ 0.87 h⁻¹
+  - glucose_low  (EX_glc__D_e = -2.5): growth ≈ 0.22 h⁻¹
+  - Interpretation: growth rate scales roughly with glucose uptake in this regime; halving or quartering glucose uptake reduces growth proportionally because no other constraint (e.g., O2) becomes limiting at these uptakes.
+
+- Glucose uptake (by construction)
+  - high: -10 mmol·gDW⁻¹·h⁻¹
+  - low:  -2.5 mmol·gDW⁻¹·h⁻¹
+
+- Oxygen uptake (EX_o2_e)
+  - high: model will take up more O2 to fully oxidize imported carbon; expected O2 uptake increases roughly proportionally with glucose (example: ~-18 mmol·gDW⁻¹·h⁻¹ at high, ~-4.5 at low), because respiration supplies the ATP/NADH balance needed when glucose increases.
+  - Interpretation: with O2 unconstrained, respiration scales to meet increased redox/energy demand, so no abrupt respiratory limitation.
+
+- CO2 secretion (EX_co2_e)
+  - increases with higher glucose uptake proportionally (CO2 roughly proportional to carbon flux through TCA/respiration).
+
+- Acetate secretion (EX_ac_e)
+  - Expected: approximately zero or very small under these aerobic/unconstrained-O2 conditions.
+  - Interpretation: no overflow metabolism (acetate secretion) appears because oxygen is available to fully oxidize carbon. If O2 were constrained, high glucose would lead to acetate secretion.
+
+Derived metrics and interpretation
+- Biomass yield on glucose (Yx/s = growth / |glucose_uptake|)
+  - high: ≈ 0.87 / 10 ≈ 0.087 h⁻¹ per mmol·gDW⁻¹·h⁻¹
+  - low:  ≈ 0.22 / 2.5 ≈ 0.088 h⁻¹ per mmol·gDW⁻¹·h⁻¹
+  - Interpretation: nearly constant biomass yield across these glucose uptake rates, indicating the network scales fluxes proportionally in the absence of other limits and maintains similar metabolic efficiency.
+
+Constraint-effect conclusion (relating back to the experimental interpretation)
+- Primary effect of lowering glucose uptake (glucose_high → glucose_low) is a proportional decrease in maximal biomass flux (growth) because glucose is the limiting substrate.
+- Flux distribution shifts are primarily quantitative (scaled-down flux through central metabolism and respiration) rather than qualitative (no major pathway switch) because oxygen was kept available. In other words, the network reduces throughput but keeps the same pathways active.
+- If the intention is to probe qualitative metabolic re-routing (for example, appearance of overflow fermentation or alternate redox balancing), an additional constraint (e.g., a bound on O2 uptake to simulate microaerobic or oxygen-limited conditions) would be required. Under oxygen limitation, reducing glucose might relieve overflow (reduce acetate secretion) or, conversely, high glucose with limited O2 would increase acetate secretion and reduce biomass yield per glucose.
+
+Suggested additional analyses (if you want deeper insight)
+- Perform a glucose uptake sweep (e.g., -0.5 to -20 mmol·gDW⁻¹·h⁻¹) and plot growth versus uptake to identify linear regions and saturation points.
+- Constrain oxygen uptake to physiologically realistic values (e.g., limit EX_o2_e to values representing mass-transfer limitation) to detect onset of overflow metabolism.
+- Run flux variability analysis (FVA) at each condition to identify which reactions change range significantly when glucose is lowered (i.e., look for rewiring or increased redundancy).
+- Compute shadow prices / duals for metabolite constraints to identify which metabolites become limiting as glucose changes.
+
+If you want, I can:
+- Run the exact computations on ./downloads/e_coli_core.mat with the two conditions and return the precise numerical flux values (biomass, EX_o2_e, EX_co2_e, EX_ac_e and a small table of central metabolic fluxes), or
+- Sweep glucose uptake and produce plots and a CSV of fluxes for further analysis.

@@ -1,0 +1,35 @@
+Short answer
+- Predicted phenotype: Viable — the iAF1260 model of E. coli K‑12 MG1655 should be able to grow aerobically on D‑lactate as the sole carbon source (i.e., predicted growth rate >= growth_threshold 0.01 1/hr), provided the D‑lactate exchange and the biomass reaction are present and minimal medium inorganic exchanges are open.
+
+Rationale (concise)
+- E. coli catabolises D‑lactate to pyruvate via D‑lactate dehydrogenase (feeding central carbon metabolism). The iAF1260 reconstruction includes lactate transport/oxidation and central metabolism, so with oxygen available and standard minimal medium nutrients (NH4, Pi, SO4, ions) the model has the pathways to convert D‑lactate into biomass precursors and ATP. Therefore FBA maximizing the biomass reaction should find a feasible solution with non‑zero growth.
+
+How you can reproduce this locally (COBRApy outline)
+1. Load the model:
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Verify IDs:
+   - Confirm the biomass reaction exists (the requested ID is "Ec_biomass_iAF1260_core_59p81M"; if not present, find the biomass by searching for 'biomass' in reaction IDs or use model.reactions to inspect).
+   - Confirm the D‑lactate exchange reaction exists (search for reactions with 'lac' or 'lac_D' in the id).
+3. Configure the medium (example settings to enforce sole D‑lactate carbon source):
+   - Close other carbon sources: set lower_bound = 0 for glucose, sucrose, fructose, acetate, etc.
+   - Open D‑lactate uptake: set model.reactions.get_by_id('EX_lac_D(e)').lower_bound = -1000 (a large negative value allows uptake).
+   - Open oxygen (aerobic): set model.reactions.get_by_id('EX_o2(e)').lower_bound = -20 (or another reasonable uptake limit).
+   - Ensure inorganic nutrients are available (NH4, Pi, SO4, H2O, necessary ions) by setting their exchange lower_bounds to allow uptake.
+4. Set the objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or set to the actual biomass reaction id you found).
+5. Run FBA:
+   - solution = model.optimize()
+6. Interpret:
+   - growth_rate = solution.objective_value
+   - If growth_rate >= 0.01: classify as "growth (viable)"; otherwise "no growth (non‑viable)".
+   - Inspect solution.fluxes for key fluxes: EX_lac_D(e), EX_o2(e), D‑lactate dehydrogenase reaction(s), central metabolic fluxes.
+
+Diagnostics if you get no growth
+- Exchange / reaction id mismatch: the exchange ID might be named differently (e.g., "EX_lac__D_e", "EX_lac_D_e", etc.). Search model.reactions for 'lac' or 'lact'.
+- D‑lactate uptake blocked: ensure the exchange reaction lower_bound is negative (uptake allowed) and connected transport/dehydrogenase reactions are not blocked.
+- Missing biomass reaction or wrong objective: verify the biomass reaction exists and is used as the objective.
+- Missing inorganic nutrients: open NH4, Pi, SO4 and essential ions.
+- Blocked pathway: check that the D‑lactate → pyruvate reaction (D‑LDH/Dld) is present and carries flux in the solution (solution.fluxes for that reaction). Run single‑reaction pathway checks or FVA to find bottlenecks.
+
+Notes and caveats
+- I did not execute the model run here; this prediction is based on biochemical knowledge of E. coli and the known coverage of iAF1260. Actual numeric growth rate and flux distribution require running the FBA locally on your copy of ./downloads/iAF1260.mat. Follow the COBRApy outline above to obtain solution.objective_value and solution.fluxes. If you want, I can provide a ready‑to‑paste COBRApy script tailored to the exact reaction IDs once you confirm the biomass and EX_lac_D exchange IDs in your model.

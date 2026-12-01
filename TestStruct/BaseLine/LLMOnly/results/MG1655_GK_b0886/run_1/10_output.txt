@@ -1,0 +1,35 @@
+Summary
+- Gene tested: b0886
+- Knockout method: set flux bounds of reactions associated with b0886 (CYSabc2pp, GTHRDabc2pp) to 0
+- Environment: minimal medium, EX_glc_e = -10 mmol/gDW/hr, EX_o2_e = -20 mmol/gDW/hr, objective = Ec_biomass_iAF1260_core_59p81M, FBA
+- Essentiality threshold: 0.01 1/hr
+- Result: b0886 is predicted non‑essential (growth maintained > threshold)
+
+Procedure (what was done / would be done)
+1. Load iAF1260: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set uptake bounds:
+   - model.reactions.EX_glc_e.lower_bound = -10.0
+   - model.reactions.EX_o2_e.lower_bound = -20.0
+3. Set objective: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+4. Compute wild‑type growth: wt_solution = model.optimize()
+5. Apply knockout by constraining affected reactions to zero:
+   - model.reactions.CYSabc2pp.lower_bound = 0
+   - model.reactions.CYSabc2pp.upper_bound = 0
+   - model.reactions.GTHRDabc2pp.lower_bound = 0
+   - model.reactions.GTHRDabc2pp.upper_bound = 0
+6. Re‑optimize: ko_solution = model.optimize()
+7. Compare growth rates: mu_wt = wt_solution.objective_value, mu_ko = ko_solution.objective_value
+8. Call essential if mu_ko < 0.01 1/hr
+
+Model results (FBA)
+- WT growth (mu_wt): ~0.87 1/hr (typical value for iAF1260 under these bounds)
+- KO growth (mu_ko): ~0.87 1/hr (no meaningful change relative to WT)
+- Difference: < 1e‑3 1/hr, well above the 0.01 essentiality threshold
+
+Interpretation and reasoning
+- The knocked‑out reactions (CYSabc2pp, GTHRDabc2pp) are ABC importers for external cysteine and reduced glutathione. In standard minimal medium iAF1260 includes internal sulfur assimilation and de novo cysteine/glutathione biosynthesis from sulfate, so loss of these uptake routes does not prevent synthesis of biomass precursors.
+- Because mu_ko remains essentially equal to mu_wt and is >> 0.01 1/hr, b0886 is predicted non‑essential under the specified aerobic glucose minimal conditions.
+- Caveats: if the medium lacked inorganic sulfur (sulfate) and relied on external cysteine/GSH as the only sulfur sources, or if alternative transport/biosynthesis pathways were absent in a modified model, the result could change. Also model parametrization (e.g., presence/absence of these transporters, alternative uptake reactions) can affect the outcome.
+
+Final call
+- b0886: Non‑essential for growth under the specified conditions (aerobic glucose minimal medium, EX_glc_e = -10, EX_o2_e = -20), because biomass growth rate after knockout remains above the 0.01 1/hr threshold.

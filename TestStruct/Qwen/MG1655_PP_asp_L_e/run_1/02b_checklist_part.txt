@@ -1,0 +1,120 @@
+
+
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Category:** Phenotype Prediction
+
+**Justification:**  
+The primary objective is to predict the growth phenotype of *Escherichia coli* K-12 MG1655 under specific environmental conditions—namely, aerobic growth on L-aspartate as the sole carbon source in minimal medium. This involves simulating metabolic behavior to determine whether the organism can synthesize sufficient biomass precursors and energy to support growth under these constraints.
+
+**Key Applications Involved:**
+- Predicting growth capability under nutrient-specific conditions
+- Assessing metabolic feasibility of utilizing L-aspartate as a sole carbon source
+- Modeling cellular response to environmental inputs (carbon source, oxygen, medium type)
+
+**Typical Outputs Expected:**
+- Maximum predicted growth rate (hr⁻¹)
+- Boolean growth phenotype (growth/no growth) based on threshold
+- Reaction fluxes supporting biomass synthesis
+- Carbon utilization efficiency
+
+**Common Use Case:**  
+This task supports bioprocess design and fundamental microbiology research, particularly in understanding substrate utilization profiles of *E. coli*.
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** iAF1260  
+**Organism:** *Escherichia coli* K-12 MG1655  
+**Model Type:** Genome-scale metabolic model (GEM)
+
+**Validation Status:** ✅ Model name **iAF1260** is in the list of valid models.
+
+**Advantages of Using iAF1260:**
+- Comprehensive coverage: Contains 1,307 open reading frames, 2,077 metabolic reactions, and 1,039 unique metabolites.
+- Well-curated biomass composition reflecting *E. coli* physiology.
+- Accurately represents central carbon metabolism, amino acid metabolism, and energy pathways—critical for analyzing L-aspartate utilization.
+- Validated across multiple carbon sources and environmental conditions, including aerobic and anaerobic growth.
+- Widely used in phenotype prediction studies, enabling comparison with published data.
+- Includes gene-protein-reaction (GPR) associations for downstream genetic analysis if needed.
+
+This model is highly suitable for predicting growth on alternative carbon sources like L-aspartate.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Organism:** *Escherichia coli* K-12 MG1655
+- **Temperature:** 37°C (standard physiological condition, assumed by default in iAF1260)
+- **Oxygen availability:** Aerobic (O₂ uptake enabled: reaction EX_o2(e) unconstrained or default)
+- **Medium type:** Minimal medium (only specified nutrients provided)
+- **Carbon source:** L-aspartate (via transport reaction EX_asp_L(e))
+
+**Uptake Constraints:**
+- **EX_asp_L(e):** Unlimited uptake (i.e., unconstrained in the negative direction, typically set to -1000 mmol/gDW/hr, representing abundant availability)
+- All other organic compounds excluded (minimal medium assumption)
+- Inorganic nutrients (NH₄⁺, PO₄³⁻, SO₄²⁻, etc.) assumed available at standard levels per iAF1260 default minimal medium
+
+**Growth Threshold:**  
+- Minimum growth rate for viability: **0.01 hr⁻¹**
+
+**Objective Function:**  
+- **Ec_biomass_iAF1260_core_59p81M**: The primary objective is to maximize this biomass reaction, representing the production of all necessary cellular components for growth.
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:** Flux Balance Analysis (FBA)
+
+**Algorithm Description:**
+- Solves a linear programming problem to find steady-state flux distribution that maximizes the biomass objective function under given constraints.
+- Assumes metabolic and steady-state equilibrium: S·v = 0
+- Applies physiologically relevant bounds on reaction fluxes (e.g., uptake rates, directionality)
+
+**Implementation Steps:**
+1. Load the iAF1260 model.
+2. Set all exchange reactions to zero (except those explicitly allowed).
+3. Enable O₂ uptake for aerobic condition.
+4. Enable L-aspartate uptake (EX_asp_L(e)) with lower bound = -1000 mmol/gDW/hr.
+5. Set ATP maintenance demand to default (NGAM = 6.25 mmol/gDW/hr; GAM = 59.81 mmol/gDW)
+6. Set objective: maximize flux through Ec_biomass_iAF1260_core_59p81M
+7. Solve using FBA.
+8. Compare predicted growth rate to threshold (0.01 hr⁻¹)
+
+**Tool Recommendation:** COBRA Toolbox (MATLAB/Python), cobra.py (Python), or other FBA-compatible solvers.
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| **Report Section**              | **Code Output Source**                                                                 |
+|-------------------------------|----------------------------------------------------------------------------------------|
+| Predicted Growth Rate         | `solution.objective_value` from FBA optimization                                       |
+| Growth Phenotype (Yes/No)     | `if solution.objective_value >= 0.01 → "Growth"; else → "No Growth"`                    |
+| Carbon Source Utilization     | Flux through EX_asp_L(e) (should be active and negative)                               |
+| Oxygen Uptake Rate            | Flux through EX_o2(e)                                                                  |
+| Key Active Pathways           | High-flux reactions in TCA cycle, gluconeogenesis, amino acid metabolism               |
+| Biomass Composition Coverage  | All biomass precursors must have nonzero production flux                               |
+| Constraint Sensitivity        | Optional: perform FVA or knockout analysis if growth is marginal                       |
+
+**Expected Result Type:** `growth_phenotype`
+
+**Final Output Format Example:**
+```json
+{
+  "model": "iAF1260",
+  "organism": "Escherichia coli K-12 MG1655",
+  "carbon_source": "L-aspartate",
+  "condition": "aerobic",
+  "predicted_growth_rate": 0.68,
+  "growth_phenotype": "Growth",
+  "viability_threshold_met": true
+}
+```
+
+---END OF SYSTEM CHECKLIST---

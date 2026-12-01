@@ -1,0 +1,73 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications relevant to this experiment:
+    * Analyze effect of nutrient limitations (fatty acid absence) on growth
+    * Predict changes in metabolite production under aerobic minimal medium with glucose
+    * Model phenotype with single gene knockout (YOR359W)
+  - Typical Outputs expected: Predicted growth phenotype (growth/no-growth), biomass flux, condition-specific flux distribution
+  - Confirmed by user? (Pending) — user must confirm model substitution and numeric parameters
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: Unavailable / not in validated model list
+  - Action: Suggest a supported alternative for Saccharomyces cerevisiae
+- Suggested replacement models (choose one):
+  - iMM904 (RECOMMENDED)
+    - Advantages:
+      * Well-established yeast GSMM for S. cerevisiae
+      * Good coverage of central carbon and lipid metabolism for phenotype prediction
+      * Widely supported by COBRApy and BiGG Models download
+      * Moderate size — tractable for FBA and single-gene deletions
+  - iND750
+    - Advantages:
+      * Smaller model, faster to run for quick tests
+      * Historically used for yeast phenotype studies
+  - iYO844 / iYL1228
+    - Advantages:
+      * Alternative curations and scopes (select if you have preference)
+- Model selection: Pending user confirmation. If user accepts iMM904, I will use it and map the biomass reaction and gene IDs accordingly. If the user insists on Yeast5 (unsupported), the task cannot proceed.
+
+# Section 3: Parameter Configuration (Optional — filled as much as possible from user input)
+- Organism: Saccharomyces cerevisiae BY4741 (provided)
+- Carbon source: glucose (provided)
+  - Suggested formal parameter: set EX_glc__D_e lower bound to -10 mmol/gDW/h (default) — confirm or give value.
+- Oxygen availability: aerobic (provided)
+  - Suggested formal parameter: set EX_o2_e lower bound to -20 mmol/gDW/h or -1000 for unlimited uptake — confirm.
+- Medium type: minimal (provided)
+  - Suggested implementation: allow uptake for model’s defined minimal medium compounds (ammonium, phosphate, sulfate, essential ions). Confirm if you want specific additions.
+- Temperature: 30°C (provided) — note: standard GEMs do not explicitly use temperature; include as experimental metadata.
+- Uptake Constraints / Fatty acid supplementation:
+  - Provided: minimal medium lacking fatty acid; nutrient_availability {'fatty acid': False}
+  - Suggested formal implementation: set exchange reaction bounds to 0 for all exchange reactions annotated as fatty acids (e.g., EX_palmit_e, EX_oleate_e) in the chosen model. Confirm whether to block all fatty-acid exchange reactions or only specific ones.
+- Growth-associated parameters:
+  - Growth Objective: maximize biomass production (provided)
+  - Objective function name: BIOMASS_SC5_notrace (requested) — confirm whether to use model’s biomass reaction if name differs. If I use iMM904, I will check for a matching biomass reaction (likely named BIOMASS_SC5_notrace or similar) and map appropriately.
+- Gene knockout:
+  - Provided: YOR359W
+  - Implementation suggestion: perform single-gene deletion using COBRApy (model.genes.get_by_id('YOR359W').knock_out() or single_gene_deletion method). Confirm if gene ID exists in chosen model or provide mapping.
+
+# Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — specified by user (maximize biomass).
+- Additional recommended analyses (user confirmation required):
+  - Single-gene deletion analysis (to quantify effect of YOR359W knockout on biomass flux)
+  - Flux Variability Analysis (FVA) for biomass and key exchange reactions (optional)
+  - If needed: Minimization of Metabolic Adjustment (MOMA) or ROOM for non-optimal knockout behavior (optional)
+- Proposed optimization solver: use COBRApy default solver (e.g., glpk/cbc/cplex if available). Confirm solver preferences.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired final report contents (from user request):
+  - Growth phenotype (growth/no-growth)
+  - Predicted biomass flux under conditions and with gene knockout
+  - Interpretation relating model predictions to biological expectation
+- Mapping to code outputs:
+  - Growth phenotype -> biomass reaction flux value (if biomass flux > threshold, e.g., >1e-6 mmol/gDW/h, predict growth)
+  - Knockout effect -> ratio of biomass flux (knockout / wild-type)
+  - Log of modified exchange bounds and gene deletion steps -> reproducibility section
+  - Optional FVA -> flux ranges for key reactions (show robustness)
+- Threshold for growth/no-growth: recommend biomass flux > 1e-6 as “growth.” Confirm if you want a different threshold.
+
+Next steps (awaiting confirmation)
+- Please confirm: (1) which supported model to use (recommend iMM904), (2) whether to use model's biomass reaction or BIOMASS_SC5_notrace, (3) numeric uptake bounds for glucose and oxygen or accept defaults (-10 for glucose, -1000 or -20 for oxygen), (4) whether to close all fatty-acid exchange reactions (recommended) or list specifics, (5) confirm gene knockout ID mapping, and (6) whether you want me to run the simulation now or only provide the reproducible script and interpreted plan.
+
+Once you confirm these items I will update the checklist and (if requested and permitted) produce the predicted growth phenotype and a detailed analysis or provide the exact COBRApy script and expected outputs.

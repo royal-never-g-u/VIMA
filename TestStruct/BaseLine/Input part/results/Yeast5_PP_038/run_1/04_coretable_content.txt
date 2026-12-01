@@ -1,0 +1,84 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Task Category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - User-provided objective: maximize biomass production (BIOMASS_SC5_notrace)
+  - Experimental goal (from user): Predict growth phenotype (growth_phenotype) of Saccharomyces cerevisiae BY4741 on minimal glucose medium, aerobic, lacking L-histidine, with knockout of gene YDL006W.
+
+Status: Confirmed as Phenotype Prediction. No additional category applies at this time.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- User-requested model: Yeast5
+  - Availability check: Yeast5 is NOT in the supported model list.
+  - Supported alternatives for Saccharomyces cerevisiae:
+    - Recommended alternative: iMM904 (valid model in list)
+    - Other possible alternatives in the list: iND750, iNL (if present) — only iMM904 and iND750 are yeast models in the available list.
+
+- Proposed model to use: iMM904 (unless user supplies Yeast5 file)
+  - Advantages of iMM904:
+    - Well-established genome-scale model for S. cerevisiae.
+    - Available on BiGG and compatible with COBRApy's load_model convenience loader.
+    - Contains curated biomass reaction(s) and complete yeast GPR annotations, enabling gene-knockout simulation.
+    - Broadly used for phenotype prediction and gene essentiality analyses.
+
+- If user insists on Yeast5 without providing the file or an accessible URL: Task cannot proceed (model not supported).
+
+Status: Waiting user confirmation to proceed with iMM904 or to provide Yeast5 model file/URL.
+
+# Section 3: Parameter Configuration (Optional — needs confirmation)
+
+- Organism: Saccharomyces cerevisiae BY4741 (user-provided)
+- Environment:
+  - Carbon source: glucose (user-provided)
+  - Oxygen availability: aerobic (user-provided)
+  - Medium type: minimal (user-provided)
+  - Temperature: 30°C (note: temperature is not directly used in stoichiometric FBA; recorded for documentation)
+- Nutrient availability / Uptake constraints (user-provided + defaults suggested):
+  - L-histidine: unavailable (set histidine exchange uptake = 0)
+  - Glucose uptake: suggested default = -10 mmol/gDW/h (please confirm)
+  - O2 uptake: suggested default = -20 mmol/gDW/h (please confirm)
+  - Minimal medium: all other carbon sources set to 0 uptake; essential ions left with default small uptake allowances
+- Biomass objective:
+  - User-specified objective: BIOMASS_SC5_notrace
+  - Note: In the selected model (iMM904) biomass reaction ID may differ; recommend auto-detect or confirm specific reaction ID.
+- Gene knockout:
+  - Gene to knock out: YDL006W (user-provided)
+  - Knockout method: set to zero flux all reactions associated via GPR to YDL006W (COBRApy single_gene_deletion handles GPR boolean logic).
+- Growth threshold for phenotype decision:
+  - Suggested default: biomass flux > 1e-3 mmol/gDW/h => "growth"
+  - Fallback: >1e-6 for any detectable growth
+
+Status: Awaiting numeric bounds confirmation (glucose, oxygen) and confirmation of biomass reaction handling and growth threshold.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — user requested
+- Suggested additional analyses (optional):
+  - Single-gene deletion (COBRApy single_gene_deletion) to simulate YDL006W knockout robustly.
+  - Flux Variability Analysis (FVA) for robustness of biomass flux (optional).
+  - Sensitivity check for uptake bounds (optional).
+
+Status: FBA confirmed; user to confirm if they want additional analyses included.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report contents and mapping to code outputs:
+- Predicted growth phenotype (growth / no-growth) — mapped to optimized biomass flux (COBRApy solution.objective_value).
+- Numeric biomass flux values:
+  - Wild-type (WT) optimized biomass flux — model.optimize().objective_value
+  - Knockout (YDL006W) optimized biomass flux — model with gene(s) disabled -> optimize().objective_value
+- Decision rule: compare biomass flux to threshold (e.g., >1e-3) to call growth.
+- Additional outputs (if requested):
+  - List of reactions disabled by knockout — obtained from model.genes['YDL006W'].reactions (or single_gene_deletion output)
+  - Flux distribution (full flux vector) — solution.fluxes
+  - If FVA requested: min/max flux ranges for biomass (and other reactions)
+
+Status: Ready to map report sections to code outputs once the model choice and parameter defaults are confirmed.
+
+Notes and next steps:
+- Please confirm whether you accept switching to iMM904 or will provide Yeast5 model file/URL.
+- Confirm the uptake bounds and biomass reaction handling preferences (defaults proposed are acceptable unless you specify otherwise).
+- After confirmation I will produce:
+  - A fully populated Markdown experimental plan (this checklist updated)
+  - A executable COBRApy script (with comments) that (1) loads the model, (2) sets uptake constraints, (3) applies the gene knockout, (4) runs FBA for WT and knockout, and (5) produces a clear growth/no-growth conclusion and supporting outputs.

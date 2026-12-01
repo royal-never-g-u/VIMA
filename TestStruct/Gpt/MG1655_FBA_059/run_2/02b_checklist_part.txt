@@ -1,0 +1,123 @@
+
+
+# Experimental Checklist — FBA on iAF1260 (E. coli K‑12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category (from provided list):
+  - Flux Balance Analysis (FBA)
+- Core Purpose:
+  - Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production.
+- Key Applications (as applied here):
+  - Calculate metabolic fluxes under optimal growth on histidine as sole carbon source
+  - Predict maximum theoretical growth rate (growth_rate)
+  - Identify reaction flux distribution and key bottlenecks under aerobic minimal medium with histidine uptake
+- Typical Outputs:
+  - Objective value (growth_rate), flux vector (reaction_id -> flux), reaction essentiality diagnostics if requested
+- Common Use Cases:
+  - Metabolic phenotype prediction and metabolic engineering scenario analysis
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen:
+  - iAF1260 (Valid Models list: iAF1260 — confirmed present in allowed list)
+- Organism:
+  - Escherichia coli K‑12 MG1655
+- Rationale for selection:
+  - iAF1260 is a mature, widely-used genome-scale metabolic reconstruction for E. coli K‑12 with curated metabolic content, established biomass definitions, and compatibility with COBRA frameworks. It provides comprehensive coverage of central carbon metabolism, amino acid catabolism (including histidine pathways in common reconstructions), and well-defined exchange reaction IDs used in many public model formats.
+- Advantages:
+  - Good balance of coverage vs. size for FBA speed and interpretability
+  - Contains curated biomass reaction(s) (GAM ~59.81 default for the core biomass in this reconstruction)
+  - Established compatibility with COBRApy and solvers (GLPK, CPLEX, Gurobi)
+- Biomass reaction:
+  - Requested objective reaction label: BIOMASS_Ec_iAF1260_core_59p81M (user-provided)
+  - Implementation policy: script/plan will check model.reactions for the exact biomass reaction ID and use the exact match found. If the exact name is present the script will set it as objective; otherwise the script will search for close variants and report the chosen exact ID in the log. (User choice: confirm whether to assume exact string or detect at runtime.)
+
+Section 3: Parameter Configuration (Optional — filled because sufficient detail provided)
+- Growth medium:
+  - Type: Minimal medium (minimal inorganic medium)
+  - Inorganic exchange reactions to open (exact IDs will be detected in model.reactions; these conceptual IDs are listed below):
+    - H2O: EX_h2o_e
+    - Proton: EX_h_e
+    - Phosphate: EX_pi_e (or EX_phosphate variants)
+    - Sulfate: EX_so4_e
+    - Ammonium: EX_nh4_e
+    - Potassium: EX_k_e
+    - Sodium: EX_na1_e or EX_na_e
+    - Magnesium: EX_mg2_e
+    - Calcium: EX_ca2_e
+    - Iron: EX_fe2_e / EX_fe3_e (if present)
+    - Chloride: EX_cl_e
+    - Carbon dioxide: EX_co2_e
+  - Default bounds for inorganic exchanges:
+    - By default: set to permissive uptake (e.g., lower bound = -1000 mmol/gDW/h) for ions that are required; alternative: set to biologically realistic max if desired. The plan will detect reaction IDs and set permissive bounds for required inorganics by default. (Confirm if you prefer -1000 or smaller bounds.)
+- Carbon source (histidine):
+  - Exchange reaction to set: EX_his_L(e) or EX_his__L_e — the script will detect the exact ID in model.reactions.
+  - Bound to set: lower bound = -10.0 mmol/gDW/h (histidine uptake allowed), upper bound left at model default (likely 1000).
+- Glucose uptake prevention:
+  - Common glucose exchange IDs to set to 0.0 (lower and upper bounds fixed to 0 to disallow uptake):
+    - EX_glc__D_e
+    - EX_glc_e
+    - EX_glc__D
+  - The plan will check model.reactions for exact IDs and set them to 0.0 if present.
+- Oxygen availability (aerobic):
+  - EX_o2_e set to lower bound = -20.0 mmol/gDW/h (allow uptake), upper bound default (e.g., 1000).
+- GAM / NGAM:
+  - GAM: keep at 59.81 (model default; do not alter)
+  - NGAM: retain model default unless user explicitly requests override
+- Uptake constraints:
+  - No other specific uptake constraints provided.
+- Logging:
+  - All reaction IDs and bounds used will be recorded in the run log for reproducibility.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm:
+  - Flux Balance Analysis (linear programming) — objective: maximize biomass reaction (exact ID as detected).
+- Solver:
+  - Use a linear programming solver compatible with COBRApy (GLPK by default; user can specify Gurobi/CPLEX if available).
+- Diagnostics (to run automatically if solution infeasible or growth == 0.0):
+  - (a) Test single-carbon source growth on common carbon sources (with standard bounds) to confirm model functional state:
+    - Test set: glucose (EX_glc__D_e or EX_glc_e), acetate (EX_ac_e), succinate (EX_succ_e).
+  - (b) Inspect model for histidine transport and catabolism reactions and report presence/absence and associated genes (scan for histidine transporter and HIS degradation pathway reactions).
+  - (c) Minimal relaxation strategy: if histidine-only is infeasible, attempt controlled relaxations (only after reporting):
+    - Allow a minimal organic uptake (lower bound = -1.0 mmol/gDW/h) for other small organics OR allow ammonium uptake explicitly if missing.
+    - Re-run FBA and record results and changes to bounds.
+  - All diagnostic steps will be logged and returned to user.
+- Data types:
+  - Ensure flux outputs are numeric floats (no object/dtype issues). Output files will encode floats explicitly.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections mapped to code outputs:
+  - Predicted growth rate (report field "growth_rate"): map to FBA objective value (float).
+  - Flux distribution: map to flux vector returned by solver (dictionary or pandas DataFrame with float dtype; exported as TSV or JSON).
+  - Reaction bounds used: saved as JSON section "bounds_used": {rxn_id: [lb, ub]}.
+  - Diagnostics summary:
+    - Feasibility status (optimal/infeasible/unbounded)
+    - If infeasible or zero growth: diagnostic tests results (single-carbon tests with growth rates), presence/absence table for histidine transport/catabolism reactions, and any minimal relaxations applied.
+  - Reproducibility log:
+    - Exact reaction IDs used for biomass, histidine exchange, oxygen exchange, glucose exchanges zeroed, and all other manual bounds set. Timestamps and solver information included.
+- Output files (default names; customizable):
+  - growth_result.json — { "growth_rate": float, "biomass_rxn": "exact_id", "status": "optimal" }
+  - fluxes.tsv — two-column table: reaction_id \t flux (float)
+  - bounds_used.json — {rxn_id: [lb, ub], ...}
+  - run_log.txt — textual log of steps, exact IDs, diagnostics and decisions
+- Format guarantees:
+  - All numeric values saved as floats to avoid dtype problems downstream.
+
+Applied Review Corrections (explicit)
+1) Use model 'iAF1260' — confirmed and selected.
+2) Objective: Will use exact biomass reaction ID as present in model (suggested BIOMASS_Ec_iAF1260_core_59p81M). Script will detect and log exact ID; if user confirms exact string, script will set it directly.
+3) Medium: open inorganic exchanges (list provided); script will detect exact model IDs and open them.
+4) Carbon source: script will search for histidine exchange (EX_his_L(e) or EX_his__L_e) and set lower bound = -10.0 mmol/gDW/h.
+5) No glucose uptake: script will set glucose exchange IDs (EX_glc__D_e, EX_glc_e, EX_glc__D if present) to 0.0.
+6) Oxygen: EX_o2_e set to -20.0 mmol/gDW/h.
+7) GAM: keep 59.81 (model default); NGAM: keep model default.
+8) Run FBA. If infeasible or zero growth, run diagnostics: (a) single-carbon source tests; (b) check histidine transport/catabolism presence; (c) attempt minimal relaxations or request alternative carbon source.
+9) Ensure flux outputs are numeric floats.
+10) Log exact reaction IDs and bound values used for reproducibility.
+
+Next steps (choose one)
+- Option 1: "Proceed with defaults" — I will generate the final runnable COBRApy script and a short step-by-step execution plan implementing all items above (including ID-detection code and diagnostics).
+- Option 2: Provide the exact biomass reaction ID string to use (if you want me to assume it exactly rather than detect).
+- Option 3: Provide model file location / format so I can tailor the script loading step.
+- Option 4: Modify any of the bounds or lists above (e.g., change histidine uptake rate, change oxygen uptake, change which ions to open).
+
+Please reply with your choice or the confirmations requested (1–10). Once confirmed I will produce the full final experimental plan and runnable script (if requested) and include the predicted outputs format.

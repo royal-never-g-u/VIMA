@@ -1,0 +1,305 @@
+"""
+FBA Template Configuration
+This file contains all configurable slots for the FBA analysis template.
+Agent system can modify these values to customize the analysis.
+
+This configuration file serves as the central repository for all FBA template parameters.
+Each slot is documented with its purpose, expected values, and impact on the analysis.
+"""
+
+# =============================================================================
+# CARBON SOURCE CONFIGURATION (NEW - CRITICAL)
+# =============================================================================
+# These slots configure the carbon source for FBA analysis
+
+# SLOT: Carbon source exchange reaction ID
+# Purpose: Specifies which exchange reaction to use as the sole carbon source
+# Extracted from user request: "Carbon source: EX_galctn_L(e)"
+CARBON_SOURCE_EXCHANGE = "EX_galctn_L_e"  # Using EX_galctn_L(e) -> EX_galctn_L_e
+
+# SLOT: Carbon source uptake rate
+# Purpose: Defines the uptake rate for the specified carbon source
+# Reasoning:
+# - Carbon source is an organic acid / sugar acid (galactonate L)
+# - Per guidelines for organic acids, use 15-18 mmol/gDW/h
+# - No explicit uptake constraint provided by user, so we choose 16.0 mmol/gDW/h
+CARBON_UPTAKE_RATE = 16.0  # mmol/gDW/h chosen based on organic acid guideline
+
+# SLOT: Carbon source metabolite name
+# Purpose: Human-readable name of the carbon source for documentation
+# Extraction: remove "EX_" prefix and compartment suffix "_e" from exchange ID
+CARBON_SOURCE_METABOLITE = "galctn_L"  # Derived from EX_galctn_L(e)
+
+# SLOT: Whether to block other carbon sources
+# Purpose: If True, sets all other organic exchange reactions to zero to ensure single carbon source
+# Extraction: medium_type is "minimal" in the user request -> block other carbon sources
+BLOCK_OTHER_CARBON_SOURCES = True
+
+# =============================================================================
+# OXYGEN AVAILABILITY CONFIGURATION (NEW - CRITICAL)
+# =============================================================================
+# These slots configure oxygen availability for aerobic/anaerobic conditions
+
+# SLOT: Oxygen availability condition
+# Extracted from user request: "Oxygen availability: aerobic"
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate
+# Purpose: Oxygen uptake rate in mmol/gDW/h
+# Reasoning: Aerobic default value (user did not specify explicit oxygen uptake constraint)
+OXYGEN_UPTAKE_RATE = 18.5  # mmol/gDW/h (default for aerobic)
+
+# SLOT: Oxygen exchange reaction ID
+# Purpose: Exchange reaction ID for oxygen
+OXYGEN_EXCHANGE_ID = "EX_o2_e"
+
+# =============================================================================
+# REACTION CONSTRAINTS (NEW)
+# =============================================================================
+# These slots configure specific reaction constraints
+
+# SLOT: Forced zero flux reactions
+# Purpose: List of reactions that must have zero flux
+# Extraction: none specified in user request
+FORCED_ZERO_FLUX_REACTIONS = []
+
+# SLOT: Custom reaction bounds
+# Purpose: Custom bounds for specific reactions
+# Extraction: none specified in user request
+CUSTOM_REACTION_BOUNDS = {}
+
+# =============================================================================
+# MAINTENANCE ENERGY (NEW)
+# =============================================================================
+# These slots configure growth-associated and non-growth-associated maintenance
+
+# SLOT: Non-Growth Associated Maintenance value
+# Purpose: NGAM (ATP maintenance) requirement
+# Extraction: user did not specify NGAM -> use model default (None)
+NGAM_VALUE = None
+
+# SLOT: NGAM reaction ID
+NGAM_REACTION_ID = "ATPM"
+
+# SLOT: Growth Associated Maintenance value
+# Purpose: GAM value (informational)
+# Extraction: user did not specify GAM -> None
+GAM_VALUE = None
+
+# =============================================================================
+# MEDIUM COMPOSITION (NEW)
+# =============================================================================
+# Configuration for medium composition and exchange reactions
+
+# SLOT: Medium type
+# Extracted from user request: "Medium type: minimal"
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Allow inorganic exchanges
+# For minimal medium, inorganic exchanges should be allowed
+ALLOW_INORGANIC_EXCHANGES = True
+
+# SLOT: Required supplements
+# None specified by user
+REQUIRED_SUPPLEMENTS = []
+
+# =============================================================================
+# VALIDATION AND DEBUGGING (NEW)
+# =============================================================================
+
+# SLOT: Validate carbon source existence
+# If True, raises error if carbon source reaction not found
+VALIDATE_CARBON_SOURCE = True
+
+# SLOT: Validate oxygen exchange existence  
+VALIDATE_OXYGEN_EXCHANGE = True
+
+# SLOT: Report all exchange fluxes
+REPORT_EXCHANGE_FLUXES = False
+
+# SLOT: Debug mode
+DEBUG_MODE = False
+
+# =============================================================================
+# ANALYSIS PARAMETERS
+# =============================================================================
+
+# =============================================================================
+# OUTPUT CONFIGURATION SLOTS
+# =============================================================================
+
+FIGURE_SIZE = (18, 12)
+DPI = 300
+
+# =============================================================================
+# ANALYSIS PARAMETER SLOTS
+# =============================================================================
+
+# SLOT: Glucose uptake rates to test (mmol/gDW/h)
+# Kept default; sensitivity analysis typically uses these values
+GLUCOSE_UPTAKE_RATES = [5, 10, 15, 20, 25]
+
+# SLOT: Oxygen availability rates to test (mmol/gDW/h)
+OXYGEN_AVAILABILITY_RATES = [10, 20, 30, 40, 50]
+
+# SLOT: Threshold for significant flux values
+SIGNIFICANT_FLUX_THRESHOLD = 0.001
+
+# =============================================================================
+# GENE ANALYSIS SLOTS
+# =============================================================================
+
+TEST_GENES = ['b0008', 'b0114', 'b1136', 'b2925', 'b0720']
+
+# =============================================================================
+# REACTION ANALYSIS SLOTS
+# =============================================================================
+
+# KEY_REACTIONS updated to include the biomass reaction specified in the user request:
+# User objective/objective function: Ec_biomass_iAF1260_core_59p81M
+KEY_REACTIONS = [
+    'Ec_biomass_iAF1260_core_59p81M',  # Biomass reaction specified by the user (objective)
+    'EX_galctn_L_e',                   # Galactonate L exchange - carbon source used in this experiment
+    'EX_o2_e',                         # Oxygen exchange - electron acceptor
+    'EX_co2_e',                        # CO2 exchange - waste product
+    'EX_h2o_e',                        # Water exchange - byproduct
+    'ATPS4rpp',                        # ATP synthase - energy production
+    'CYTBO3_4pp'                       # Cytochrome oxidase - respiration
+]
+
+# =============================================================================
+# PATHWAY CATEGORIZATION SLOTS
+# =============================================================================
+
+PATHWAY_PATTERNS = {
+    'Exchange': ['EX_'],
+    'Transport': ['pp', 'ex', 't'],
+    'Biomass': ['BIOMASS', 'biomass', 'Ec_biomass'],
+    'Energy': ['ATPS', 'NADH', 'CYTBO'],
+    'Glycolysis': ['PYK', 'PGI', 'FBP', 'GAPD', 'PGK', 'PGM', 'ENO'],
+    'TCA_Cycle': ['PDH', 'CS', 'AKGDH', 'SUCOAS', 'FUM', 'MDH'],
+    'Pentose_Phosphate': ['G6PDH2r', 'PGL', 'GND', 'RPE', 'RPI']
+}
+
+# =============================================================================
+# VISUALIZATION SLOTS
+# =============================================================================
+
+COLOR_SCHEME = {
+    'growth_curve': 'navy',
+    'oxygen_curve': 'darkred',
+    'flux_bars': 'steelblue',
+    'uptake': 'lightcoral',
+    'secretion': 'lightblue',
+    'conditions': ['green', 'orange', 'red']
+}
+
+PLOT_LABELS = {
+    'main_title': 'Metabolic Model - Flux Balance Analysis Results',
+    'growth_vs_glucose': 'Growth Rate vs Glucose Uptake',
+    'growth_vs_oxygen': 'Growth Rate vs Oxygen Availability',
+    'pathway_distribution': 'Active Reactions by Pathway Category',
+    'top_fluxes': 'Top 15 Reaction Fluxes',
+    'exchange_fluxes': 'Total Uptake vs Secretion Fluxes',
+    'condition_comparison': 'Growth Rate Under Different Conditions'
+}
+
+# =============================================================================
+# VALIDATION SLOTS
+# =============================================================================
+
+# Update required reactions to include the user-specified carbon source
+REQUIRED_REACTIONS = [
+    'EX_galctn_L_e',  # Required: galactonate L exchange as specified
+    'EX_o2_e'         # Required: oxygen exchange for aerobic condition
+]
+
+# Baseline growth rate left as default (can be updated after running FBA)
+BASELINE_GROWTH_RATE = 0.876997
+
+# =============================================================================
+# ERROR HANDLING SLOTS
+# =============================================================================
+
+CONTINUE_ON_MISSING_REACTIONS = True
+SHOW_MISSING_REACTION_WARNINGS = True
+
+# =============================================================================
+# BACKWARD COMPATIBILITY ALIASES (NEW)
+# =============================================================================
+
+if 'GAM' not in globals():
+    GAM = GAM_VALUE
+
+if 'NGAM' not in globals():
+    NGAM = NGAM_VALUE
+
+if 'NGAM_REACTION' not in globals():
+    NGAM_REACTION = NGAM_REACTION_ID
+
+# =============================================================================
+# PERFORMANCE SLOTS
+# =============================================================================
+
+MAX_TOP_FLUXES = 15
+MAX_EXCHANGE_REACTIONS = 10
+SAVE_INTERMEDIATE_RESULTS = True
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    
+    # Check if lists are not empty
+    if not GLUCOSE_UPTAKE_RATES:
+        errors.append("GLUCOSE_UPTAKE_RATES cannot be empty")
+    if not OXYGEN_AVAILABILITY_RATES:
+        errors.append("OXYGEN_AVAILABILITY_RATES cannot be empty")
+    if not KEY_REACTIONS:
+        errors.append("KEY_REACTIONS cannot be empty")
+    
+    # Check if threshold is positive
+    if SIGNIFICANT_FLUX_THRESHOLD <= 0:
+        errors.append("SIGNIFICANT_FLUX_THRESHOLD must be positive")
+    
+    return errors
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    return {
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI
+        },
+        'analysis': {
+            'glucose_rates': GLUCOSE_UPTAKE_RATES,
+            'oxygen_rates': OXYGEN_AVAILABILITY_RATES,
+            'flux_threshold': SIGNIFICANT_FLUX_THRESHOLD,
+            'test_genes': TEST_GENES,
+            'key_reactions': KEY_REACTIONS
+        },
+        'validation_errors': validate_config()
+    }
+
+if __name__ == "__main__":
+    # Print configuration summary when run directly
+    summary = get_config_summary()
+    print("FBA Template Configuration Summary:")
+    print("=" * 50)
+    
+    for section, config in summary.items():
+        if section != 'validation_errors':
+            print(f"\n{section.upper()}:")
+            for key, value in config.items():
+                print(f"  {key}: {value}")
+    
+    errors = summary['validation_errors']
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  - {error}")
+    else:
+        print(f"\nConfiguration is valid!")

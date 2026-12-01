@@ -1,0 +1,53 @@
+Summary answer
+- Predicted phenotype: Growth (viable). Under aerobic, glucose-minimal conditions lacking D‑glucosamine, a single knockout of YOR202W in the Yeast5 model is not expected to abolish biomass production: the model should still be able to carry flux through BIOMASS_SC5_notrace and produce non‑zero growth rate by FBA.
+
+Rationale and reasoning steps
+1. Experimental setup and constraints to apply
+   - Load Yeast5 model (BiGG or local Yeast5 XML/JSON).
+   - Set objective to BIOMASS_SC5_notrace and use FBA (linear programming maximizing biomass flux).
+   - Provide aerobic glucose minimal medium:
+     - Allow glucose uptake (e.g., set EX_glc__D_e lower bound to an appropriate negative value such as -10 or -20 mmol·gDW^-1·h^-1).
+     - Allow oxygen uptake (EX_o2_e lower bound negative, e.g., -20).
+     - Close uptake for other carbon sources including D‑glucosamine (ensure EX_dgln__? or the model metabolite ID for D‑glucosamine has uptake bound = 0).
+   - Gene knockout: remove/knockout the gene with systematic ID YOR202W (use the model gene knockout facility so GPRs are evaluated).
+
+2. How growth vs no‑growth is determined
+   - After knocking out YOR202W, solve FBA. If the optimal BIOMASS_SC5_notrace flux is essentially zero (below numerical tolerance, e.g., < 1e‑6 mmol·gDW^-1·h^-1) then phenotype = no growth. If biomass flux is positive (above tolerance) then phenotype = growth.
+
+3. Why growth is expected
+   - Most single‑gene deletions are non‑lethal on rich or minimal glucose aerobic media unless the gene encodes an enzyme essential for core biomass precursor synthesis (e.g., central carbon metabolism, essential amino acid biosynthesis, nucleotide biosynthesis, ATP generation, or an essential transport). YOR202W is not known, in standard annotations, to encode a universally essential metabolic enzyme for growth on glucose minimal aerobic medium. Therefore by default the model will retain alternative pathways to support biomass formation and remain viable.
+   - Practical modelling note: if the Yeast5 GPR rules do not link any essential reaction uniquely to YOR202W (i.e., reactions have redundant isoenzymes or alternative pathways), the knockout will not block biomass formation.
+
+4. Important caveats that could change the prediction
+   - Gene ID mapping: If Yeast5 uses different gene identifiers (e.g., different systematic name, or gene absent in model), attempting to knock out YOR202W may have no effect simply because that gene is not present in the model. That would also give a predicted “growth” but for a different reason (no mapped effect).
+   - If YOR202W in the model is associated uniquely with a reaction that is essential for biomass (rare), the knockout would give no growth. The only way to be certain is to run the FBA after performing the knockout in the actual model file.
+   - D‑glucosamine absence: if the model’s biomass formulation or an essential anabolic route in Yeast5 incorrectly requires D‑glucosamine uptake, then removing D‑glucosamine would cause no growth. This is unlikely for a standard yeast biomass reaction (which uses generic amino sugars as precursors derived from glucose), but you should verify that no mandatory external D‑glucosamine uptake reaction is required by BIOMASS_SC5_notrace.
+
+Reproducible procedure (COBRApy pseudocode you can run)
+1. Load model:
+   - model = cobra.io.load_model('Yeast5') or load the Yeast5 XML you downloaded.
+2. Configure medium:
+   - Set all exchange lower bounds to 0 (close uptake), then open:
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+     - Ensure EX for D‑glucosamine (example id might be 'EX_dgln__e' or similar) has lower_bound = 0
+     - Open minimal salts ions/water as required by model defaults.
+3. Set objective:
+   - model.objective = 'BIOMASS_SC5_notrace'
+4. Knockout gene:
+   - gene = model.genes.get_by_id('YOR202W')
+   - cobra.manipulation.delete_model_genes(model, ['YOR202W'])  # or use gene.knock_out()
+5. Optimize:
+   - solution = model.optimize()
+   - growth_rate = solution.objective_value
+6. Interpret:
+   - If growth_rate > 1e-6 → growth predicted.
+   - If growth_rate ≈ 0 → no growth predicted.
+
+What to report after running the simulation
+- Report the numeric biomass flux (growth rate) and state growth/no‑growth.
+- If no growth, run a reaction / GPR analysis to identify which reaction(s) were disabled by the YOR202W knockout and how they connect to biomass precursors.
+- If growth, you may optionally run single gene essentiality analysis or flux variability analysis to see whether the gene has any significant effect on flux distribution even if not essential.
+
+Concluding statement
+- Based on standard biological knowledge and the typical structure of yeast metabolic reconstructions, the expected phenotype for Yeast5 with YOR202W knocked out on aerobic glucose minimal medium lacking D‑glucosamine is viable (growth). To confirm definitively, run the short COBRApy procedure above on the actual Yeast5 model: if the optimized BIOMASS_SC5_notrace flux remains >0 the model predicts growth; if it drops to zero the model predicts non‑growth and you should inspect the GPRs/reactions disabled by the knockout.

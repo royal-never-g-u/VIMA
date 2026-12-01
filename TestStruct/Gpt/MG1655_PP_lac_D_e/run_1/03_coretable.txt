@@ -1,0 +1,91 @@
+# Experimental Plan Checklist — Phenotype Prediction (Markdown)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- Specific user goal (as provided): Predict whether Escherichia coli K-12 MG1655 (iAF1260 model) can grow on D-lactate as the sole carbon source under aerobic minimal medium at 37°C.
+- Criterion for growth: Model-predicted biomass flux (objective) >= growth_threshold (0.01 1/hr) → classify as “growing”; otherwise “non-growing”.
+
+Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model chosen: iAF1260
+  - Validated: iAF1260 is in the supported model list (confirmed).
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for choice (user-specified): iAF1260 is a widely used, curated genome-scale model for E. coli K-12 MG1655 suitable for phenotype prediction.
+- Advantages of iAF1260:
+  - Comprehensive coverage of E. coli core and peripheral metabolism (suitable for carbon-source utilization studies).
+  - Widely used and validated for growth/phenotype predictions under various carbon sources and aerobic/anaerobic conditions.
+  - Compatible with standard constraint-based toolchains (COBRApy, COBRA Toolbox).
+  - Contains biomass objective functions calibrated for E. coli growth predictions.
+
+Section 3: Parameter Configuration (Optional — filled with provided info and pending confirmations)
+- Experimental conditions provided:
+  - Carbon source: D-lactate (EX_lac_D(e))
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (note: temperature does not directly change stoichiometric FBA runs; recorded for experimental metadata)
+- Uptake constraints (user-specified):
+  - EX_lac_D(e): unlimited (D-lactate uptake as sole carbon source) — numerical bound to be confirmed (see below).
+- Computational parameters provided:
+  - Objective: maximize biomass objective function
+  - Objective function name (user-provided): Ec_biomass_iAF1260_core_59p81M — please confirm exact match with model reaction ID.
+  - Optimization method: FBA
+  - growth_threshold: 0.01 1/hr
+  - carbon_source: EX_lac_D(e)
+  - method: maximize growth with D-lactate as sole carbon source
+- Recommended / pending numeric parameter choices (to confirm):
+  - Exchange bounds convention: uptake as negative flux (LB negative).
+  - Recommended default numeric bounds:
+    - D-lactate uptake (EX_lac_D(e)) LB = -1000 mmol/gDW/hr (interpreted as “unlimited”) — or choose LB = -100 or LB = -20 if you prefer a finite maximal uptake.
+    - Oxygen uptake (EX_o2(e)): two common options:
+      - Aerobic, “unconstrained” → LB = -1000; or
+      - Aerobic, physiologically-limited → LB = -20 mmol/gDW/hr (recommended for realistic aerobic runs).
+    - Other carbon-sources (glucose, acetate, glycerol, pyruvate, etc.): LB = 0 to enforce D-lactate as sole carbon source (default unless otherwise specified).
+    - Inorganic nutrients for minimal medium (recommended to allow uptake; typical LB = -1000):
+      - EX_nh4(e), EX_pi(e) (or EX_pinn(e) depending on model ID), EX_so4(e), EX_k(e), EX_na1(e), EX_mg2(e), EX_fe2(e)/EX_fe3(e), H2O, H+, CO2 (as needed).
+- To be confirmed by user:
+  - Exact numeric exchange bounds for EX_lac_D(e) and EX_o2(e).
+  - Confirmation of objective reaction ID string in the loaded model.
+  - Whether to automatically set other organics' exchange bounds to 0.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms specified (user-specified): FBA (maximize biomass)
+- Optional follow-up analyses recommended:
+  - Flux Variability Analysis (FVA) on key reactions if growth is predicted, to assess alternative flux routes.
+  - Single-gene deletion / reaction essentiality to identify critical steps for D-lactate utilization.
+  - Sensitivity analysis on oxygen uptake bound to identify oxygen-dependence of growth.
+  - Check exchange reaction reversibility/directionality for EX_lac_D(e) — ensure model contains lactate transporter(s)/conversion enzymes.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report section → Corresponding code output:
+  - Predicted growth phenotype (growing / non-growing) → optimized biomass flux value (units: 1/hr). Decision rule: biomass_flux >= 0.01 → growing.
+  - Predicted growth rate → biomass objective flux (numeric).
+  - Supporting evidence → flux vector (list of reaction fluxes) and list of active uptake reactions (nonzero exchange fluxes).
+  - Diagnostic checks if non-growing → identify blocked reactions, missing transporters, or absent lactate assimilation pathway (report reaction fluxes around lactate conversion).
+  - Optional tables: top contributing reactions to biomass, FVA ranges for central carbon fluxes.
+
+Standard run procedure (executable plan)
+1. Load iAF1260 model in your solver/toolkit (COBRApy or COBRA Toolbox).
+2. Confirm that the objective reaction ID matches exactly (Ec_biomass_iAF1260_core_59p81M). If different, set the model objective to the correct biomass reaction.
+3. Set exchange bounds:
+   - Set EX_lac_D(e) lower bound = -1000 (or user-confirmed value) to allow uptake.
+   - Set EX_o2(e) lower bound = -20 (or -1000 if you prefer truly unconstrained).
+   - Set other organic carbon exchange LBs = 0 to ensure D-lactate is sole carbon source.
+   - Ensure minimal medium inorganic exchange reactions are open (NH4, Pi, SO4, etc.) with LB = -1000 (or chosen numeric bounds).
+4. Run FBA maximizing the biomass objective.
+5. Record optimized biomass flux (units 1/hr). Compare to growth_threshold:
+   - If biomass_flux >= 0.01 → report phenotype = growth (viable).
+   - Else → phenotype = no growth (non-viable in these constraints).
+6. If growth = false, perform diagnostics:
+   - Check if EX_lac_D(e) was actually consumed (nonzero flux).
+   - Inspect pathway from D-lactate to central metabolism (lactate dehydrogenase, lactate transporter).
+   - Run FVA to see if any alternative flux patterns allow biomass production.
+   - Check that biomass objective is not blocked by missing metabolites or dead-end precursors.
+
+Notes and caveats
+- Temperature is recorded for metadata only; stoichiometric FBA does not explicitly model temperature unless enzyme constraints or thermodynamic constraints are included.
+- “Unlimited” uptake in models is typically represented numerically as a large negative lower bound (e.g., -1000). Please confirm preferred numeric values.
+- The final determination (growing or not) requires running the FBA; this checklist prepares all required inputs and the decision rule for reporting the phenotype.
+- Biological expectation: E. coli K-12 strains typically can utilize D-lactate aerobically as a carbon source, provided transport and D-lactate dehydrogenase activities are present in the model. However, the model outcome depends on the transport/reaction set and objective naming in the specific iAF1260 file you use.
+
+Next steps for you (please reply)
+- Confirm choices for exchange bound numeric values (EX_lac_D(e) and EX_o2(e)), confirm objective reaction ID spelling in your model, and whether to set other organics' LBs to 0. Also indicate whether you want runnable code snippets (COBRApy and/or MATLAB). Once you confirm, I will produce the final, ready-to-run Markdown plan including explicit numeric bounds and optional COBRApy/MATLAB example commands.

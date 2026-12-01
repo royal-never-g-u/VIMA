@@ -1,0 +1,86 @@
+
+
+# Experimental Plan — Genome-scale Gene Knockout Analysis
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications: Identify essential genes for survival; analyze impact of gene knockout on metabolite synthesis and growth
+  - Typical Outputs: Essential gene list (essential/non-essential classification), knockout growth rates, comparison to wild-type growth
+  - Use Case for this experiment: Single-gene deletion (YBR004C) essentiality determination for Saccharomyces cerevisiae in minimal aerobic glucose medium.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: Unavailable / not supported by this system
+- Proposed alternative model: iMM904 (Saccharomyces cerevisiae genome-scale model)
+  - Confirmation required from user to proceed with iMM904 as replacement for Yeast5.
+- Rationale / Advantages of iMM904:
+  - Well-established S. cerevisiae reconstruction used in many studies.
+  - Includes metabolic and gene–reaction associations suitable for single-gene deletion analysis.
+  - Compatible with common toolboxes (COBRApy, COBRA Toolbox) and supports FBA and single-gene deletion workflows.
+- Required verification step:
+  - Verify that gene ID YBR004C exists in the selected model's gene list and is associated with reactions (if not present under that locus tag, mapping may be required).
+
+Section 3: Parameter Configuration (Optional — populated where specified)
+- Organism: Saccharomyces cerevisiae BY4741
+- Temperature: 30°C (provenance / metadata only; temperature not directly used by FBA)
+- Medium / Environment:
+  - Medium: Minimal
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+- Uptake constraints (per your review corrections):
+  - EX_glc__D_e (glucose exchange): lower bound = -10 mmol/gDW/h (uptake); upper bound = 0
+  - EX_o2_e (oxygen exchange): lower bound = -20 mmol/gDW/h (uptake); upper bound = 0
+- Objective:
+  - Objective function: BIOMASS_SC5_notrace
+  - Optimization method: Flux Balance Analysis (FBA) to maximize biomass
+- Gene knockout list:
+  - GENE_KNOCKOUT_LIST = ["YBR004C"]
+- Essentiality threshold:
+  - essentiality_threshold = 0.05 (KO growth ≤ 5% of WT growth → declared essential)
+- Maintenance parameters:
+  - GAM / NGAM: Not specified — will use model defaults unless you provide explicit values.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: FBA (linear programming to maximize BIOMASS_SC5_notrace)
+- Knockout strategy:
+  - Single-gene deletion via gene–reaction associations: disable all reactions associated to YBR004C according to model GPRs (set flux bounds to 0 for those reactions or use built-in single-gene deletion utility).
+  - Re-run FBA after knockout to obtain KO growth rate.
+- Additional/optional analyses (not requested, available if desired):
+  - Flux Variability Analysis (FVA) to probe alternative flux distributions at optimal or near-optimal biomass.
+  - MOMA / ROOM for non-optimal adaptation predictions.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to expected code outputs:
+  1. Model loading & provenance
+     - Output: model object (COBRApy Model), model metadata, model version (iMM904) and gene list
+  2. Wild-type (WT) FBA result
+     - Output: WT_growth_rate (flux value of BIOMASS_SC5_notrace objective)
+  3. Single-gene knockout (YBR004C) result
+     - Output: KO_growth_rate (flux value of BIOMASS_SC5_notrace after knock-out)
+  4. Essentiality decision
+     - Calculation: essential if KO_growth_rate ≤ essentiality_threshold * WT_growth_rate
+     - Output: numeric WT_growth_rate, KO_growth_rate, ratio (KO/WT), essentiality label ("Essential" or "Non-essential")
+  5. Additional diagnostics
+     - Output: list of reactions disabled by the gene knockout; GPR mapping; solution status (optimal/infeasible); if infeasible, report reason.
+- Recommended reproducible procedure (high-level steps):
+  1. Load the chosen model (iMM904) into COBRApy or COBRA Toolbox.
+  2. Verify presence of gene YBR004C in model.genes; map to reactions using model.gene_reaction_rule or model.genes[x].reactions.
+  3. Set objective to "BIOMASS_SC5_notrace".
+  4. Set uptake bounds: EX_glc__D_e = -10, EX_o2_e = -20.
+  5. Run WT FBA → record WT_growth_rate.
+  6. Perform single-gene deletion for YBR004C (disable associated reactions), run FBA → record KO_growth_rate.
+  7. Compute threshold = 0.05 * WT_growth_rate. If KO_growth_rate ≤ threshold → declare "Essential"; else "Non-essential".
+  8. Save results: WT_growth_rate, KO_growth_rate, KO/WT ratio, disabled reactions list, solver status.
+- Recommended checks:
+  - If KO FBA is infeasible, check whether disabling reactions removed essential uptake or biomass-producing pathways; consider gap-filling or confirm GPR mapping accuracy.
+  - If YBR004C not present or mapped differently, map synonyms/alternate IDs (e.g., check systematic names or UniProt IDs).
+
+Notes / Constraints and Non-supported requests
+- The Yeast5 model is not in the list of supported models; iMM904 is proposed as the supported alternative for S. cerevisiae work. If you insist on Yeast5, I cannot proceed.
+- This checklist assumes the model’s BIOMASS_SC5_notrace objective is present and named exactly as specified. If iMM904 uses a different biomass reaction ID, adjust objective accordingly or provide mapping.
+- GAM/NGAM left as model defaults unless you specify values.
+
+Prepared to proceed
+- Next actions pending your confirmations requested in Part 1:
+  - Accept iMM904? Verify gene presence? Include COBRApy code? Use default maintenance?

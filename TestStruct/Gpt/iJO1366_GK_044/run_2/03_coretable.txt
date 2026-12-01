@@ -1,0 +1,172 @@
+# Experimental Plan — Gene Knockout Analysis (iJO1366, E. coli K‑12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task Category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications:
+    * Identify essential and non-essential genes for survival
+    * Analyze impact of gene knockout on metabolite synthesis and growth
+    * Predict synthetic lethality and gene interactions (single gene in this case)
+  - Typical Outputs: Essential gene list, growth impact score (growth rate WT vs KO), alternative pathway identification
+  - Use Case Here: Determine whether gene b4122 is essential for growth in aerobic minimal M9 + glucose using iJO1366 and FBA
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Selected Model: iJO1366 — VALIDATED (present in the internal Valid Models list)
+- Organism: Escherichia coli K‑12 MG1655
+- Rationale for selection:
+  - iJO1366 is a well-established, widely used genome-scale metabolic reconstruction for E. coli K‑12 MG1655 with broad reaction/gene coverage and compatibility with BiGG/COBRA formats.
+  - Good balance of curation and performance for gene essentiality and flux balance studies.
+  - Works with COBRApy and common solvers (glpk, gurobi, cplex).
+- Advantages of using iJO1366:
+  - Extensive gene–reaction associations suitable for gene deletion studies.
+  - Standard reaction identifiers (EX_… exchanges) make it straightforward to set medium constraints.
+  - Community support and reproducibility: many published benchmarks use iJO1366.
+
+Section 3: Parameter Configuration (Required — per your corrected inputs)
+
+- Growth conditions (model-level parameters):
+  - Medium: Minimal (M9-like) with glucose
+  - Temperature: 37°C — recorded for metadata (not directly modeled by FBA)
+- Uptake constraints (explicit):
+  - EX_glc__D_e (glucose uptake) = -10 mmol/gDW/h
+  - EX_o2_e (oxygen uptake) = -20 mmol/gDW/h
+- Standard inorganic exchanges (minimal medium) — enable uptake by setting lower bound to -1000 (i.e., allow sufficient inorganic uptake). Typical exchange reactions to enable (IDs are standard in iJO1366; verify in your model file):
+  - EX_nh4_e (ammonium)
+  - EX_pi_e  (phosphate)
+  - EX_so4_e (sulfate)
+  - EX_k_e   (potassium)
+  - EX_na1_e (sodium)
+  - EX_ca2_e (calcium)
+  - EX_mg2_e (magnesium)
+  - EX_cl_e  (chloride)
+  - EX_fe2_e (iron(II)) — optional depending on model specifics
+  - EX_h2o_e, EX_h_e — exchanges for water and protons (allow standard exchange)
+  - For each of these: set lower bound = -1000 (allow uptake), upper bound = 1000 (allow secretion)
+- Other exchange reactions: Unless specified, all other exchange reactions remain at model defaults (usually closed / 0 uptake).
+- Maintenance parameters:
+  - Use model default GAM and NGAM parameters embedded in iJO1366 (no change specified). If you want explicit GAM/NGAM modification, indicate values.
+- Objective:
+  - Maximize reaction: BIOMASS_Ec_iJO1366_core_53p95M (set as objective in solver)
+- Solver:
+  - glpk (via COBRApy or MATLAB interface) — specified
+
+Section 4: The Experimental Algorithms (Required)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming to maximize biomass.
+- Gene knockout method:
+  - Single-gene deletion implemented by removing (or disabling) the gene in the model and recomputing FBA.
+  - Implementation notes: use COBRApy single_gene_deletion() utility or set all reactions associated only to the deleted gene to have zero flux via reaction knockouts when gene–reaction rules evaluate to false.
+- Workflow summary:
+  1. Load iJO1366 model.
+  2. Set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+  3. Apply exchange bounds:
+     - EX_glc__D_e = -10
+     - EX_o2_e = -20
+     - For listed inorganic EX_*_e reactions: lower bound = -1000, upper bound = 1000.
+  4. WT run: solve FBA (glpk) -> record WT_growth = solution.objective_value.
+  5. KO run: delete gene 'b4122' (single-gene deletion) -> solve FBA (glpk) -> record KO_growth.
+  6. Essentiality test: KO is essential if KO_growth <= 0.01 * WT_growth (threshold you specified).
+  7. Report WT_growth, KO_growth, percent of WT, and verdict (Essential / Non‑essential).
+- Note on gene identifier:
+  - Confirm that 'b4122' matches the exact gene id in the model. If the model uses different gene IDs (e.g., 'b4122' vs 'b4122_1' or gene name), adjust accordingly.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Required)
+
+- Report sections and corresponding outputs:
+  - Summary table:
+    * WT_growth (mmol/gDW/h) -> corresponds to solution.objective_value from WT FBA.
+    * KO_growth (mmol/gDW/h) for gene b4122 -> solution.objective_value from KO FBA.
+    * Percent growth = KO_growth / WT_growth * 100.
+    * Essentiality verdict -> "Essential" if KO_growth <= 0.01 * WT_growth, else "Non‑essential".
+  - Details:
+    * List of reactions with large flux changes between WT and KO (compute delta in absolute flux > threshold, e.g., > 10% of max flux) -> compare solution.fluxes.
+    * If KO results in zero(or near-zero) biomass, list any alternative pathway fluxes that failed to compensate.
+  - Output files to generate:
+    * CSV or TSV with WT flux vector (reaction ID, WT_flux).
+    * CSV or TSV with KO flux vector (reaction ID, KO_flux).
+    * A small report (Markdown or PDF) that includes the summary table, flux differences, and the essentiality verdict for b4122.
+- Required final output per your request:
+  - WT growth rate (numeric)
+  - KO growth rate for b4122 (numeric)
+  - Essentiality verdict for b4122 (Essential / Non‑essential), using threshold KO_growth <= 0.01 * WT_growth
+
+Implementation: Recommended COBRApy script (Python) — ready to run
+- Preliminaries:
+  - Install cobra (pip install cobra) and ensure glpk or other LP solver is installed and accessible to COBRApy.
+  - Obtain iJO1366 model in SBML or JSON format (BiGG Models: iJO1366).
+- Example COBRApy snippet (to run locally). This snippet follows the configured parameters above.
+
+```
+from cobra import io, Model, Reaction, Metabolite
+from cobra.flux_analysis import single_gene_deletion
+
+# 1) Load model (adjust path or load from BiGG)
+model = io.read_sbml_model("iJO1366.xml")  # or use read_sbml_model with correct filename
+
+# 2) Set objective
+model.objective = "BIOMASS_Ec_iJO1366_core_53p95M"
+
+# 3) Apply exchange bounds for medium
+# Set glucose and oxygen uptake
+model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10.0
+model.reactions.get_by_id("EX_o2_e").lower_bound = -20.0
+
+# Enable standard inorganic uptake (set to -1000 to allow uptake)
+inorganic_exchanges = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_k_e", "EX_na1_e",
+    "EX_ca2_e", "EX_mg2_e", "EX_cl_e", "EX_fe2_e", "EX_h2o_e", "EX_h_e"
+]
+for ex in inorganic_exchanges:
+    if ex in model.reactions:
+        rx = model.reactions.get_by_id(ex)
+        rx.lower_bound = -1000.0
+        rx.upper_bound = 1000.0
+
+# 4) WT FBA
+with model:
+    solution_wt = model.optimize(solver="glpk")
+WT_growth = solution_wt.objective_value
+
+# 5) Single-gene knockout (b4122) using COBRApy helper (returns a DataFrame)
+# Make sure gene id matches model; single_gene_deletion expects a list of gene ids
+result = single_gene_deletion(model, gene_list=["b4122"], method='fba', solver='glpk')
+
+# result is a pandas DataFrame with 'growth' column per gene
+KO_growth = float(result.loc[result.index == "b4122", "growth"].values[0])
+
+# 6) Essentiality decision
+threshold = 0.01 * WT_growth
+essential = KO_growth <= threshold
+
+# 7) Print results
+print("WT_growth (biomass flux) = {:.6f} mmol/gDW/h".format(WT_growth))
+print("KO_growth (b4122 deleted)   = {:.6f} mmol/gDW/h".format(KO_growth))
+print("Threshold (1% of WT)        = {:.6f}".format(threshold))
+print("Essentiality verdict: {}".format("Essential" if essential else "Non-essential"))
+```
+
+Notes and troubleshooting:
+- If single_gene_deletion returns NaN or fails, consider performing the deletion manually: identify reactions with gene-reaction rules that only include the deleted gene and set their bounds to 0, then re-optimize.
+- If the model uses different gene ids or your gene is not present, you will need to map the gene name to the model gene id (use model.genes to inspect available genes).
+- If the objective reaction ID differs, replace with the proper reaction id from the loaded model.
+- If glpk is not available or slow, consider solver='gurobi' or 'cplex' if licensed.
+
+Expected deliverables from the run (what you will get when you run the script):
+- Numeric WT_growth, numeric KO_growth for b4122.
+- CSV files with WT and KO flux distributions if you add save steps (e.g., solution_wt.fluxes.to_csv("wt_fluxes.csv")).
+- A clear essential/non‑essential verdict based on the threshold KO_growth <= 0.01 * WT_growth.
+
+Final required outputs to include in your report (explicit):
+- Gene: b4122
+- WT_growth (value)
+- KO_growth (value)
+- Percent of WT = (KO_growth / WT_growth) * 100
+- Verdict: Essential or Non‑essential (KO_growth <= 0.01 * WT_growth => Essential)
+
+End of checklist.
+
+If you confirm items 1–7 (especially the gene id format and whether to use COBRApy vs MATLAB), I will:
+- Finalize this checklist and
+- Provide an extended script that also saves flux tables and produces the formatted summary report you requested.

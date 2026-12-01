@@ -1,0 +1,638 @@
+============================================================
+ORIGINAL USER REQUEST
+============================================================
+You are Biomni, a biomedical AI agent specialising in metabolic modelling tasks.
+Perform the following ConstraintBasedAnalysis experiment for the iJO1366 model.
+Analyse the scenario, execute the necessary reasoning steps, and produce a detailed response.
+Whenever possible, relate your conclusions back to the provided interpretation.
+
+NOTE: A local model file is available at: ./downloads/iJO1366.mat
+You can use this local file path directly for faster execution.
+The working directory is the project root, so you can access this file directly.
+For .mat files, use: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+Then run FBA directly on the loaded model (model.optimize()).
+
+If you prefer to download the model instead (you have network access),
+you can use: model = cobra.io.load_model('{model_id}') which automatically downloads from BiGG Models.
+
+=== Experimental Request ===
+Task Type: Constraint-Based Analysis
+
+Please perform a Constraint-Based Analysis on the iJO1366 metabolic model for Escherichia coli K-12 MG1655.
+
+Experiment Setup:
+- Organism: Escherichia coli K-12 MG1655 K-12 MG1655
+- Carbon source: varies
+- Oxygen availability: varies
+- Medium type: minimal
+- Temperature: 37°C
+
+Uptake Constraints:
+No specific uptake constraints specified
+
+Computational Parameters:
+- Objective: maximize biomass production
+- Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+- Optimization method: FBA
+- constraint_parameter: carbon_source
+- condition_1: lactate aerobic
+- condition_2: succinate aerobic
+
+
+
+Expected Result Type: constraint_effect
+Please perform the constraint-based analysis and provide the results. The analysis should examine the effects of specific constraints on the metabolic network and determine how these constraints affect the overall metabolic behavior and flux distribution.
+
+
+============================================================
+PROCESSED INFORMATION (from InputProcessor)
+============================================================
+
+--- Experimental Plan (CoreTable) ---
+Model: iJO1366
+Task Type: Constraint-Based Analysis (ID: 6)
+
+--- CoreTable.txt Content ---
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- User-provided goal: Perform a Constraint-Based Analysis on the iJO1366 metabolic model for E. coli K-12 MG1655 comparing two conditions (lactate aerobic and succinate aerobic) under minimal medium; objective: maximize biomass (BIOMASS_Ec_iJO1366_core_53p95M) using FBA.
+- Classification (selected): Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under environmental and physiological constraints to determine how constraints affect flux distribution and overall behavior.
+  - Key Applications relevant here:
+    * Consider environmental and physiological constraints (carbon source, oxygen)
+    * Optimize metabolic network performance (maximize biomass)
+    * Analyze trade-offs between different metabolic objectives under constraints
+  - Typical Outputs to produce:
+    * Constrained flux solutions (optimal flux vectors)
+    * Growth rates for each condition
+    * Exchange fluxes (carbon uptake, oxygen uptake, secretion products)
+    * Comparative analyses highlighting pathway usage differences between lactate vs succinate growth
+  - Use case: Metabolic modeling of carbon-source dependent growth and pathway shifts.
+
+User confirmation needed:
+- Confirm run permission and uptake rates (see Part 1 Q1–Q3).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: iJO1366
+- Valid model check: iJO1366 is in the internal Valid Models list — confirmed.
+- Source file location offered: ./downloads/iJO1366.mat (user stated local file available).
+- Rationale (user-provided): study E. coli K‑12 MG1655 metabolism under different carbon/oxygen constraints.
+- Advantages of iJO1366 for this task:
+  - Genome-scale representation for E. coli K-12 MG1655 with broad coverage of central carbon metabolism, respiration, and exchange reactions — suitable for carbon-source comparisons.
+  - Widely curated and used in the literature; biomass reaction BIOMASS_Ec_iJO1366_core_53p95M is available for core-growth objective consistent with many benchmark studies.
+  - Compatible with COBRApy and .mat loading (cobra.io.load_matlab_model), enabling direct FBA and downstream constraint-based analyses (FVA, gene/reaction deletion).
+- Next action: confirm use of local .mat file and proceed to parameter configuration.
+
+Section 3: Parameter Configuration (Optional — currently partially specified)
+
+Current information from user:
+- Medium: minimal
+- Temperature: 37°C (not directly used in FBA)
+- Carbon source: varies; two conditions requested: lactate (aerobic) and succinate (aerobic)
+- Oxygen availability: aerobic for both conditions
+- Uptake constraints: "No specific uptake constraints specified"
+
+Suggested default parameter configuration (please confirm or modify):
+- General conventions (units mmol·gDW^-1·hr^-1)
+  - Carbon source uptake:
+    * lactate: lower_bound = -10 (uptake) [default suggestion]
+    * succinate: lower_bound = -10 (uptake) [default suggestion]
+  - Oxygen uptake (aerobic): EX_o2_e lower_bound = -20
+  - Other extracellular carbon sources: closed (EX_xxx_e lower_bound = 0)
+  - Minimal medium essential exchanges: allow uptake for EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_ca2_e, EX_cl_e, EX_h2o_e, EX_h_e, EX_mg2_e, EX_fe2_e (set to permissive lower_bounds e.g., -1000 or left at model defaults that allow uptake)
+  - Growth-associated and non-growth maintenance (GAM/NGAM): use model defaults unless user specifies changes.
+- Exchange reaction identification step:
+  - I will detect exchange reaction IDs programmatically (e.g., search model.reactions for 'EX_' and carbon names) and confirm which EX IDs correspond to lactate (EX_lac__L_e or EX_lac__D_e) and succinate (EX_succ_e or EX_succinate_e).
+- Items requiring user confirmation:
+  - Accept defaults above? (Yes / No — provide alternate uptake bounds)
+  - Which lactate stereoisomer to use? (L / D / either)
+  - Any other allowed uptakes to include/exclude in minimal medium?
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm (user-specified): FBA (Flux Balance Analysis) — selected and required.
+- Additional optional algorithms (please confirm if desired):
+  - Flux Variability Analysis (FVA) — to determine alternate fluxes consistent with optimal biomass
+  - Single reaction/gene deletion (essentiality) — to see which genes become essential under each carbon source
+  - Flux sampling — to characterize distribution of feasible flux states
+  - MOMA or ROOM — not necessary for comparing environmental constraints but available if you want to study knockouts.
+- Proposed computational workflow (to be executed once confirmed):
+  1. Load model: model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  2. Confirm biomass objective: model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  3. Build minimal medium baseline: close non-essential EX reactions, open essential ions
+  4. For condition_1 (lactate aerobic): set lactate EX lower_bound = -10, EX_o2_e lower_bound = -20; run solution = model.optimize()
+  5. For condition_2 (succinate aerobic): same as above but with succinate EX lower_bound = -10; run optimize()
+  6. Save outputs (growth rate, full flux vector, exchange fluxes) and compute comparisons (difference in growth, key pathway flux changes)
+  7. Optionally run FVA on reactions of interest to report alternative ranges.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and the code outputs that supply them:
+
+- Report: "Objective and setup"
+  - Code: model.objective, model.reactions bounds snapshot
+
+- Report: "Growth rates (condition_1 vs condition_2)"
+  - Code: solution.objective_value (from model.optimize())
+
+- Report: "Exchange fluxes (uptake and secretion)"
+  - Code: solution.fluxes for EX_* reactions (e.g., EX_lac__L_e, EX_succ_e, EX_o2_e, EX_ac_e)
+
+- Report: "Key pathway fluxes"
+  - Code: solution.fluxes for selected reactions (glycolysis, TCA, glyoxylate shunt, ATP synthase, NADH dehydrogenase, etc.)
+  - Note: I will extract a concise subset of reactions relevant to carbon-source utilization and respiration.
+
+- Report: "Constraint effects and interpretation"
+  - Code: comparative analysis (growth difference, flux shifts, ratios)
+  - Interpretation will map network-level observations to biological consequences (e.g., lower/higher biomass yields, reliance on glyoxylate shunt on succinate, predicted acetate secretion)
+
+- Optional: "FVA / uncertainty ranges"
+  - Code: cobra.flux_analysis.flux_variability_analysis(model, reaction_list)
+  - Output: min/max flux ranges at optimal biomass
+
+- Optional: "Essential reactions/genes under each condition"
+  - Code: single_reaction_deletion or single_gene_deletion functions
+  - Output: list of reactions/genes with lethal deletion under each condition
+
+Notes and caveats:
+- Temperature (37°C) is noted but is not explicitly modelled in standard FBA; enzyme temperature effects would require kinetic parameters or temperature-dependent adjustments not present in iJO1366.
+- If the model's biomass reaction ID differs from the provided name, I will detect and confirm the correct target reaction prior to optimization.
+- If you prefer different numerical uptake limits (e.g., -5, -20, etc.), please specify, since absolute growth predictions depend on these.
+
+Next step requested from user:
+- Answer Part 1 questions (1–6) or approve defaults so I can run the analysis and produce results.
+
+--- Generated Configuration File (REFERENCE ONLY) ---
+⚠️ WARNING: This configuration file contains DEFAULT VALUES and SETUP PARAMETERS.
+⚠️ DO NOT use values like BASELINE_GROWTH_RATE, template defaults, or other config 
+   parameters as your answer. These are for experimental setup, NOT actual results.
+
+The following configuration file was generated based on the experimental plan:
+(Provided for context about experimental setup, but do not copy values from it)
+
+"""
+Constraint-Based Analysis Template Configuration  
+This file contains all configurable slots for the Constraint-Based Analysis template.
+Agent system can modify these values to customize the analysis.
+
+OPTIMIZED VERSION - Following FBA/Gene Knockout optimization pattern
+"""
+
+# =============================================================================
+# CONSTRAINT SPECIFICATION (PRIMARY PARAMETERS)
+# =============================================================================
+
+# SLOT: Constraint parameter being varied
+# Purpose: Specifies which parameter is being tested
+# Format: String: "GAM", "NGAM", "glucose_uptake", etc.
+# Impact: This is the PRIMARY parameter - determines what constraint to vary
+# Example: "GAM", "NGAM"
+# NOTE: Experiment compares carbon sources (lactate vs succinate) via uptake constraints.
+CONSTRAINT_PARAMETER = "carbon_uptake"
+
+# SLOT: Baseline value
+# Purpose: Reference value for the constraint parameter
+# Format: Positive number with appropriate units
+# Impact: Used for comparison with test value
+# Example: 59.81 for GAM (mmol ATP/gDW)
+BASELINE_VALUE = 10.0  # Default carbon uptake rate used as baseline (mmol/gDW/hr)
+
+# SLOT: Test value
+# Purpose: Modified value for the constraint parameter
+# Format: Positive number
+# Impact: The value to test against baseline
+# Example: 45.0 for GAM
+TEST_VALUE = 10.0  # Same uptake rate applied for second carbon source (mmol/gDW/hr)
+
+# SLOT: Expected effect direction
+# Purpose: Predicted direction of change
+# Format: String: "increase", "decrease", "no_change"
+# Impact: For validation/comparison purposes
+# Example: "decrease"
+EXPECTED_EFFECT_DIRECTION = "no_change"
+
+# =============================================================================
+# CONSTRAINT VALUES (APPLIED BASED ON CONSTRAINT_PARAMETER)
+# =============================================================================
+
+# SLOT: GAM value (if constraint is GAM)
+# Purpose: Growth-Associated Maintenance value
+# Format: Positive number (mmol ATP/gDW)
+# Impact: Affects biomass reaction stoichiometry
+# Example: 45.0
+GAM_VALUE = None  # Not modified for this experiment; left as model default
+
+# SLOT: NGAM value (if constraint is NGAM)
+# Purpose: Non-Growth-Associated Maintenance value
+# Format: Positive number (mmol ATP/gDW/hr)
+# Impact: Affects ATPM reaction flux
+# Example: 5.0
+NGAM_VALUE = None  # Not modified for this experiment; left as model default
+
+# =============================================================================
+# CARBON SOURCE CONFIGURATION
+# =============================================================================
+
+# SLOT: Carbon source exchange reaction
+# Purpose: Specifies the carbon source
+# Format: Exchange reaction ID string
+# Example: "EX_glc__D_e"
+# Default primary carbon source for Condition 1 (lactate). L-stereoisomer chosen as default.
+CARBON_SOURCE_EXCHANGE = "EX_lac__L_e"
+
+# SLOT: Carbon uptake rate
+# Purpose: Maximum uptake rate for carbon source
+# Format: Positive number (mmol/gDW/h)
+# Example: 10.0
+# Using suggested default uptake = 10 mmol/gDW/hr for both lactate and succinate
+CARBON_UPTAKE_RATE = 10.0
+
+# =============================================================================
+# OXYGEN CONFIGURATION
+# =============================================================================
+
+# SLOT: Oxygen availability
+# Purpose: Specifies aerobic or anaerobic conditions
+# Format: String: "aerobic" or "anaerobic"
+# Example: "aerobic"
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate
+# Purpose: Maximum uptake rate for oxygen
+# Format: Positive number (mmol/gDW/h)
+# Example: 20.0
+# Using suggested aerobic oxygen uptake = 20 mmol/gDW/hr
+OXYGEN_UPTAKE_RATE = 20.0
+
+# =============================================================================
+# MEDIUM CONFIGURATION
+# =============================================================================
+
+# SLOT: Medium type
+# Purpose: Specifies the type of growth medium
+# Format: String: "minimal", "rich", or "custom"
+# Example: "minimal"
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Inorganic exchanges to open
+# Purpose: List of inorganic exchange reactions
+# Format: List of exchange reaction IDs
+# Based on the experimental plan's minimal medium suggestions
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_k_e", "EX_na1_e",
+    "EX_ca2_e", "EX_cl_e", "EX_h2o_e", "EX_h_e", "EX_mg2_e",
+    "EX_fe2_e", "EX_co2_e"
+]
+
+# SLOT: Block alternative carbon sources
+# Purpose: Whether to block other carbon sources
+# Format: Boolean
+# Block other carbon sources to enforce single-carbon-source growth per condition
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+
+# =============================================================================
+# OUTPUT CONFIGURATION
+# =============================================================================
+
+# SLOT: Figure size for plots
+# Format: Tuple of (width, height) in inches
+# Example: (16, 12)
+FIGURE_SIZE = (16, 12)
+
+# SLOT: DPI for saved figures
+# Format: Integer representing dots per inch
+# Example: 300
+DPI = 300
+
+# =============================================================================
+# ANALYSIS PARAMETERS (ADDED FOR COMPREHENSIVE ANALYSIS)
+# =============================================================================
+
+# SLOT: Essentiality threshold for reaction knockout
+# Purpose: Growth rate ratio threshold for determining essentiality
+# Format: Float between 0 and 1
+# Example: 0.01 (1% of wild-type growth)
+ESSENTIALITY_THRESHOLD = 0.01
+
+# SLOT: Carbon sources to test for growth capability
+# Purpose: List of carbon sources for growth capability analysis
+# Format: List of carbon source names
+# Focused set for this experiment: lactate vs succinate
+CARBON_SOURCES = ["Lactate", "Succinate"]
+
+# SLOT: Carbon source to exchange reaction mapping
+# Purpose: Maps carbon source names to exchange reaction IDs
+# Format: Dictionary
+# Mapping chosen to common iJO1366 IDs; lactate uses L-lactate by default
+CARBON_EXCHANGE_MAPPING = {
+    "Lactate": "EX_lac__L_e",
+    "Succinate": "EX_succ_e"
+}
+
+# SLOT: Environmental conditions to test
+# Purpose: List of environmental condition names
+# Format: List of strings
+# Experiment focuses on aerobic conditions for both carbon sources
+ENVIRONMENTAL_CONDITIONS = ["aerobic"]
+
+# SLOT: pH conditions to test
+# Purpose: pH levels for environmental analysis
+# Format: Dictionary with condition names and values
+# Kept for completeness though not used in standard FBA
+PH_CONDITIONS = {
+    "pH_7": 7.0
+}
+
+# SLOT: Temperature conditions to test
+# Purpose: Temperature levels for environmental analysis
+# Format: Dictionary with condition names and values (Celsius)
+# Temperature noted in plan (37C)
+TEMPERATURE_CONDITIONS = {
+    "37C": 37
+}
+
+# SLOT: Central metabolism reactions to test for essentiality
+# Purpose: List of reaction IDs to test
+# Format: List of reaction ID strings
+CENTRAL_REACTIONS = [
+    "PGI", "PFK", "FBA", "TPI", "GAPD", "PGK", "PGM", "ENO", "PYK",
+    "CS", "ACONT", "ICDHyr", "AKGDH", "SUCOAS", "SUCDi", "FUM", "MDH"
+]
+
+# =============================================================================
+# FEATURE FLAGS (ANALYSIS OPTIONS)
+# =============================================================================
+
+# SLOT: Whether to perform basic model information analysis
+# Purpose: Enable/disable basic info collection
+# Format: Boolean
+PERFORM_BASIC_INFO = True
+
+# SLOT: Whether to perform FBA
+# Purpose: Enable/disable flux balance analysis
+# Format: Boolean
+PERFORM_FBA = True
+
+# SLOT: Whether to perform growth capability analysis
+# Purpose: Enable/disable testing different carbon sources
+# Format: Boolean
+# Enabled because the experiment compares lactate vs succinate growth
+PERFORM_GROWTH_ANALYSIS = True
+
+# SLOT: Whether to perform environmental condition analysis
+# Purpose: Enable/disable pH/temperature testing
+# Format: Boolean
+PERFORM_ENVIRONMENTAL_ANALYSIS = False
+
+# SLOT: Whether to perform reaction essentiality analysis
+# Purpose: Enable/disable essentiality testing
+# Format: Boolean
+# Optional in plan; left disabled by default. Can be enabled if desired.
+PERFORM_ESSENTIALITY_ANALYSIS = False
+
+# SLOT: Whether to create visualizations
+# Purpose: Enable/disable plot generation
+# Format: Boolean
+CREATE_VISUALIZATIONS = True
+
+# =============================================================================
+# MODEL LOADING OPTIONS
+# =============================================================================
+
+# SLOT: Model file format
+# Purpose: Specifies the format of the model file
+# Format: String: "auto", "sbml", "json", "mat"
+# The user provided a local .mat file for iJO1366
+MODEL_FORMAT = "mat"
+
+# SLOT: Whether to preprocess model
+# Purpose: Enable/disable model preprocessing
+# Format: Boolean
+PREPROCESS_MODEL = False
+
+# SLOT: Whether to remove blocked reactions
+# Purpose: Enable/disable removal of blocked reactions
+# Format: Boolean
+REMOVE_BLOCKED_REACTIONS = False
+
+# SLOT: Objective function to set
+# Purpose: Specifies which reaction to use as objective
+# Format: String (reaction ID) or None
+# Use the provided biomass reaction for iJO1366
+SET_OBJECTIVE = "BIOMASS_Ec_iJO1366_core_53p95M"
+
+# =============================================================================
+# VALIDATION AND ERROR HANDLING
+# =============================================================================
+
+# SLOT: Required reactions that must exist in the model
+# Purpose: List of reaction IDs that must be present
+# Format: List of reaction ID strings
+REQUIRED_REACTIONS = [
+    "BIOMASS_Ec_iJO1366_core_53p95M",
+    "EX_lac__L_e",
+    "EX_succ_e",
+    "EX_o2_e"
+]
+
+# SLOT: Whether to continue if required reactions are missing
+# Purpose: Controls behavior when required reactions not found
+# Format: Boolean
+CONTINUE_ON_MISSING_REACTIONS = True
+
+# SLOT: Whether to show warnings for missing reactions
+# Purpose: Enable/disable warning messages
+# Format: Boolean
+SHOW_MISSING_REACTION_WARNINGS = True
+
+# =============================================================================
+# OUTPUT OPTIONS
+# =============================================================================
+
+# SLOT: Maximum number of reactions to display in top results
+# Purpose: Limits the number of reactions in summary outputs
+# Format: Integer
+MAX_TOP_REACTIONS = 20
+
+# SLOT: Whether to save intermediate results
+# Purpose: Enable/disable saving detailed JSON results
+# Format: Boolean
+SAVE_INTERMEDIATE_RESULTS = True
+
+# SLOT: Color scheme for plots
+# Purpose: Defines colors for different plot elements
+# Format: Dictionary
+COLOR_SCHEME = {
+    "carbon_sources": "steelblue",
+    "conditions": ["red", "blue"],
+    "temperature": "orange",
+    "ph": "green"
+}
+
+# SLOT: Plot titles and labels
+# Purpose: Customizable titles and labels for plots
+# Format: Dictionary
+PLOT_LABELS = {
+    "main_title": "Constraint-Based Analysis Results",
+    "carbon_sources": "Growth Rates on Lactate vs Succinate (aerobic, minimal medium)",
+    "aerobic_anaerobic": "Aerobic vs Anaerobic Growth",
+    "temperature": "Temperature Effects on Growth",
+    "ph": "pH Effects on Growth"
+}
+
+# =============================================================================
+# SYSTEM PARAMETERS (PROVIDED BY experiment_core.py)
+# =============================================================================
+
+# NOTE: These parameters are automatically filled by experiment_core.py
+# DO NOT manually set these values - they will be overridden
+
+# SLOT: Output directory for results
+OUTPUT_DIR = ""
+
+# SLOT: Experiment result file path
+EXPERIMENT_RESULT_FILE = ""
+
+# SLOT: Model name
+MODEL_NAME = "iJO1366"
+
+# SLOT: Model ID
+MODEL_ID = "iJO1366"
+
+# SLOT: Model file location
+MODEL_LOCATION = "./downloads/iJO1366.mat"
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def apply_constraint_values():
+    """Apply constraint values based on CONSTRAINT_PARAMETER"""
+    global GAM_VALUE, NGAM_VALUE, CARBON_UPTAKE_RATE, OXYGEN_UPTAKE_RATE
+    
+    if CONSTRAINT_PARAMETER == "GAM":
+        GAM_VALUE = TEST_VALUE
+    elif CONSTRAINT_PARAMETER == "NGAM":
+        NGAM_VALUE = TEST_VALUE
+    elif CONSTRAINT_PARAMETER in ("carbon_uptake", "carbon_source_uptake"):
+        # Baseline/TEST_VALUE represent uptake rates used for carbon sources
+        CARBON_UPTAKE_RATE = float(TEST_VALUE)
+    # Add more constraint types as needed
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    warnings = []
+    
+    # Check constraint parameters
+    if not CONSTRAINT_PARAMETER:
+        errors.append("CONSTRAINT_PARAMETER cannot be empty")
+    
+    if BASELINE_VALUE <= 0:
+        errors.append("BASELINE_VALUE must be positive")
+    
+    if TEST_VALUE <= 0:
+        errors.append("TEST_VALUE must be positive")
+    
+    if EXPECTED_EFFECT_DIRECTION not in ["increase", "decrease", "no_change"]:
+        warnings.append("EXPECTED_EFFECT_DIRECTION should be 'increase', 'decrease', or 'no_change'")
+    
+    # Check carbon source
+    if not CARBON_SOURCE_EXCHANGE:
+        errors.append("CARBON_SOURCE_EXCHANGE cannot be empty")
+    
+    if CARBON_UPTAKE_RATE <= 0:
+        errors.append("CARBON_UPTAKE_RATE must be positive")
+    
+    # Check oxygen
+    if OXYGEN_AVAILABILITY not in ["aerobic", "anaerobic"]:
+        errors.append("OXYGEN_AVAILABILITY must be 'aerobic' or 'anaerobic'")
+    
+    if OXYGEN_UPTAKE_RATE < 0:
+        errors.append("OXYGEN_UPTAKE_RATE must be non-negative")
+    
+    # Check medium
+    if MEDIUM_TYPE not in ["minimal", "rich", "custom"]:
+        errors.append("MEDIUM_TYPE must be 'minimal', 'rich', or 'custom'")
+    
+    if not INORGANIC_EXCHANGES:
+        warnings.append("INORGANIC_EXCHANGES is empty")
+    
+    return errors, warnings
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    errors, warnings = validate_config()
+    return {
+        'constraint': {
+            'parameter': CONSTRAINT_PARAMETER,
+            'baseline_value': BASELINE_VALUE,
+            'test_value': TEST_VALUE,
+            'expected_direction': EXPECTED_EFFECT_DIRECTION,
+            'gam_value': GAM_VALUE,
+            'ngam_value': NGAM_VALUE
+        },
+        'carbon_source': {
+            'exchange_id': CARBON_SOURCE_EXCHANGE,
+            'uptake_rate': CARBON_UPTAKE_RATE
+        },
+        'oxygen': {
+            'availability': OXYGEN_AVAILABILITY,
+            'uptake_rate': OXYGEN_UPTAKE_RATE
+        },
+        'medium': {
+            'type': MEDIUM_TYPE,
+            'block_alternative_carbons': BLOCK_ALTERNATIVE_CARBON_SOURCES,
+            'inorganic_exchanges': len(INORGANIC_EXCHANGES)
+        },
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI
+        },
+        'validation': {
+            'errors': errors,
+            'warnings': warnings
+        }
+    }
+
+if __name__ == "__main__":
+    # Apply constraint values
+    apply_constraint_values()
+    
+    summary = get_config_summary()
+    print("Constraint-Based Analysis Configuration Summary:")
+    print("=" * 60)
+    
+    for section, config in summary.items():
+        if section != 'validation':
+            print(f"\n{section.upper()}:")
+            if isinstance(config, dict):
+                for key, value in config.items():
+                    print(f"  {key}: {value}")
+    
+    errors = summary['validation']['errors']
+    warnings = summary['validation']['warnings']
+    
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  ❌ {error}")
+    
+    if warnings:
+        print(f"\nVALIDATION WARNINGS:")
+        for warning in warnings:
+            print(f"  ⚠️  {warning}")
+    
+    if not errors:
+        print(f"\n✅ Configuration is valid!")
+
+============================================================
+INSTRUCTIONS
+============================================================
+Based on the original request and your understanding, provide a direct answer to the user's question.
+
+REMEMBER:
+- Answer based on the user's request and your knowledge, NOT from configuration values.
+- Configuration file values (like BASELINE_GROWTH_RATE) are setup parameters, not results.
+- Provide your answer through reasoning, not by copying values from the config file.

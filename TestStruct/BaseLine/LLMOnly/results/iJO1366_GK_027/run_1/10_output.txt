@@ -1,0 +1,71 @@
+I don't have the ability to run code or load files from your environment in this session. I can, however, give you an exact, ready-to-run COBRApy script that will perform the requested single-gene knockout on your local iJO1366.mat file, compute WT and knockout growth rates, and classify the gene as essential or non-essential (with a clear decision rule). Run this in your Python environment that has cobra installed.
+
+Code to run locally
+- Save and run the following Python script in the folder containing ./downloads/iJO1366.mat:
+
+```
+import cobra
+from cobra.io import load_matlab_model
+from cobra.manipulation.delete import delete_model_genes
+
+# Load model (adjust path if needed)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Set objective explicitly (as requested)
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Baseline (wild-type) FBA
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print('WT growth rate (1/h):', wt_growth)
+
+# Gene knockout
+gene_to_knock = 'b2288'
+# Make a copy so original model remains unchanged
+mod = model.copy()
+# Check gene exists
+if gene_to_knock not in [g.id for g in mod.genes]:
+    raise KeyError(f"Gene {gene_to_knock} not found in model genes list.")
+
+delete_model_genes(mod, [gene_to_knock])
+ko_solution = mod.optimize()
+ko_growth = float(ko_solution.objective_value)
+print(f'KO ({gene_to_knock}) growth rate (1/h):', ko_growth)
+
+# Classification criteria
+abs_threshold = 1e-6         # essentially zero absolute growth
+rel_threshold = 0.01         # 1% of WT considered effectively lethal if below
+
+if ko_growth <= abs_threshold:
+    classification = 'essential (no growth detected)'
+elif wt_growth > 0 and (ko_growth / wt_growth) < rel_threshold:
+    classification = f'essential (residual growth < {rel_threshold*100}% of WT)'
+else:
+    classification = 'non-essential (sustains growth)'
+
+print('Classification:', classification)
+
+# Print a short interpretation
+print('\nInterpretation:')
+print(f' WT growth = {wt_growth:.6g} 1/h')
+print(f' KO growth = {ko_growth:.6g} 1/h')
+if classification.startswith('essential'):
+    print(f' => {gene_to_knock} is ESSENTIAL under glucose aerobic minimal medium (objective: BIOMASS_Ec_iJO1366_core_53p95M).')
+else:
+    print(f' => {gene_to_knock} is NON-ESSENTIAL under these conditions (growth retained).')
+```
+
+How the result will be interpreted
+- The script prints WT and KO growth rates (biomass objective flux in 1/h).
+- Decision rules used:
+  - If KO growth ≤ 1e-6 (effectively zero), classify as essential (lethal).
+  - Otherwise, if KO growth < 1% of WT, classify as essential (severely impaired).
+  - Else classify as non-essential.
+- I chose both an absolute zero threshold and a relative 1% threshold to capture both strictly lethal and strongly growth-impairing deletions. You can adjust rel_threshold (e.g., 10%) if you prefer a different cutoff.
+
+Notes and troubleshooting
+- If the model does not contain the objective ID given, set model.objective = model.objective.expression or inspect model.objective to find the biomass reaction id (print model.reactions and locate the biomass reaction).
+- If the gene ID b2288 is not found, the script raises a KeyError. If your model uses a different gene naming scheme (e.g., "b2288_1" or "b2288.1" or names without the 'b' prefix), adjust gene_to_knock accordingly.
+- If you want a systematic single-gene deletion scan (multiple genes) use cobra.flux_analysis.single_gene_deletion.
+
+If you run this and paste the printed WT and KO growth rates here, I will classify the gene for you and provide a short biological interpretation (possible causes of lethality, connected reactions/pathways that explain the result).

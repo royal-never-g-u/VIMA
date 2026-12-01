@@ -1,0 +1,201 @@
+
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism.
+- Key Applications (applied here):
+  * Identify whether YBR110W is essential for growth in the specified conditions.
+  * Predict the impact of the YBR110W knockout on biomass production.
+- Typical Outputs (expected):
+  * WT growth rate (objective value for BIOMASS_SC5_notrace) — numeric.
+  * KO growth rate (after deletion of YBR110W) — numeric.
+  * Essentiality verdict: essential if KO_growth <= 0.05 * WT_growth, otherwise non-essential.
+- Use case: Functional gene essentiality assessment under defined medium/conditions.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Requested model: Yeast5 (user-specified)
+- Availability check: Yeast5 is NOT in the validated model list.
+- Suggested substitute model from validated list: iMM904
+  * Rationale for substitution: iMM904 is a well-curated S. cerevisiae genome-scale metabolic reconstruction available in the supported models list; commonly used for gene essentiality and FBA.
+  * Advantages of iMM904:
+    - Specifically built for S. cerevisiae metabolism (comprehensive reaction and gene coverage).
+    - Compatible with COBRApy and widely used for knockout and biomass optimization analyses.
+    - Established stoichiometry and maintenance parameters appropriate for minimal media simulations.
+  * Caveats:
+    - iMM904 is typically for S. cerevisiae S288c; your strain BY4741 is closely related but may have strain-specific differences.
+    - Gene identifiers and biomass reaction names may differ between Yeast5 and iMM904. The plan includes verification steps to confirm presence of gene YBR110W and the biomass reaction BIOMASS_SC5_notrace in the loaded model. If not present, the script will (a) report missing entries, and (b) optionally allow mapping to equivalent gene/reaction IDs if you provide the mapping.
+- User choices required:
+  * Confirm substitution to iMM904, OR
+  * Provide Yeast5 model file (SBML/JSON/MAT) and confirm it contains YBR110W and BIOMASS_SC5_notrace.
+
+# Section 3: Parameter Configuration (Required / Detailed per user corrections)
+
+- Organism: Saccharomyces cerevisiae BY4741
+- Temperature: 30°C (recorded; note that typical stoichiometric FBA does not directly use temperature).
+- Medium type: Minimal
+- Carbon source: D-glucose
+- Oxygen availability: Aerobic
+- Exchange flux bounds to apply (as requested):
+  * EX_glc__D_e = -10 mmol/gDW/h (uptake set to 10 mmol/gDW/h)
+  * EX_o2_e = -10 mmol/gDW/h (uptake set to 10 mmol/gDW/h)
+  * Allow common inorganic exchanges (set to standard large bounds to allow uptake/secretion unless otherwise limited):
+    - EX_nh4_e : allow uptake (e.g., lower bound = -1000) or left at model default if already allowed
+    - EX_pi_e : allow uptake
+    - EX_so4_e : allow uptake
+    - EX_h2o_e : allow uptake/secretion
+    - EX_co2_e : allow secretion/uptake as standard
+  * Other exchange reactions: keep default bounds unless specified by user.
+- Growth-associated / non-growth maintenance (GAM/NGAM): use model defaults (no user-specified values provided).
+- Objective:
+  * Objective name: BIOMASS_SC5_notrace (user-specified). The script will:
+    - Verify that BIOMASS_SC5_notrace exists in the model.
+    - If not found, stop and prompt for correct biomass reaction name or mapping.
+- Knockout:
+  * gene_knockout: YBR110W
+- Essentiality threshold:
+  * essentiality_threshold = 0.05 (KO growth <= 5% of WT growth -> essential)
+
+# Section 4: The Experimental Algorithms (Optional / Applied)
+
+- Optimization method: Flux Balance Analysis (FBA)
+- Single-gene deletion approach:
+  * Primary method: delete gene using COBRApy’s delete_model_genes or flux_analysis.single_gene_deletion (which sets affected reactions to zero flux according to GPR).
+  * Post-deletion optimization: re-solve FBA to maximize BIOMASS_SC5_notrace after gene removal.
+- Optional recommended follow-ups (not mandatory):
+  * Flux Variability Analysis (FVA) for key reactions to see flux flexibility.
+  * Rescue analysis: single or pairwise knockouts to find suppressors.
+  * MOMA or ROOM for non-optimal adaptation analysis (if relevant).
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional / Detailed mapping)
+
+- Final report sections and corresponding code outputs:
+  * WT growth rate: objective value from model.optimize() before deletion (numeric, units mmol/gDW/h).
+  * KO growth rate: objective value after gene deletion and re-optimization.
+  * Ratio and verdict: compute KO_growth / WT_growth; if <= 0.05 -> call "essential"; else "non-essential".
+  * Verification logs:
+    - Presence/absence of gene YBR110W in the model gene list.
+    - Presence/absence of the biomass reaction BIOMASS_SC5_notrace.
+  * Save outputs:
+    - A small text or CSV file with WT_growth, KO_growth, ratio, verdict, model used, date/time.
+    - Optional flux vector files for WT and KO (if requested).
+- Reporting format: numeric rates with at least 4 significant figures, clear statement of essential/non-essential.
+
+# Implementation plan / COBRApy script (ready-to-run template)
+- Notes before running:
+  * Confirm model to load: either iMM904 (from your local file or COBRApy examples) OR supply Yeast5 SBML/JSON/MAT file path.
+  * Ensure COBRApy installed (pip install cobra) and a compatible solver (e.g., glpk, gurobi, cplex) available.
+
+- High-level steps the script will perform:
+  1) Load model file.
+  2) Verify presence of gene 'YBR110W' and reaction 'BIOMASS_SC5_notrace'.
+  3) Set objective to BIOMASS_SC5_notrace.
+  4) Set exchange bounds:
+     - EX_glc__D_e.lower_bound = -10
+     - EX_o2_e.lower_bound = -10
+     - Ensure EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_co2_e are allowed (set lower_bound = -1000 if uptake allowed).
+  5) Solve WT FBA -> record WT_growth.
+  6) Perform single-gene deletion of YBR110W (use delete_model_genes or single_gene_deletion) -> re-solve -> record KO_growth.
+  7) Compute ratio and verdict per threshold (0.05).
+  8) Print and save numeric results and verdict.
+
+- Example COBRApy commands (template to run locally):
+  (This is a conceptual template — run in your environment)
+  - Verify gene and reaction existence before running deletions.
+  - Use cobra.flux_analysis.single_gene_deletion for convenience, or manipulate GPRs and delete genes.
+
+  Example pseudo-code (COBRApy):
+  ```
+  import cobra
+  from cobra.io import read_sbml_model
+  from cobra.flux_analysis import single_gene_deletion
+  import csv
+  import datetime
+
+  # 1) Load model (replace path with your model file or use loaded iMM904)
+  model = read_sbml_model('path_to_model.sbml')  # or cobra.io.load_matlab_model('file.mat')
+
+  # 2) Verify gene and biomass reaction
+  gene_id = 'YBR110W'
+  biomass_rxn_id = 'BIOMASS_SC5_notrace'
+  if gene_id not in [g.id for g in model.genes]:
+      raise ValueError(f"Gene {gene_id} not found in model. Provide correct model or mapping.")
+  if biomass_rxn_id not in [r.id for r in model.reactions]:
+      raise ValueError(f"Biomass reaction {biomass_rxn_id} not found in model. Provide correct name or mapping.")
+
+  # 3) Set objective
+  model.objective = biomass_rxn_id
+
+  # 4) Set exchange bounds
+  # Set glucose and oxygen uptake
+  if 'EX_glc__D_e' in model.reactions:
+      model.reactions.EX_glc__D_e.lower_bound = -10.0
+  else:
+      raise ValueError("EX_glc__D_e not found in model.")
+
+  if 'EX_o2_e' in model.reactions:
+      model.reactions.EX_o2_e.lower_bound = -10.0
+  else:
+      raise ValueError("EX_o2_e not found in model.")
+
+  # Allow common inorganic exchanges (set to allow uptake if present)
+  for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e']:
+      if ex in model.reactions:
+          if model.reactions.get_by_id(ex).lower_bound > -1000:
+              model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+  # 5) WT FBA
+  wt_solution = model.optimize()
+  WT_growth = float(wt_solution.objective_value)
+
+  # 6) Single gene deletion using built-in function
+  deletion_results = single_gene_deletion(model, gene_list=[gene_id], method='fba')  # returns DataFrame
+  KO_growth = float(deletion_results['growth'].iloc[0])  # numeric growth for KO
+
+  # Alternatively, to delete gene and reoptimize:
+  # with model:
+  #     cobra.manipulation.delete_model_genes(model, [gene_id])
+  #     ko_solution = model.optimize()
+  #     KO_growth = ko_solution.objective_value
+
+  # 7) Essentiality decision
+  ratio = KO_growth / WT_growth if WT_growth > 0 else 0.0
+  essential = KO_growth <= 0.05 * WT_growth
+
+  # 8) Output results
+  result = {
+      'model_used': 'iMM904 (substitute for Yeast5)' ,
+      'gene': gene_id,
+      'biomass_reaction': biomass_rxn_id,
+      'WT_growth': WT_growth,
+      'KO_growth': KO_growth,
+      'KO_WT_ratio': ratio,
+      'essential': essential,
+      'threshold': 0.05,
+      'timestamp': datetime.datetime.now().isoformat()
+  }
+
+  print(result)
+  # Save to CSV
+  with open('gene_knockout_result_YBR110W.csv','w',newline='') as csvfile:
+      writer = csv.DictWriter(csvfile, fieldnames=list(result.keys()))
+      writer.writeheader()
+      writer.writerow(result)
+  ```
+
+- Expected outputs to be recorded (example format):
+  * WT_growth = X.XXXX (mmol/gDW/h)
+  * KO_growth = Y.YYYY (mmol/gDW/h)
+  * KO_WT_ratio = KO_growth / WT_growth
+  * essential = True / False (based on threshold 0.05)
+
+# Final notes and actions requested from you
+- Please confirm:
+  1) Use iMM904 as the substitute model, OR provide Yeast5 model file (SBML/JSON/MAT). If you provide Yeast5, please supply file or a download location.
+  2) Confirm COBRApy is the desired execution environment (default). If you prefer MATLAB COBRA, say so.
+  3) Confirm you want the full runnable COBRApy script (I will provide it ready-to-run) and whether you want optional flux files saved.
+
+Once you confirm these items I will:
+- Finalize and re-output the completed experimental checklist (with the confirmed model), and
+- Provide the final runnable COBRApy script and exact commands to execute the analysis and produce the numeric essentiality verdict for YBR110W.

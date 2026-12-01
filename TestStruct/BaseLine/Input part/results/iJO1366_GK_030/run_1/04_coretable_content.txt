@@ -1,0 +1,78 @@
+# Experimental Plan — Metabolic Modeling Checklist (draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockout(s) on cell growth and metabolism
+- Key Applications (relevant): Identify essential genes for survival; predict growth impact of b2464 deletion; identify alternative metabolic routes that may compensate
+- Typical Outputs expected: Wild-type growth rate (biomass flux), mutant growth rate after b2464 deletion, essential/non-essential call, list of reactions affected or removed by GPR, optionally flux distributions (WT vs mutant)
+- Confirmation needed from user: Accept Gene Knockout Analysis classification? (Yes/No)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: iJO1366
+- Model availability: iJO1366 is in the internal valid-model list (confirmed)
+- Model file path (user-provided): ./downloads/iJO1366.mat (please confirm this local file exists and is the intended file)
+- Rationale / advantages of iJO1366:
+  - Highly curated genome-scale metabolic reconstruction for Escherichia coli K-12 MG1655
+  - Rich GPR (gene-protein-reaction) associations enabling reliable gene knockout simulations
+  - Well-established biomass objective function (BIOMASS_Ec_iJO1366_core_53p95M) compatible with FBA-based essentiality calls
+  - Widely used and benchmarked for gene essentiality and metabolic engineering studies
+- Request to user: If you have any reason to prefer an alternate E. coli model (e.g., iML1515 or iAF1260), state it now; otherwise iJO1366 will be used.
+
+Section 3: Parameter Configuration (Optional; populated from user inputs)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; not directly used by FBA unless temperature-dependent parameters are included)
+- Medium: Minimal medium (user-specified)
+- Carbon source: glucose (user-specified)
+- Oxygen availability: aerobic (user-specified)
+- Uptake constraints: None explicitly specified by user
+  - Recommended default exchange bounds to operationalize "minimal + glucose + aerobic":
+    - EX_glc__D_e (glucose uptake): lower_bound = -10 mmol·gDW^-1·h^-1 (recommended default; changeable)
+    - EX_o2_e (oxygen uptake): lower_bound = -20 mmol·gDW^-1·h^-1 (recommended default; changeable)
+    - Other uptake reactions: set all non-essential carbon/nitrogen sources to 0 (closed) except commonly present ions (PO4, SO4, NH4, H2O, H+, CO2) as in the model defaults
+  - Note: If you prefer literature-specific uptake rates for your lab/chemostat conditions, provide those and I will incorporate them.
+- Maintenance parameters (GAM / NGAM): Use model-encoded defaults unless you want to override. (Please advise if you have a preferred GAM/NGAM.)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — objective: maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Gene knockout method (choices / recommendations):
+  - Recommended approach: use COBRApy gene deletion utilities which apply GPR rules to disable reactions associated with b2464.
+    - Options:
+      - cobra.manipulation.delete_model_genes(model, ['b2464']) on a model copy, or
+      - cobra.flux_analysis.single_gene_deletion(model, ['b2464']) which automates deletion and optimizes
+- Optional additional analyses (if desired):
+  - Flux Variability Analysis (FVA) on WT and mutant to characterize alternative flux ranges
+  - Reaction-level flux comparison (WT vs mutant) to identify compensatory pathways
+  - Sensitivity analysis over uptake rates (vary glucose and O2 uptake) to see conditional essentiality
+  - MOMA or ROOM for non-optimal adaptation hypotheses (if you expect non-optimal behaviour immediately after knockout)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: Wild-type growth
+  - Code outputs: WT solution.objective_value (biomass flux), full WT flux vector
+- Report section: Mutant growth (b2464 knockout)
+  - Code outputs: mutant solution.objective_value, mutant flux vector
+- Report section: Essentiality call
+  - Code outputs: compare mutant objective_value to WT objective_value
+  - Decision rule (default suggestion): call essential if mutant biomass < 1% of WT OR absolute biomass < 1e-6 mmol·gDW^-1·h^-1. (Confirm preferred cutoff.)
+- Report section: Rationale and affected reactions
+  - Code outputs: list of reactions removed or constrained to zero by GPR after deletion; reaction flux changes; optionally reaction knockout list
+- Report section: Additional analyses (optional)
+  - Code outputs: FVA flux ranges, flux difference heatmap, list of reactions with largest flux changes, potential alternative pathways upregulated per flux solutions
+
+Implementation notes and recommended COBRApy steps (runnable script optional)
+- High-level steps (COBRApy pseudocode):
+  1. import cobra
+  2. model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  3. Ensure objective is model.reactions.get_by_id('BIOMASS_Ec_iJO1366_core_53p95M')
+  4. Set exchange bounds for minimal + glucose + aerobic (e.g., EX_glc__D_e.lower_bound = -10; EX_o2_e.lower_bound = -20), close other carbon sources
+  5. WT_solution = model.optimize(); WT_growth = WT_solution.objective_value
+  6. mutant = model.copy(); from cobra.manipulation import delete_model_genes; delete_model_genes(mutant, ['b2464'])
+  7. mutant_solution = mutant.optimize(); mutant_growth = mutant_solution.objective_value
+  8. Determine essentiality using selected cutoff and report results
+- If you would like the complete runnable COBRApy script (including imports, exact reaction IDs, result printing, optional FVA), say “provide code” and confirm the essentiality cutoff.
+
+Outstanding confirmations I need to finalize the plan and (optionally) produce runnable code:
+- Which essentiality cutoff do you prefer? (default: <1% of WT or absolute <1e-6)
+- Do you want a runnable COBRApy script using your local file path? (Yes/No)
+- Do you want additional outputs reported (FVA, reaction-level flux differences, list of reactions disabled by GPR)?
+
+Please reply with your choices and I will produce the final experimental plan and (if requested) the runnable script and interpretation template.

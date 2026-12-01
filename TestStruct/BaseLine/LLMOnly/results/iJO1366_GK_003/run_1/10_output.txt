@@ -1,0 +1,52 @@
+Short answer
+I cannot run the iJO1366 .mat file from here. Below I give the exact, reproducible steps and code you can run locally to determine whether b0333 is essential under the specified conditions, plus the clear decision rule and how to interpret the result.
+
+Decision rule (used in many gene-essentiality analyses)
+- Compute wild-type growth rate v_WT = model.optimize().objective_value.
+- Compute knockout growth rate v_KO after deleting gene b0333.
+- Call the gene essential if v_KO < 1e-6 (no growth) or v_KO / v_WT < 0.01 (≤1% of wild-type). Non‑essential otherwise.
+
+Exact steps (Python / COBRApy) to run locally
+1) Load the MATLAB model file and set the objective:
+- model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+2) Set minimal aerobic glucose medium (typical values — adjust if you prefer):
+- Close all uptakes: for rxn in model.exchanges: rxn.lower_bound = 0
+  (or set all exchange lower bounds to 0, then open only required ones)
+- Open essential ions and water: set lower_bound = -1000 (or -100) for EX_h2o_e, EX_k_e, EX_na1_e, EX_cl_e, EX_nh4_e, EX_pi_e, EX_so4_e, etc., depending on model content.
+- Set glucose uptake (example): model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+- Set oxygen uptake for aerobic: model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+
+3) Wild-type FBA:
+- solution_WT = model.optimize()
+- v_WT = solution_WT.objective_value
+
+4) Knock out gene b0333 and re-optimize:
+- Use COBRApy convenience:
+    from cobra.flux_analysis import single_gene_deletion
+    result = single_gene_deletion(model, genes=['b0333'], method='fba') 
+  or manual knockout:
+    gene = model.genes.get_by_id('b0333')
+    with model:
+        gene.knock_out()
+        solution_KO = model.optimize()
+        v_KO = solution_KO.objective_value
+
+5) Decide essentiality:
+- If v_KO < 1e-6 or v_KO / v_WT < 0.01 -> essential
+- Else -> non-essential
+
+Example of expected output formatting
+- Wild-type biomass flux: v_WT = 0.87 1/h
+- b0333 knockout biomass flux: v_KO = 0.00 1/h
+- Relative growth: 0% -> b0333 is essential under glucose aerobic minimal medium.
+
+Notes and caveats
+- The exact wild-type growth rate depends on exchange bounds and exact medium components in the model file. Use the medium described above or the model’s built-in minimal medium if present.
+- Some genes in iJO1366 are multi‑functional or have alternative isoenzymes; COBRA gene-reaction associations (GPRs) determine the knockout effect. If b0333 participates in a reaction with an or-GPR (isozyme), KO may be non-essential.
+- If you want, run a tolerance sweep (e.g., threshold 1% vs 5%) or check blocked reactions after the knockout to understand metabolic shifts.
+
+If you want, I can:
+- Provide the exact Python script file (complete) you can run locally.
+- Interpret the numeric result if you paste the two objective values (WT and KO) here.

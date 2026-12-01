@@ -1,0 +1,133 @@
+Short answer / conclusion first
+- I cannot run models from the network in this chat session, so I cannot produce a live computed essential/non‑essential call for YBR002C here.
+- Below I give a reproducible, minimal COBRApy workflow you can run locally (or on a server) that (a) downloads Yeast5, (b) runs WT FBA, (c) knocks out YBR002C, (d) computes the growth ratio, and (e) reports whether the gene is essential using your 5% threshold, together with checks to inspect which reactions are affected and why.
+
+Reproducible COBRApy protocol to run the experiment
+1) Requirements
+- Python 3.8+
+- cobra (COBRApy)
+- requests (for downloading the SBML if you prefer)
+Install via pip if needed:
+pip install cobra requests
+
+2) Download + load Yeast5 and set objective
+Use this script (copy & run). It handles model download, sets the requested objective, runs WT FBA, performs the gene knockout, and prints the decision.
+
+----------------------------------------------------------------
+import os
+import requests
+import cobra
+from cobra.io import read_sbml_model
+from cobra.manipulation import delete_model_genes
+
+# --- Download Yeast5 SBML (BiGG) ---
+url = 'https://bigg.ucsd.edu/static/models/yeast5.xml'
+fname = 'yeast5.xml'
+r = requests.get(url, timeout=30)
+if r.status_code != 200:
+    raise RuntimeError(f"Failed to download {url}: status {r.status_code}")
+open(fname, 'wb').write(r.content)
+
+# --- Load model ---
+model = read_sbml_model(fname)
+
+# --- Set objective ---
+obj_id = 'BIOMASS_SC5_notrace'
+if obj_id not in [o.id if hasattr(o,'id') else str(o) for o in model.objective.expression.reactions]:
+    # safer: set by reaction id if present
+    if obj_id in model.reactions:
+        model.objective = model.reactions.get_by_id(obj_id)
+    else:
+        # try to set by string name (if model uses different object)
+        try:
+            model.objective = obj_id
+        except Exception:
+            raise RuntimeError(f"Objective {obj_id} not found in model reactions.")
+else:
+    model.objective = model.reactions.get_by_id(obj_id)
+
+# --- (Optional) Minimal medium / uptake constraints ---
+# The experiment said "minimal, aerobic, glucose" but no numeric uptake bounds were specified.
+# The following is a common minimal setup (adjust numeric bounds to your lab standard):
+# - glucose uptake to -10 mmol/gDW/h
+# - oxygen uptake to -20 mmol/gDW/h (aerobic)
+# Adjust exchange IDs if different in your model.
+def set_exchange_bound(model, exch_pattern, lb=None, ub=None):
+    matches = [r for r in model.reactions if exch_pattern in r.id or exch_pattern in (r.name or '')]
+    if not matches:
+        return False
+    # apply to all matching exchange reactions (usually 1)
+    for r in matches:
+        if lb is not None:
+            r.lower_bound = lb
+        if ub is not None:
+            r.upper_bound = ub
+    return True
+
+set_exchange_bound(model, 'EX_glc__D_e', lb=-10.0)  # glucose
+set_exchange_bound(model, 'EX_o2_e', lb=-20.0)      # oxygen
+
+# --- Wild-type FBA ---
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value)
+print("WT growth rate:", wt_growth)
+
+# --- Gene knockout ---
+gene_id = 'YBR002C'
+if gene_id not in [g.id for g in model.genes]:
+    raise RuntimeError(f"Gene {gene_id} not present in model gene list.")
+# make a copy for the KO
+ko_model = model.copy()
+# delete gene via helper (updates GPRs and knocks out affected reactions)
+delete_model_genes(ko_model, [gene_id])
+ko_solution = ko_model.optimize()
+ko_growth = float(ko_solution.objective_value)
+print("KO growth rate ({}): {}".format(gene_id, ko_growth))
+
+# --- Essentiality test ---
+ratio = ko_growth / wt_growth if wt_growth > 0 else 0.0
+threshold = 0.05
+is_essential = ratio < threshold
+print("growth ratio (KO/WT): {:.4f}".format(ratio))
+print("Essential by threshold {:.2f}: {}".format(threshold, is_essential))
+
+# --- Report affected reactions and GPR evidence ---
+gene = model.genes.get_by_id(gene_id)
+print("Gene reactions (in WT model):")
+for rx in gene.reactions:
+    print(" -", rx.id, rx.reaction, "bounds", rx.lower_bound, rx.upper_bound, "GPR:", rx.gene_reaction_rule)
+
+# Also list reactions eliminated or with flux change in KO:
+print("\nReactions with zero flux in KO but nonzero in WT (indicative of lost capability):")
+for rx in model.reactions:
+    wt_flux = wt_solution.fluxes.get(rx.id, None)
+    ko_flux = ko_solution.fluxes.get(rx.id, None)
+    if wt_flux is None or ko_flux is None:
+        continue
+    if abs(wt_flux) > 1e-6 and abs(ko_flux) <= 1e-9:
+        print(" -", rx.id, rx.reaction, "WT flux:", wt_flux, "KO flux:", ko_flux)
+----------------------------------------------------------------
+
+3) How to interpret the output
+- WT growth rate printed first.
+- KO growth rate printed next.
+- growth ratio = KO/WT. If ratio < 0.05 (5%), gene is essential under your criterion.
+- The script also prints the model reactions associated with the gene (gene.reactions) so you can see which reactions (and GPR rules) were removed or modified. If a reaction had an "OR" rule (isoenzymes) the reaction may remain active; if the gene is the only gene in an "AND" reaction or the only enzyme catalyzing a biomass precursor pathway, knockout is more likely lethal.
+
+4) If you want a concise final report after running
+- WT growth: <value> mmol/gDW/h
+- KO growth (YBR002C): <value>
+- KO/WT ratio: <value>
+- Decision: Essential if ratio < 0.05, otherwise Non‑essential
+- Brief mechanistic note: list affected reactions from the printout and whether biomass precursor biosynthesis is interrupted.
+
+Notes on biological interpretation and what to check
+- The model may represent multiple isoenzymes and multi‑gene complexes via GPR rules. A gene deletion affects reactions only where the gene is required (GPR uses AND or single gene); if GPR uses OR, the reaction often remains functional via paralogs.
+- If the KO reduces flux through biomass precursor reactions (amino acid, nucleotide, heme, lipid synthesis) such that the biomass objective cannot be satisfied, that explains essentiality.
+- Check for blocked reactions, gap-filling artefacts, or nonbiological alternate pathways in the model (these can produce false non‑essential predictions). In some curated yeast models, biomass composition or maintenance reactions can absorb effects — check model annotations.
+
+If you want, I can
+- Provide a more compact script that tries multiple common glucose/oxygen uptake bounds automatically and reports robustness of essentiality to those choices.
+- Help interpret the reaction list produced by the above script if you paste the output (WT growth, KO growth, and the gene.reactions list) — I will map the affected reactions to likely biomass precursors and explain mechanistically why the gene is (non-)essential.
+
+Apologies I couldn't run the model directly in this session — run the above script and paste the three printed numbers (WT growth, KO growth, and the listed gene reactions) and I will make the final essential/non‑essential call and provide mechanistic interpretation tied to the model reactions.

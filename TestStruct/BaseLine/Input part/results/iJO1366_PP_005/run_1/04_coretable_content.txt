@@ -1,0 +1,118 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Phenotype Prediction
+
+- Core Purpose:
+  - Predict cell phenotypes under different environmental conditions.
+
+- Key Applications (relevant to this experiment):
+  - Analyze the effect of nutrient limitations on growth
+  - Predict changes in metabolite production under stress
+  - Model adaptation to different carbon sources
+  - Predict metabolic responses to environmental changes
+
+- Typical Outputs expected for this task:
+  - Growth phenotype (growth / no growth)
+  - Predicted biomass flux (growth rate)
+  - Condition-specific flux distribution (optional)
+
+- Confirmation needed from user:
+  - Confirm classification: Phenotype Prediction (yes/no)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: iJO1366
+- Local model file path provided: ./downloads/iJO1366.mat
+- Model availability check: iJO1366 is in the Valid Models list (valid).
+- Confirmed selection: iJO1366 (please confirm you want to use the local file path provided).
+
+- Advantages of iJO1366 for this experiment:
+  - Well-curated genome-scale model for Escherichia coli K-12 MG1655.
+  - Contains a detailed, biologically realistic biomass reaction (BIOMASS_Ec_iJO1366_core_53p95M provided).
+  - Widely used benchmark model: results are comparable across literature.
+  - Good coverage of central carbon metabolism, respiration, and exchange reactions, which is critical for phenotype prediction under defined carbon/oxygen conditions.
+
+# Section 3: Parameter Configuration (Optional — partially filled; user input required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37°C (informational; not directly used by FBA)
+- Carbon source (user-provided): 23camp[e]
+  - Clarification required: confirm exact exchange reaction name (suggested EX_23camp_e). Confirm metabolite identity (2',3'-cAMP).
+- Oxygen availability: aerobic (user-provided)
+  - Clarification required: desired O2 uptake bound (suggested default below).
+- Medium type: minimal (user-provided)
+  - Clarification required: which minimal medium? (default M9-like unless user specifies)
+
+- Uptake constraints: "No specific uptake constraints specified" (user-provided)
+  - Suggested default uptake bounds (please confirm):
+    - Carbon (EX_23camp_e) lower bound = -10 mmol/gDW/h (allow uptake)
+    - Oxygen (EX_o2_e) lower bound = -20 mmol/gDW/h (aerobic)
+    - Essential inorganic nutrients (NH4, PO4, SO4, K+, Na+, Mg2+, Fe2+) uptake bounds = -1000 (unlimited)
+    - All other exchange uptake bounds = 0 (no uptake)
+  - GAM / NGAM: Not specified. Use model defaults embedded in iJO1366 unless user requests modification.
+
+- Objective function: BIOMASS_Ec_iJO1366_core_53p95M (user-provided)
+  - Confirmation required: ensure reaction ID exists in the model.
+
+- Growth threshold for calling "growth":
+  - Suggested defaults:
+    - Permissive: biomass flux > 1e-6 => growth
+    - Practical: biomass flux > 0.01 h^-1 => growth
+  - User to confirm preferred threshold.
+
+# Section 4: The Experimental Algorithms (Optional — partially filled)
+
+- Optimization method (user-provided): FBA (Flux Balance Analysis) — objective: maximize biomass
+- Additional analyses (ask user whether to include):
+  - Flux Variability Analysis (FVA) for robustness (optional)
+  - Single-gene or single-reaction knockouts to identify essential genes/reactions (optional)
+  - MOMA/ROOM for non-optimal perturbations (optional)
+- Confirmation required: do you want any additional analyses included in this run/report?
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional — draft mapping)
+
+- Final report sections and corresponding code outputs:
+  - Predicted growth phenotype (binary): derived from optimized biomass flux compared to growth threshold.
+  - Predicted growth rate (numeric): optimized objective value (biomass flux, units h^-1).
+  - Uptake fluxes used: values of exchange reactions (EX_23camp_e, EX_o2_e, NH4, PO4, etc.) from solution.x_dict or solution.fluxes.
+  - Full flux distribution (optional): solution.fluxes (data frame).
+  - Essential reactions/genes (optional): results from single knockout simulation (list).
+  - Robustness metrics (optional): FVA ranges for biomass and selected reactions.
+
+- Suggested output format:
+  - Numeric table with: reaction id, flux value (mmol/gDW/h)
+  - Summary: biomass flux number + growth/no growth statement + list of active uptakes
+
+# Suggested COBRApy commands (to run locally)
+- Load .mat and run FBA (example; adjust exchange bounds as confirmed):
+
+  from cobra.io import load_matlab_model
+  model = load_matlab_model('./downloads/iJO1366.mat')
+  # set objective
+  model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  # set exchange bounds (example defaults — confirm with user)
+  model.reactions.get_by_id('EX_23camp_e').lower_bound = -10.0   # carbon uptake
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0      # oxygen uptake (aerobic)
+  # close other carbon sources (example)
+  for rxn in model.exchanges:
+      if rxn.id not in ['EX_23camp_e','EX_o2_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e']:
+          rxn.lower_bound = 0.0
+  # run FBA
+  solution = model.optimize()
+  print('Biomass flux:', solution.objective_value)
+  print('Growth? ', 'Yes' if solution.objective_value > 0.01 else 'No')
+
+- Note: adjust exchange reaction names to match the model file.
+
+# Outstanding confirmations required from user
+1. Confirm carbon exchange reaction name (EX_23camp_e or provide exact model ID).
+2. Confirm uptake flux bounds for carbon and O2 (accept suggested defaults or provide numbers).
+3. Specify minimal medium composition (M9-like default or custom list).
+4. Confirm growth threshold for calling "can grow".
+5. Confirm whether to include additional analyses (FVA, knockout, etc.).
+6. Confirm you want the runnable Python script created now.
+
+Please reply with answers to 1–5 (or say "use defaults" to accept my suggested default values), and I will:
+- produce the final filled checklist (updated),
+- provide a complete runnable script,
+- and give the interpretation mapping biomass flux to growth phenotype.

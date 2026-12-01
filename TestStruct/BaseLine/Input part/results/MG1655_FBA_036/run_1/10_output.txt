@@ -1,0 +1,104 @@
+I cannot run the model file from here. If you want the numeric growth_rate I can run the FBA for you if you permit execution/access to the local file, otherwise please run the short COBRApy script below on your machine (it loads ./downloads/iAF1260.mat, configures the minimal aerobic galacturonate medium, runs FBA, and prints the growth rate and key exchange fluxes).
+
+Notes before running
+- The model biomass objective (Ec_biomass_iAF1260_core_59p81M) should be present in the iAF1260 file; the script verifies this and will raise an informative error if not found.
+- Biomass objective value returned by COBRApy (solution.objective_value) is the growth rate in 1/h (per hour) for standard biomass formulations.
+- The script sets a single organic carbon source (galacturonate exchange) and opens standard inorganic exchanges; you can change uptake bounds if you prefer.
+
+Runnable COBRApy script (copy/paste and run in a Python environment with cobra installed)
+```
+import cobra
+from cobra.io import load_matlab_model
+
+# --- Load model ---
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# --- Identify biomass reaction ---
+biomass_id = 'Ec_biomass_iAF1260_core_59p81M'
+if biomass_id not in model.reactions:
+    raise KeyError(f"Biomass reaction '{biomass_id}' not found in model. Available biomass-like reactions: "
+                   + ", ".join([r.id for r in model.reactions if 'biomass' in r.id.lower() or 'BIOMASS' in r.id]))
+model.objective = model.reactions.get_by_id(biomass_id)
+
+# --- Identify exchange reaction IDs that might correspond to galacturonate and oxygen ---
+possible_galur_ids = ['EX_galur_e', 'EX_galur(e)', 'EX_galur']
+possible_o2_ids = ['EX_o2_e', 'EX_o2(e)', 'EX_o2']
+
+galur_id = next((rid for rid in possible_galur_ids if rid in model.reactions), None)
+o2_id = next((rid for rid in possible_o2_ids if rid in model.reactions), None)
+
+if galur_id is None:
+    raise KeyError("Galacturonate exchange reaction not found. Look for EX_galur_e or similar in model.")
+if o2_id is None:
+    raise KeyError("Oxygen exchange reaction not found. Look for EX_o2_e or similar in model.")
+
+# --- Medium setup ---
+# Set galacturonate uptake (negative lower bound = uptake). Adjust value if desired.
+model.reactions.get_by_id(galur_id).bounds = (-10.0, 1000.0)
+
+# Set oxygen uptake for aerobic condition
+model.reactions.get_by_id(o2_id).bounds = (-20.0, 1000.0)
+
+# Allow common inorganic nutrients (NH4, Pi, SO4, K, Na, H2O, H+, Fe, CO2)
+inorganic_ids = []
+candidates = ['EX_nh4_e','EX_nh4(e)','EX_nh4','EX_pi_e','EX_pi(e)','EX_pi',
+              'EX_so4_e','EX_so4(e)','EX_so4','EX_k_e','EX_k(e)','EX_k',
+              'EX_na1_e','EX_na1(e)','EX_na1','EX_co2_e','EX_co2(e)','EX_co2',
+              'EX_h2o_e','EX_h2o(e)','EX_h2o','EX_h_e','EX_h(e)','EX_h',
+              'EX_fe2_e','EX_fe2(e)','EX_fe2']
+for rid in candidates:
+    if rid in model.reactions:
+        inorganic_ids.append(rid)
+
+# Set wide uptake bounds for inorganic nutrients found
+for rid in inorganic_ids:
+    model.reactions.get_by_id(rid).bounds = (-1000.0, 1000.0)
+
+# Block other organic carbon sources:
+# Heuristic: for all exchange reactions, if they exchange a metabolite that contains carbon
+# and are not the allowed galacturonate or CO2, set uptake to 0.
+for rx in model.exchanges:
+    if rx.id == galur_id or rx.id == o2_id or rx.id in inorganic_ids:
+        continue
+    # Check metabolites in the exchange to decide if it's an organic carbon source
+    has_C = False
+    for met in rx.metabolites:
+        f = met.formula
+        if f is not None and 'C' in f:
+            has_C = True
+    # If it's organic carbon (or uncertain), block uptake (allow secretion)
+    if has_C:
+        rx.bounds = (0.0, 1000.0)
+
+# --- Optimize ---
+solution = model.optimize()
+
+# --- Output growth rate and key exchange fluxes ---
+growth_rate = solution.objective_value
+print(f"growth_rate: {growth_rate:.6f}")   # prints numeric growth rate in 1/h
+
+# Print non-zero exchange fluxes (uptake negative, secretion positive)
+print("\nNon-zero exchange fluxes (id : flux):")
+for rx in model.exchanges:
+    v = solution.fluxes.get(rx.id, 0.0)
+    if abs(v) > 1e-6:
+        print(f"  {rx.id} : {v:.6f}")
+
+# Optional: save flux distribution to CSV
+fluxes = solution.fluxes
+fluxes.to_csv('iAF1260_fluxes_galur_aerobic.csv')
+print('\\nFlux distribution saved to iAF1260_fluxes_galur_aerobic.csv')
+```
+
+How to interpret the output
+- The printed "growth_rate" line is the numeric biomass production rate (units 1/h). This is the value you requested.
+- Exchange fluxes show which nutrients are consumed (negative flux) and secreted (positive flux). For a single-carbon-source minimal medium you should see:
+  - Galacturonate uptake negative (around the uptake bound if growth limited by uptake).
+  - O2 uptake negative (the value depends on whether oxygen is limiting).
+  - CO2 secretion positive.
+- If growth_rate is zero or very low, check that:
+  - The biomass reaction exists and is set as objective.
+  - The carbon source reaction ID is correct and not blocked.
+  - Required inorganic nutrients (ammonium, phosphate, sulfate, etc.) are allowed.
+
+If you want me to run the model here and report the numeric growth_rate and flux distribution, reply "Run it" (I will need permission to read ./downloads/iAF1260.mat). If you prefer to run it locally, run the script above and paste the printed growth_rate here for further interpretation.

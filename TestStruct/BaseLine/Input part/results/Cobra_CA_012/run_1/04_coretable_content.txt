@@ -1,0 +1,72 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic networks under constraints (environmental/physiological) and examine trade-offs and effects on flux distributions.
+  - User-provided objective: maximize biomass production; constraint parameter: oxygen_availability; baseline: oxygen_unlimited; test: oxygen_limited.
+- Confirmation needed: None (user explicitly requested Constraint-Based Analysis).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model name provided by user: e_coli_core
+- Validated model name against internal list: Matched to E_coli_Core (valid model: E_coli_Core present in internal list).
+- Local file path provided: ./downloads/e_coli_core.mat (user indicated available).
+- Recommendation/confirmation:
+  - Use local .mat file: Yes (recommended for speed and reproducibility). Confirmed pending user approval.
+- Advantages of E_coli_Core:
+  - Small, well-curated central metabolism model for E. coli K-12 MG1655 — fast to simulate and ideal for mechanistic interpretation.
+  - Contains core glycolysis, TCA, pentose phosphate, and key exchange reactions to observe respiratory vs fermentative behavior.
+  - Good for constraint-based experiments that probe oxygen limitation and secretion profiles.
+
+# Section 3: Parameter Configuration (Optional) — current draft (needs user confirmation)
+- Growth medium: minimal medium with glucose as sole carbon source.
+- Suggested bounds (defaults — please confirm or modify):
+  - EX_glc__D_e (glucose uptake) lower bound = -10 mmol/gDW/hr (recommended default)
+  - oxygen_unlimited: EX_o2_e lower bound = -1000 (no effective constraint)
+  - oxygen_limited: EX_o2_e lower bound = -10 (moderate oxygen limitation)
+- Maintenance: use model defaults (no change). If user wants explicit NGAM/GAM changes, provide values.
+- Note: In COBRA models uptake is set by negative lower bounds on exchange reactions. The exact reaction IDs may vary (e.g., 'EX_o2_e', 'EX_glc__D_e'); the script will verify and print IDs.
+
+# Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA), objective = Biomass_Ecoli_core, optimization = maximize.
+- Optional additional analyses (awaiting user confirmation):
+  - Flux Variability Analysis (FVA) per condition for reactions with largest change
+  - Reaction-level comparison (delta flux = flux_limited - flux_unlimited)
+  - Secretion flux reporting for key fermentation products
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+Planned report sections mapped to code outputs:
+- Predicted biomass growth rates (baseline and oxygen-limited) -> model.optimize().f for each condition
+- Full flux vectors -> solution.fluxes saved to CSV
+- Reaction flux differences and ranked list -> compute flux_limited - flux_unlimited; top N by absolute change
+- Secretion/uptake rates for specific metabolites (acetate, formate, ethanol, lactate, CO2) -> flux values of EX_ac_e, EX_for_e, EX_etoh_e, EX_lac__D_e, EX_co2_e (IDs validated in script)
+- FVA results (if requested) -> min/max flux per reaction under optimal objective threshold
+- Interpretation section -> narrative linking biomass decrease/increase and pathway shifts to observed flux changes (TCA, oxidative phosphorylation, fermentation pathways)
+
+# Proposed COBRApy script (to be generated after parameter confirmation)
+- Steps to be included:
+  1. import cobra; model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  2. Identify exchange reactions: [rxn.id for rxn in model.exchanges]
+  3. Set glucose bound: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10 (or user-specified)
+  4. Baseline: set EX_o2_e.lower_bound = -1000, optimize, save growth and fluxes
+  5. Test: set EX_o2_e.lower_bound = -10 (or user-specified), optimize, save growth and fluxes
+  6. Compute flux differences, save CSV and summary metrics
+  7. (Optional) Run FVA for selected reactions and save output
+  8. Print summary: baseline growth, limited growth, % change, major flux shifts, secretion rates
+- The final script will include checks for the exact exchange reaction IDs and fallback heuristics.
+
+# Pending confirmations from user (actions required)
+- Confirm use of local model file ./downloads/e_coli_core.mat (yes/no).
+- Confirm numeric uptake bounds:
+  - glucose (EX_glc__D_e) lower bound (default -10) — confirm or provide alternative.
+  - oxygen_limited lower bound (default -10) — confirm or provide alternative (e.g., -2, -5, -20).
+  - oxygen_unlimited (default -1000) — confirm or provide alternative.
+- Confirm whether to run optional analyses (FVA, secretion profiling, top-N reaction list).
+- Confirm desired outputs (CSV flux files, plots, plain text summary).
+
+Notes / Expected biological interpretation (will be included in final report after we run analysis)
+- Expectation under oxygen limitation:
+  - Biomass growth rate typically decreases compared to oxygen-unlimited baseline.
+  - Lower flux through oxidative phosphorylation and TCA cycle; higher glycolytic flux relative to TCA.
+  - Increased secretion of fermentation byproducts (acetate, formate, ethanol depending on model) as alternative NADH reoxidation routes.
+  - Changes in ATP production partitioning (less oxidative ATP, more substrate-level phosphorylation).
+  - FVA may show increased variability in some reactions under constrained oxygen uptake.
+
+Next step: Please confirm the numeric bounds and whether to use the local model. Once you confirm, I will produce the full runnable COBRApy script and a final experimental plan and interpretation template, and update the checklist accordingly.

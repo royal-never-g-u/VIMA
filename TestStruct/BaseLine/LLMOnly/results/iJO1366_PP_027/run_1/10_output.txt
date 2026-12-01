@@ -1,0 +1,51 @@
+Summary conclusion
+- Under a default iJO1366 model run with L‑Ala‑L‑Glu (LalaLglu[e]) set as the sole carbon source, the model will not predict growth unless the model already contains (a) an extracellular metabolite representing LalaLglu[e] and (b) an uptake/transport reaction that moves that dipeptide into the cell (or an extracellular hydrolysis reaction to release Ala and Glu). In many distributions of iJO1366 these specific dipeptide exchange/transport reactions are not present, so the phenotype predicted is “no growth” unless you add an uptake pathway for the dipeptide (or allow hydrolysis to Ala and Glu and uptake of those amino acids).
+
+What I would run (stepwise, reproducible)
+1. Load the model
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+2. Set the objective
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+3. Configure minimal aerobic medium
+   - Close all nonessential uptake exchangers: set all EX_… reactions lower bounds to 0 (or keep typical iJO1366 minimal medium with only necessary inorganic salts and NH4, phosphate, etc. open).
+   - Ensure oxygen exchange is open for aerobic growth: set model.reactions.get_by_id('EX_o2_e').lower_bound = -20 (or -1000)
+
+4. Allow only the specified carbon source
+   - Identify the dipeptide exchange reaction name for LalaLglu[e]. If present, set its lower bound to a negative uptake value (e.g. -10 mmol/gDW/h).
+     Example names to check (BiGG-style): 'EX_lalglue_e', 'EX_lalglu__L_e', or similar.
+   - If no EX reaction exists for LalaLglu[e], the model cannot take it up without adding a reaction.
+
+5. Run FBA
+   - solution = model.optimize()
+   - Inspect solution.objective_value (biomass flux). If > 1e-6 then growth is predicted.
+
+Interpretation of possible outcomes
+- Case A — EX reaction for LalaLglu[e] exists and transport/hydrolysis/pathway present:
+  - The model can import the dipeptide, hydrolyse it to Ala + Glu (or otherwise metabolise it), and funnel carbon into central metabolism → biomass objective > 0 → predicted growth.
+  - Real biology: E. coli has peptide transport systems (Dpp/Opp) and peptidases, so growth on many dipeptides is biologically plausible. If the model encodes those capacities for this dipeptide, growth is expected.
+
+- Case B — EX reaction or transport absent (most likely in stock models):
+  - No uptake possible, flux through biomass reaction stays zero → predicted no growth.
+  - Remedy: add an extracellular exchange and a transport (or a combined uptake + intracellular hydrolysis) reaction. A common modelling workaround is to add:
+    - EX_lalglue_e: lalglue[e] ↔
+    - TRANSPORT: lalglue[e] → lalglue[c]
+    - HYDROLYSIS: lalglue[c] → ala__L[c] + glu__L[c]
+  - After adding these and allowing uptake (e.g. EX_lalglue_e.lb = -10), rerun FBA. With Ala and Glu available as carbon/nitrogen sources, the model normally supports biomass production aerobically.
+
+Recommended next steps for you to obtain a definitive numeric answer
+- Run the commands above on the provided local file:
+  1) Load model and set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+  2) Check for the existence of an exchange reaction for LalaLglu[e] (search reactions by id/name).
+  3a) If it exists: set its lower_bound = -10 (and close other carbon sources), set EX_o2_e lower_bound = -20, run model.optimize(), report solution.objective_value.
+  3b) If it does not exist: either (i) add the exchange/transport/hydrolysis reactions described or (ii) allow extracellular hydrolysis to Ala and Glu and open the EX_ala__L_e and EX_glu__L_e exchanges. Then rerun FBA and report growth.
+
+Short answer for the phenotype prediction requested
+- Predicted phenotype (using default iJO1366 without adding dipeptide uptake): no growth on LalaLglu[e] as the sole carbon source (because uptake/transport for that specific dipeptide is typically not present in the model).
+- If you add a biologically plausible uptake+hydrolysis route (or the model already contains one), the model will likely predict growth aerobically because Ala and Glu can be catabolized to support biomass.
+
+If you want, I can:
+- Provide the exact Python/Cobrapy code to perform the steps above,
+- Suggest the exact reaction stoichiometries to add for uptake and hydrolysis,
+- Or, if you run the model locally and paste the solve output (solution.objective_value and any relevant reaction fluxes), I will interpret the numeric result.

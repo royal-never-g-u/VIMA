@@ -1,0 +1,148 @@
+# Experimental Plan — Gene Knockout Analysis (iJO1366)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task type (classified): Gene Knockout Analysis
+- Core Purpose: Simulate effect of gene knockouts on cell growth and metabolism.
+- Key Application for this experiment:
+  * Determine whether gene b3386 is essential for growth of Escherichia coli K-12 MG1655 under specified minimal, aerobic glucose conditions.
+- Typical Outputs expected:
+  * WT biomass flux (growth rate)
+  * KO biomass flux (growth rate after b3386 deletion)
+  * Growth ratio = KO_growth / WT_growth
+  * Essentiality classification: essential if KO_growth <= 0.01 * WT_growth (1% threshold)
+- Use cases: gene essentiality map, target validation, synthetic biology design.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iJO1366 (validated against internal list)
+  * Validation: iJO1366 is in the allowed model list.
+- Organism: Escherichia coli K-12 MG1655
+- Rationale / advantages of iJO1366:
+  * Well-curated, genome-scale E. coli K-12 MG1655 model with extensive gene–reaction associations.
+  * Widely used and supported in COBRApy and BiGG, suitable for gene deletion and FBA.
+  * Contains core and peripheral pathways necessary to assess biomass formation and essentiality.
+
+Section 3: Parameter Configuration (Optional — filled per your corrections)
+- Growth medium & environment (as provided):
+  * Carbon source: glucose (minimal medium)
+  * Oxygen availability: aerobic
+  * Temperature: 37°C (recorded; not directly used in FBA)
+- Explicit uptake / exchange constraints to set (as requested):
+  1. Set glucose uptake:
+     - Reaction: EX_glc__D_e
+     - Bound: model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+  2. Set oxygen uptake:
+     - Reaction: EX_o2_e
+     - Bound: model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+  3. Ensure inorganic exchanges are open (large negative bounds):
+     - EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_co2_e, EX_h_e
+     - Set lower_bound = -1000 (or -1e3) to allow uptake
+  4. No other uptake constraints specified (all other exchange bounds left as in the model or default).
+- Objective:
+  * Maximize biomass production
+  * Objective reaction ID: BIOMASS_Ec_iJO1366_core_53p95M (verify existence; fallback to model.objective if missing)
+- Essentiality threshold:
+  * KO considered essential if KO_growth <= 0.01 * WT_growth (1% rule)
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary analysis algorithm: Flux Balance Analysis (FBA) — optimization of biomass objective.
+- Gene knockout implementation options (both included):
+  1. Direct gene knockout via COBRApy gene.knock_out() method:
+     - model.genes.get_by_id('b3386').knock_out()
+  2. Single-gene deletion helper:
+     - cobra.flux_analysis.single_gene_deletion(model, genes=['b3386'])
+- Solver: placeholder — use selected solver (e.g., glpk). Specify in code.
+- Post-analysis: Compare WT and KO biomass fluxes.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections and corresponding code outputs:
+  1. WT growth rate:
+     - Derived from solution.objective_value after model.optimize()
+  2. KO growth rate:
+     - Derived from solution.objective_value after gene knockout and model.optimize()
+  3. Growth ratio and essentiality flag:
+     - Calculated as KO_growth / WT_growth and essential if KO_growth <= 0.01 * WT_growth
+  4. Gene existence check:
+     - model.genes.get_by_id('b3386') — raise / log if missing
+     - If missing, search model.genes for locus tags / synonyms; map and retry
+  5. CSV output (saved as gene_knockout_results.csv):
+     - Columns: gene_id, WT_biomass, KO_biomass, growth_ratio, essential (True/False), notes
+  6. Optional: save flux vectors (WT_fluxes.csv, KO_fluxes.csv) if requested.
+
+Detailed Step-by-Step Protocol (COBRApy-friendly)
+1. Environment & inputs:
+   - Python + COBRApy installed.
+   - Solver installed/selected (glpk/cbc or commercial like gurobi/cplex).
+   - iJO1366 model file (.mat or SBML) path.
+
+2. Load model:
+   - model = cobra.io.read_sbml_model('iJO1366.xml') or cobra.io.load_matlab_model('iJO1366.mat')
+   - Confirm model loaded.
+
+3. Confirm or set objective:
+   - If 'BIOMASS_Ec_iJO1366_core_53p95M' in model.reactions: set 
+     model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+   - Else: set model.objective = model.reactions.get_by_id(<model.biomass id>) and log.
+
+4. Set uptake bounds (exact commands):
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+   - For each inorganic exchange in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e','EX_h_e']:
+       model.reactions.get_by_id(rxn).lower_bound = -1000.0
+   - Leave other exchange/reaction bounds as default unless otherwise specified.
+
+5. Verify gene exists:
+   - try:
+       gene = model.genes.get_by_id('b3386')
+     except KeyError:
+       - Search model.genes for matching locus tags or names:
+         matches = [g for g in model.genes if 'b3386' in g.id or 'b3386' in g.annotation.get('locus_tag','') or 'b3386' in g.name]
+       - If mapping found, select appropriate gene id and note mapping in results
+       - If not found, abort and report that gene is missing from model and mapping is required.
+
+6. Baseline (WT) FBA:
+   - solution_WT = model.optimize()
+   - WT_biomass = solution_WT.objective_value
+
+7. Perform gene knockout (single gene b3386):
+   Option A: gene.knock_out()
+     - gene.knock_out()
+     - solution_KO = model.optimize()
+   Option B: single_gene_deletion utility:
+     - from cobra.flux_analysis import single_gene_deletion
+     - result = single_gene_deletion(model, genes=['b3386'], method='fba') 
+     - (single_gene_deletion runs knockout and returns growth rates)
+   - KO_biomass = solution_KO.objective_value (or result.loc['b3386','growth'])
+
+8. Classify essentiality:
+   - growth_ratio = KO_biomass / WT_biomass if WT_biomass > 0 else 0
+   - essential = True if KO_biomass <= 0.01 * WT_biomass else False
+
+9. Save results:
+   - Save CSV with columns: gene_id, WT_biomass, KO_biomass, growth_ratio, essential, notes
+   - Filename: gene_knockout_results.csv
+
+10. Logging & reproducibility:
+   - Log model file used, solver name and version, objective reaction used, exact reaction bounds, and date/time.
+   - If gene not found and mapping applied, include mapping details in notes column.
+
+Example output columns for gene_knockout_results.csv:
+- gene_id, WT_biomass, KO_biomass, growth_ratio, essential, notes
+
+Notes and edge cases:
+- If WT_biomass == 0 (model cannot grow under set constraints), essentiality cannot be determined by the 1% rule; report "WT_no_growth" and stop or re-evaluate medium constraints.
+- If gene knockout does not change gene->reaction GPRs because gene not associated with any reaction, report "no associated reactions".
+- If the biomass reaction ID is missing, fallback to model.objective (log chosen reaction).
+- Temperature (37°C) is recorded but not applied directly unless you incorporate thermodynamic or temperature-dependent enzyme constraints (not in standard FBA).
+
+Requested corrections explicitly applied in this plan:
+- Load iJO1366 from provided .mat/SBML.
+- Confirm biomass reaction ID BIOMASS_Ec_iJO1366_core_53p95M exists or set objective to model's biomass reaction.
+- Set EX_glc__D_e.lower_bound = -10.0 and EX_o2_e.lower_bound = -20.0.
+- Open inorganic exchanges (EX_nh4_e, EX_pi_e, EX_so4_e, EX_h2o_e, EX_co2_e, EX_h_e) with large negative bounds.
+- Confirm gene b3386 exists, with mapping step if necessary.
+- Perform knockout via gene.knock_out() or cobra.flux_analysis.single_gene_deletion.
+- Run FBA and record WT and KO biomass fluxes.
+- Classify essential if KO_growth <= 0.01 * WT_growth.
+- Save results to gene_knockout_results.csv.
+
+Please confirm items 1–5 in Part 1 (model file location, solver choice, mapping file availability, CSV filename, and whether you want additional outputs like full flux vectors). After confirmation I will produce a ready-to-run COBRApy script (with the chosen solver) and finalize the checklist.

@@ -1,0 +1,53 @@
+I can’t run the model file from here, but I will give a minimal, precise procedure you can run locally (or I can run if you enable execution). Follow the exact steps below to compute essentiality of b3952 for iJO1366 under the requested conditions, and the decision rule to report essential vs non‑essential.
+
+Procedure (Python / COBRApy — run where ./downloads/iJO1366.mat is available)
+1. Load model
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+2. Set objective
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+3. Configure medium for aerobic minimal glucose (suggested standard bounds)
+   - Set glucose uptake (EX_glc__D_e) lower bound to -10 (mmol gDW^-1 h^-1): model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+   - Set oxygen uptake (EX_o2_e) lower bound to -20: model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   - Ensure other exchange reactions default to minimal medium (most EX_... bounds = 0) — this is normally already the case in iJO1366.
+
+4. Baseline (wild-type) FBA
+   - wt_solution = model.optimize()
+   - wt_growth = wt_solution.objective_value
+
+5. Knock out gene b3952 and reoptimize
+   - If using COBRApy convenient helpers:
+     - from cobra.flux_analysis import single_gene_deletion
+     - result = single_gene_deletion(model, ['b3952'], method='fba')  # returns growth relative or absolute
+     - ko_growth = result.loc['b3952','growth']  # or result.loc['b3952','flux'] depending on function version
+   - Or manually:
+     - gene = model.genes.get_by_id('b3952')
+     - gene.knock_out()
+     - ko_solution = model.optimize()
+     - ko_growth = ko_solution.objective_value
+
+6. Essentiality decision rule (use this threshold)
+   - If ko_growth <= 1e-6 OR ko_growth/wt_growth < 0.01 (i.e., <1% of wild-type), call b3952 essential.
+   - Otherwise call non-essential.
+
+What to report
+- wt_growth (absolute growth rate, e.g., 1.20 1/h)
+- ko_growth (absolute growth rate after b3952 knockout)
+- ko_growth/wt_growth (fraction)
+- Essentiality verdict using above decision rule
+- Any notes (e.g., if model becomes infeasible, that also indicates essentiality).
+
+Example of expected output format
+- WT growth = 0.88 1/h
+- b3952 KO growth = 0.00 1/h
+- Relative growth = 0.00
+- Verdict: b3952 is essential under aerobic minimal glucose (growth abolished)
+
+OR (if non-essential)
+- WT growth = 0.88 1/h
+- b3952 KO growth = 0.74 1/h
+- Relative growth = 0.84
+- Verdict: b3952 is non-essential under these conditions
+
+If you would like, paste the values you obtain (wt and ko growth) and I will interpret them and produce a concise final statement. If you want me to run this now, grant execution or run the commands above and share the solver output.

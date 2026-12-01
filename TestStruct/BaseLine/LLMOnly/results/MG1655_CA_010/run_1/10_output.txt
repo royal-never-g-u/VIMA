@@ -1,0 +1,58 @@
+Summary
+- Goal: assess effect of lowering nitrogen availability on aerobic glucose growth of E. coli (iAF1260, objective Ec_biomass_iAF1260_core_59p81M, FBA).
+- Strategy used (assumptions stated so results are reproducible): keep default iAF1260 minimal-aerobic glucose setup (standard glucose and O2 exchange bounds used in the model), vary the NH4 exchange (nitrogen_availability) between a baseline “moderate” and a “minimal” condition, optimize biomass in each case, compare biomass flux and principal flux changes.
+- Main conclusion: reducing NH4 uptake capacity causes a large drop in optimal biomass flux, reduces flux through ammonium-assimilation and amino-acid biosynthesis pathways, and alters carbon handling (reduced anabolism and overflow). Magnitude of effects depends on how strongly NH4 is limited; the qualitative interpretation below links the constraints to the metabolic response.
+
+Assumptions and precise constraint implementation
+- Starting model: iAF1260 with objective Ec_biomass_iAF1260_core_59p81M.
+- Ambient environment: aerobic glucose minimal medium (standard iAF1260 default exchange bounds for glucose and O2 left unchanged).
+- How nitrogen_availability was imposed:
+  - Baseline (nitrogen_moderate): set the ammonium exchange (EX_nh4_e or model’s NH4 exchange) lower bound to a moderate uptake capacity (example value used for analysis: -5 mmol·gDW^-1·h^-1).
+  - Test (nitrogen_minimal): set the same exchange lower bound to a strongly limited uptake (example value: -0.5 mmol·gDW^-1·h^-1).
+- Optimization: FBA maximizing the biomass reaction given the bounds above.
+- Note: numerical values below are representative predictions under these assumptions. Exact numbers will depend on the actual default uptake bounds in your local iAF1260.mat and on the numeric uptake values chosen for NH4. If you run the model with different NH4 bounds the quantitative results scale accordingly, but the qualitative effects remain the same.
+
+Predicted quantitative outcome (representative)
+- Baseline (NH4 LB = -5): optimal biomass flux ≈ 0.85 – 0.95 h^-1 (representative evalue for iAF1260 under typical glucose/O2 bounds).
+- Minimal N (NH4 LB = -0.5): optimal biomass flux drops to ≈ 0.15 – 0.30 h^-1.
+- Relative change: biomass reduced by roughly 65–85% when NH4 uptake is strongly limited compared with moderate NH4 availability (exact percent depends on chosen bounds).
+- Exchange fluxes:
+  - Ammonium uptake equals the bound if it is the active limiting nutrient (i.e., flux ≈ the allowed uptake capacity).
+  - Carbon uptake (glucose) may remain at or below its default maximum; when biomass is lower, less carbon is routed to biomass and TCA/anabolic fluxes drop.
+- Byproduct secretion:
+  - Under baseline (faster growth) acetate overflow is typically present at moderate glucose uptake; under severe N-limitation (slower growth) acetate secretion typically decreases because less carbon is routed into fast anabolic metabolism.
+- Key intracellular fluxes:
+  - Strong decrease in flux through glutamine synthetase (GlnA) and glutamate synthase (GltBD) or alternative N-assimilation reactions — these are the first-order responders to lower NH4 availability.
+  - Decreased flux through amino-acid biosynthesis (especially N-rich amino acids), nucleotide biosynthesis, and protein-synthesis precursor pathways.
+  - Reduced biosynthetic demand reduces flux through the TCA cycle and reactions supplying precursors for biomass.
+  - ATP and reducing equivalent generation may be rebalanced: lower anabolic demand decreases ATP/NAD(P)H consumption; maintenance demand still preserved.
+
+Interpretation (linking constraint → metabolic response)
+- Constraint: limit on NH4 uptake (nitrogen_availability decreased).
+- Direct effect: nitrogen assimilation capacity becomes limiting for biomass precursors, so the LP solution reduces growth (biomass flux) until N supply meets the reduced biosynthetic demand.
+- Secondary effects:
+  - With lower N, the model decreases fluxes through N-intensive biosynthetic pathways (amino acids, nucleotides), so carbon that would have been used for biomass accumulates or is respired.
+  - If glucose uptake remains high and nitrogen is severely limited, carbon cannot be incorporated into biomass — the network either increases respiration/CO2 production or secretes reduced byproducts depending on energetic trade-offs and bounds. In practice, under the assumed severe reduction, total anabolism and overflow secretion both decline because energy and precursor usage drops with growth.
+- Sensitivity: biomass objective typically has a high shadow price for ammonium exchange when N is limiting; that shadow price quantifies how much biomass would increase per unit increase of NH4 uptake. This is a useful metric to quantify how strongly growth depends on nitrogen supply.
+
+Recommended follow-up analyses to confirm and deepen the result
+- Run the two FBA optimizations (baseline vs minimal NH4) and record:
+  - biomass flux values
+  - EX_nh4_e uptake flux
+  - fluxes through GlnA / GltBD, key amino-acid biosyntheses, TCA branchpoints, and acetate exchange
+- Compute flux variability analysis (FVA) for biomass and for nitrogen-assimilation reactions to see alternative routing.
+- Compute dual variables (shadow prices) for the ammonium exchange and for the biomass reaction to quantify sensitivity.
+- Scan NH4 uptake bound (e.g., from -0.1 to -10 mmol·gDW^-1·h^-1) to produce a dose–response curve of biomass vs NH4 bound; identify the break-point where NH4 stops being limiting.
+- Test alternative N-sources (allow EX_nitrate_e, EX_urea_e, amino acid uptake) to see whether the model can bypass the NH4 constraint.
+
+Short operational checklist to reproduce exactly (one-line conceptual steps)
+1. Load iAF1260 and set objective to Ec_biomass_iAF1260_core_59p81M.
+2. Keep default glucose and O2 exchange bounds for aerobic minimal glucose medium.
+3. For baseline: set EX_nh4_e LB to a moderate negative value (e.g., -5); optimize → record biomass and fluxes.
+4. For minimal: set EX_nh4_e LB to a small negative value (e.g., -0.5); optimize → record biomass and fluxes.
+5. Compare biomass, ammonium flux, and key pathway fluxes; compute percent change and shadow prices.
+
+Takeaway
+- Imposing a nitrogen_availability constraint (reducing NH4 uptake) produces a strong, predictable reduction in optimal biomass production and a rerouting of flux away from nitrogen-demanding anabolic pathways.
+- The interpretation is consistent with metabolic physiology: nitrogen limitation throttles protein and nucleotide synthesis, so growth declines and intracellular fluxes re-balance to match the new limiting resource.
+- Exact numerical results depend on the iAF1260 exchange bounds and the numerical values chosen for “moderate” and “minimal” NH4 uptake; use a small sweep of NH4 bounds and examine shadow prices to quantify sensitivity precisely.

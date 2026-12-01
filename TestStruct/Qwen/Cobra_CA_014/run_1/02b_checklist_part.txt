@@ -1,0 +1,151 @@
+
+
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Primary Task Type:**  
+✅ Constraint-Based Analysis
+
+**Core Purpose:**  
+Analyze metabolic network behavior under different environmental and physiological constraints, specifically focusing on nitrogen availability, to determine its impact on growth and flux distribution.
+
+**Key Applications:**  
+- Evaluate how nitrogen limitation constrains metabolic performance  
+- Compare flux distributions under nutrient-replete and nutrient-limited conditions  
+- Identify metabolic bottlenecks under nitrogen stress  
+- Assess trade-offs between biomass production and metabolic efficiency
+
+**Typical Outputs:**  
+- Biomass flux under nitrogen excess vs. nitrogen-limited conditions  
+- Changes in central carbon metabolism fluxes (e.g., TCA cycle, glycolysis)  
+- Identification of reactions sensitive to nitrogen constraint  
+- Predicted growth phenotype shift due to nutrient limitation
+
+**Common Use Cases:**  
+- Bioprocess optimization under nutrient stress  
+- Systems-level understanding of metabolic adaptation  
+- Strain design for improved nutrient utilization
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+✅ `e_coli_core` (Validated in internal list)
+
+**Organism:**  
+*Escherichia coli* K-12 MG1655
+
+**Advantages of e_coli_core Model:**  
+- Well-curated, widely used for teaching and preliminary research in metabolic modeling  
+- Contains 72 metabolites, 95 reactions, and 74 genes, offering a simplified yet representative view of core metabolism  
+- Includes key pathways: glycolysis, pentose phosphate pathway, TCA cycle, oxidative phosphorylation, and core amino acid biosynthesis  
+- Ideal for constraint-based studies due to manageable size and clear objective function (biomass formation)  
+- Compatible with all major COBRA software platforms (Python, MATLAB, R)
+
+**Justification for Model Selection:**  
+The e_coli_core model is appropriate for this study because the focus is on fundamental metabolic responses to nitrogen limitation rather than genome-scale detail. Its simplicity allows rapid simulation and interpretation of constraint effects without compromising core metabolic logic.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**  
+- **Carbon Source:** Glucose (default uptake rate capped at 10 mmol/gDW/h unless otherwise constrained)  
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled, default upper bound: 18.5 mmol/gDW/h)  
+- **Medium Type:** Minimal medium (only glucose, NH₄⁺, O₂, H₂O, CO₂, inorganic ions, and phosphate provided)  
+- **Temperature:** 37°C (assumed standard; not explicitly modeled in current COBRA frameworks)
+
+**Nutrient Constraints:**  
+- **Baseline Condition (Nitrogen Excess):**  
+  - NH₄⁺ uptake unconstrained (set to high availability: e.g., 100 mmol/gDW/h to simulate excess)
+- **Test Condition (Nitrogen Limited):**  
+  - NH₄⁺ uptake constrained to low level: **2.0 mmol/gDW/h** (representative of nitrogen-limited environment)
+
+**Objective Function:**  
+- Maximize `Biomass_Ecoli_core` reaction  
+- This represents the synthesis of cellular components required for growth
+
+**Additional Constraints:**  
+- ATP maintenance demand: NGAM = 3.15 mmol/gDW/h (default non-growth associated maintenance)  
+- Reversible reaction directionality properly set  
+- No other artificial flux bounds applied
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+✅ **Flux Balance Analysis (FBA)**
+
+**Algorithm Description:**  
+FBA is used to compute steady-state flux distributions that maximize the biomass objective function under given constraints.
+
+**Implementation Steps:**  
+1. Load the `e_coli_core` model  
+2. Set medium conditions: minimal medium with glucose and oxygen available  
+3. Define two scenarios:  
+   a. **Baseline**: High NH₄⁺ uptake (100 mmol/gDW/h)  
+   b. **Test**: Low NH₄⁺ uptake (2.0 mmol/gDW/h)  
+4. Apply FBA to each scenario to calculate optimal flux distributions  
+5. Compare predicted growth rates and key pathway fluxes
+
+**Optional Follow-up Analyses (Recommended):**  
+- **Flux Variability Analysis (FVA):** To assess flexibility in metabolic routes under each condition  
+- **Parsimonious FBA (pFBA):** To minimize enzyme usage while maximizing growth  
+- **Shadow Price Analysis:** To evaluate the marginal benefit of additional nitrogen on growth
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Results & Report Mapping:**
+
+| Report Section | Corresponding Code Output | Description |
+|---------------|----------------------------|-----------|
+| **Predicted Growth Rate** | `solution.objective_value` | Biomass flux (h⁻¹); primary output of FBA |
+| **Constraint Effect** | ΔGrowth Rate (Excess − Limited) | Quantified impact of nitrogen limitation |
+| **Key Flux Changes** | Reaction fluxes (e.g., TCA, amino acid synthesis) | Identified via flux comparison across conditions |
+| **Metabolic Pathway Utilization** | Pathway-level flux summation | E.g., reduced TCA flux under limitation |
+| **Essential Nitrogen-Dependent Reactions** | Shadow prices on NH₄⁺ uptake | Negative shadow prices indicate growth limitation by nitrogen |
+
+**Example Expected Outcome:**  
+- **Nitrogen Excess:** Growth rate ≈ **0.87 h⁻¹** (typical maximum for e_coli_core under aerobic glucose conditions)  
+- **Nitrogen Limited (2.0 mmol/gDW/h):** Growth rate ≈ **0.35 h⁻¹** (significant reduction)  
+- **Constraint Effect:** Nitrogen limitation reduces growth by ~60%, indicating strong dependency  
+- **Flux Redistribution:** Decreased flux through nitrogen-consuming pathways (e.g., amino acid biosynthesis, nucleotide synthesis), potential increase in overflow metabolism (acetate production)
+
+**Summary Interpretation:**  
+Nitrogen availability acts as a critical environmental constraint. Under limited supply, the cell cannot sustain high biosynthetic demands, leading to reduced growth and reorganization of metabolic fluxes. This highlights the importance of nitrogen uptake systems and internal nitrogen recycling mechanisms in bacterial fitness.
+
+---
+
+This completes the full experimental plan for your **Constraint-Based Analysis** of the *E. coli* core metabolic model. You can now implement this protocol in a Python environment using **cobrapy** with the following high-level steps:
+
+```python
+from cobra.io import load_model
+from cobra import Model, Reaction
+
+# Load model
+model = load_model("e_coli_core")
+
+# Set minimal medium
+model.medium = {rxn.id: 0.0 for rxn in model.exchanges}
+model.reactions.EX_glc_e.lower_bound = -10  # Glucose uptake
+model.reactions.EX_o2_e.lower_bound = -18.5 # Oxygen uptake
+
+# Condition 1: Nitrogen excess
+model.reactions.EX_nh4_e.lower_bound = -100
+solution_excess = model.optimize()
+print("Nitrogen Excess Growth Rate:", solution_excess.objective_value)
+
+# Condition 2: Nitrogen limited
+model.reactions.EX_nh4_e.lower_bound = -2.0
+solution_limited = model.optimize()
+print("Nitrogen Limited Growth Rate:", solution_limited.objective_value)
+
+# Compare results
+```
+
+Let me know if you'd like me to generate the full Python script, visualize expected flux maps, or interpret specific reaction changes.

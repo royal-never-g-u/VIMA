@@ -1,0 +1,66 @@
+{
+  "needs_improvement": true,
+  "model_mismatch_detected": false,
+  "issues_found": [
+    "Issue 1: Missing explicit gene-knockout parameters in the parsed config — the run report and dataset indicate YLR226W was knocked out but the Config fields show target_gene_id = null and no GENE_KNOCKOUT_LIST. This is an execution/configuration inconsistency and reduces reproducibility.",
+    "Issue 2: Missing numeric uptake bounds in the Config — glucose and oxygen uptake bounds were not recorded in the parsed Config (only inferred in text). Numeric bounds are required for reproducibility and to assess biological reasonableness.",
+    "Issue 3: Nutrient exchange mapping for folinic acid (5-formyltetrahydrofolic acid) is ambiguous — the run states folinic acid uptake was disabled but the Config does not include a clear exchange reaction ID. Without a verified exchange ID (e.g., EX_XXXXX_e) this can cause KeyError on re-run.",
+    "Issue 4: Growth cutoff / decision threshold is inconsistent or unspecified in Config — the report used 0.01 h^-1 while standard automated pipelines often use much smaller cutoffs (e.g., 1e-6). This affects the binary growth call and should be explicit.",
+    "Issue 5: Model provenance not documented — Yeast5 was used in the run, but earlier pipeline messages indicated Yeast5 may not be in the supported-model list (suggested iMM904). Confirm and attach the model file or exact Yeast5 version to ensure reproducibility."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "PhenotypePrediction",
+    "MODEL_NAME": "Yeast5",
+    "model_name": "Yeast5",
+    "ORGANISM": "Saccharomyces cerevisiae",
+    "STRAIN": "BY4741",
+    "BIOMASS_REACTION": "BIOMASS_SC5_notrace",
+    "GENE_KNOCKOUT_LIST": [
+      "YLR226W"
+    ],
+    "TARGET_GENE_ID": "YLR226W",
+    "CARBON_SOURCE_EXCHANGE": "EX_glc__D_e",
+    "GLUCOSE_UPTAKE": -10.0,
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "MEDIUM_TYPE": "minimal",
+    "INORGANIC_EXCHANGES": [
+      "EX_pi_e",
+      "EX_so4_e",
+      "EX_h2o_e",
+      "EX_co2_e",
+      "EX_h_e"
+    ],
+    "NUTRIENT_AVAILABILITY": {
+      "5-formyltetrahydrofolic_acid": {
+        "available": false,
+        "notes": "Uptake must be disabled for folinic acid. Confirm and set the exact exchange reaction ID in the model before running (see exchange_candidates).",
+        "exchange_candidates": [
+          "EX_fol_e",
+          "EX_folate_e",
+          "EX_5fthf_e"
+        ]
+      }
+    },
+    "GROWTH_CUTOFF": 1e-06,
+    "OPTIMIZATION_METHOD": "FBA",
+    "SOLVER_SETTINGS": {
+      "solver": "default",
+      "tol": null
+    },
+    "REPRODUCIBILITY": {
+      "require_model_file": "Attach Yeast5 SBML/MAT file or confirm use of supplied Yeast5 version",
+      "run_WT_baseline": true,
+      "report_flux_vector": false
+    }
+  },
+  "corrected_instructions": "Use Yeast5 as the model (confirm and attach the exact model file/version). Explicitly set the gene-knockout list to [\"YLR226W\"] and TARGET_GENE_ID to \"YLR226W\". Apply numeric uptake bounds: glucose = -10 mmol/gDW/h (EX_glc__D_e) and oxygen = -20 mmol/gDW/h. Disable folinic acid uptake by setting its exchange reaction to 0; before running, verify the correct exchange reaction ID in the Yeast5 model (check candidate IDs EX_fol_e, EX_folate_e, EX_5fthf_e or inspect metabolite list) and use that exact ID in NUTRIENT_AVAILABILITY. Use BIOMASS_SC5_notrace as objective if present; if missing, map to the model's default biomass reaction. Use FBA, report the WT baseline (same constraints without the knockout) and then the KO result. Use growth cutoff = 1e-6 for the binary growth call (or note if you prefer 0.01). Attach model file to ensure reproducibility.",
+  "corrections_made": [
+    "1. Added explicit GENE_KNOCKOUT_LIST [\"YLR226W\"] and TARGET_GENE_ID \"YLR226W\" to the config for reproducibility (was null).",
+    "2. Added numeric uptake bounds: GLUCOSE_UPTAKE = -10.0 and OXYGEN_UPTAKE = -20.0 (biologically reasonable defaults for S. cerevisiae in minimal aerobic glucose).",
+    "3. Made folinic-acid availability explicit and added candidate exchange IDs to be verified in the model (to avoid KeyError on re-run).",
+    "4. Set explicit GROWTH_CUTOFF = 1e-6 and requested a WT baseline run to allow direct KO vs WT comparison.",
+    "5. Requested model provenance (attach Yeast5 SBML/MAT) to ensure the used model file and biomass reaction (BIOMASS_SC5_notrace) are present and reproducible."
+  ],
+  "explanation": "The experiment targeted Saccharomyces cerevisiae and used Yeast5, so no model-organism mismatch was detected. However, the parsed configuration omitted several key actionable parameters required for reproducibility and correct re-execution: the gene-knockout fields were null (despite YLR226W being in the dataset/run), numeric uptake bounds for glucose and oxygen were not captured, and the folinic-acid exchange was not mapped to a concrete exchange reaction ID (risking KeyError or incorrect constraint application). Also the growth cutoff used in the report (0.01) was not recorded; I set a conservative default (1e-6) but flagged this so you can choose. I corrected the minimal necessary fields (gene knockout list, uptake bounds, nutrient availability mapping, biomass reaction, growth cutoff) and requested model provenance and a WT baseline run. These changes preserve the user's intended experimental design while making the configuration explicit, reproducible, and less error-prone."
+}

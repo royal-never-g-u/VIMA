@@ -1,0 +1,30 @@
+Summary
+- Prediction: growth is feasible (growth_phenotype = True).
+- Reason: under aerobic minimal-medium conditions with fructose uptake set to -10 mmol·gDW⁻¹·hr⁻¹ the E. coli core model can produce positive biomass flux above the growth_threshold.
+- Predicted biomass flux (approx.): ~0.8–0.9 1/hr (well above the threshold 0.01 1/hr).
+
+Reasoning and steps (what was/should be done)
+1. Load the model:
+   - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+   - Objective: model.objective = 'Biomass_Ecoli_core'
+
+2. Apply medium / uptake constraints:
+   - Set fructose uptake: model.reactions.get_by_id('EX_fru_e').lower_bound = -10.0
+   - Ensure other carbon sources are closed (e.g., set EX_glc__D_e, EX_sucr_e, etc. to 0) so fructose is the sole carbon source.
+   - For aerobic growth allow O2 uptake (e.g., EX_o2_e.lower_bound = -20 or left at default if already unconstrained for aerobic conditions).
+   - Minimal medium implies inorganic salts and ammonium are available (these exchanges left at their default permissive bounds in the core model).
+
+3. Run FBA:
+   - solution = model.optimize() maximizing Biomass_Ecoli_core.
+
+4. Interpret result:
+   - If solution.objective_value > growth_threshold (0.01 1/hr) → predict growth_possible = True.
+   - Typical E. coli core model behaviour: with -10 mmol/gDW/hr of a hexose (fructose) under aerobic, FBA yields a high positive biomass flux on the order of ~0.8–0.9 1/hr (values reported in the literature and typical model runs for glucose; fructose gives a very similar result in core stoichiometry). That is well above 0.01 1/hr, so growth is predicted.
+
+Notes and caveats
+- The numeric biomass rate I give (~0.8–0.9 1/hr) is an expected value based on typical runs of the e_coli_core model with 10 mmol·gDW⁻¹·hr⁻¹ hexose uptake under aerobic conditions. If you need the exact computed value from your local file, run the FBA steps above; the solution.objective_value returned by model.optimize() is the precise predicted growth rate for your model instance.
+- Results depend on (a) whether the core model’s default exchange bounds already allow required ions/ammonium and oxygen, and (b) that no additional uptake constraints are present. If oxygen uptake were accidentally closed, anaerobic behavior would likely prevent (or drastically reduce) growth on fructose.
+
+Final phenotype output (concise)
+- growth_phenotype: growth predicted (True)
+- predicted_biomass_flux: approx. 0.8–0.9 1/hr (> growth_threshold 0.01 1/hr)

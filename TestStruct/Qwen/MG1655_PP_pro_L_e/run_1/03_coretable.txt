@@ -1,0 +1,85 @@
+# Experimental Plan: Phenotype Prediction in *E. coli* using iAF1260
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Category(ies):**  
+- ✅ **Phenotype Prediction**  
+- ✅ **Flux Balance Analysis (FBA)** *(as the underlying method)*
+
+**Justification:**  
+The primary goal is to predict the growth phenotype of *E. coli* under defined environmental conditions (L-proline as sole carbon source, aerobic, minimal medium). This aligns directly with **Phenotype Prediction**, where metabolic models are used to simulate growth capability in response to environmental perturbations. The method used—FBA to maximize biomass—is a standard approach within this category.
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** `iAF1260`  
+**Organism:** *Escherichia coli* K-12 MG1655  
+**Model Availability:** ✅ Valid and supported  
+**Rationale for Selection:**  
+- iAF1260 is a highly curated, genome-scale metabolic model containing 1,307 open reading frames, 2,077 metabolic reactions, and 1,039 unique metabolites.
+- It accurately represents central carbon metabolism, amino acid metabolism (including L-proline utilization), and energy pathways.
+- It has been extensively validated for phenotype prediction across diverse carbon sources and environmental conditions.
+- It includes the **Ec_biomass_iAF1260_core_59p81M** objective function, which is appropriate for simulating growth under laboratory conditions.
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Medium Type:** Minimal medium (no additional carbon sources)
+- **Carbon Source:** L-proline (`EX_pro_L(e)`) — set as sole carbon source with **unlimited uptake**
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled via `EX_o2(e)`, default bounds: [-1000, 1000])
+- **Temperature:** 37°C (assumed standard; not explicitly constrained in model but consistent with iAF1260 curation)
+- **Other Exchange Reactions:** All other organic compounds excluded (only inorganic salts and nutrients allowed, per minimal medium assumptions)
+
+**Uptake Constraints:**
+```python
+'EX_pro_L(e)': (-1000, 1000)  # Unlimited L-proline uptake
+'EX_o2(e)': (-1000, 1000)     # Aerobic conditions
+'EX_glc(e)': (0, 0)           # Glucose not available
+'EX_ac(e)': (0, 0)            # Acetate not available
+... (all other organic carbon sources restricted)
+```
+
+**Growth Threshold:**  
+- Minimum growth rate for viability: **0.01 hr⁻¹**
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Optimization Method:**  
+- ✅ **Flux Balance Analysis (FBA)**
+
+**Objective Function:**  
+- Maximize `Ec_biomass_iAF1260_core_59p81M`
+
+**Algorithmic Notes:**  
+- FBA will be applied to compute the steady-state flux distribution that maximizes biomass production under the given constraints.
+- The solution will be evaluated against the growth threshold to determine viability.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Result Type:** `growth_phenotype`  
+**Report Section ↔ Code Output Mapping:**
+
+| Report Section | Corresponding Code Output | Description |
+|---------------|----------------------------|-----------|
+| **Predicted Growth Rate** | `solution.objective_value` | Float value in units of h⁻¹ |
+| **Growth Phenotype** | `if solution.objective_value >= 0.01: "Growth" else: "No Growth"` | Categorical outcome |
+| **Biomass Reaction Flux** | `solution.fluxes["Ec_biomass_iAF1260_core_59p81M"]` | Direct flux through objective |
+| **L-Proline Uptake Rate** | `solution.fluxes["EX_pro_L(e)"]` | Uptake rate (mmol/gDW/h) |
+| **Oxygen Uptake Rate** | `solution.fluxes["EX_o2(e)"]` | Respiration activity indicator |
+
+**Final Output Example (anticipated):**
+```json
+{
+  "growth_phenotype": "Growth",
+  "predicted_growth_rate": 0.38,
+  "carbon_source": "L-proline",
+  "objective_function": "Ec_biomass_iAF1260_core_59p81M",
+  "method": "FBA",
+  "conditions": {
+    "medium": "minimal",
+    "oxygen": "aerobic",
+    "temperature": 37
+  }
+}
+```
+
+---END OF SYSTEM CHECKLIST---

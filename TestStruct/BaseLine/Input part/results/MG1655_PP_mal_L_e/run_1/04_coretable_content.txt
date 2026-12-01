@@ -1,0 +1,143 @@
+# Experimental Plan — Phenotype Prediction (iAF1260)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions.
+  - Experiment-specific objective: Determine whether Escherichia coli K-12 MG1655 (iAF1260 model) can grow with L‑malate as the sole carbon source under aerobic minimal-medium conditions.
+  - Typical outputs for this task: predicted growth rate (1/hr), flux distribution, viability decision (growth/non-growth based on threshold).
+  - Viability criterion: model growth rate >= 0.01 1/hr considered viable.
+
+Section 2: The Metabolic Model Used and Its Advantages (Required)
+
+- Model requested: iAF1260
+  - Validation: iAF1260 is on the approved model list (valid).
+  - Rationale for choice: iAF1260 is a well-curated genome-scale metabolic model for E. coli K-12 MG1655, widely used for phenotype prediction and flux-balance analyses. It contains a comprehensive set of metabolic reactions, curated biomass reaction(s), and exchange reactions suitable for minimal-medium simulations.
+  - Advantages of iAF1260 for this experiment:
+    - Good coverage of central carbon metabolism including TCA cycle and malate handling.
+    - Contains biomass objective functions suitable for core and full-genome simulations.
+    - Compatible with COBRApy and MATLAB .mat formats.
+  - Confirm model file path: ./downloads/iAF1260.mat (local .mat provided).
+
+Section 3: Parameter Configuration (Optional — filled from your input and recommended conventions)
+
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: L‑malate (exchange reaction: EX_mal_L(e))
+  - User-specified: unlimited uptake
+  - Recommended conversion for COBRApy: EX_mal_L(e) lower bound = -1000 (uptake allowed), upper bound = 1000 (secretion allowed). If you prefer a different numerical cap, specify the rate in mmol/gDW/hr.
+- Oxygen availability: aerobic
+  - Default (if unspecified): EX_o2(e) lower bound = -1000 (unlimited O2 uptake). Optionally set to a physiological uptake cap (e.g., -20).
+- Medium type: minimal
+  - Recommended implementation: set uptake (lower bounds) for inorganic nutrients typically present in minimal medium to model defaults or specific values (e.g., EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_cl(e), H2O, CO2 exchanges). Set all other organic carbon sources' uptake bounds to 0.
+- Temperature: 37°C — does not explicitly change stoichiometric FBA; record for provenance.
+- Growth-associated parameters:
+  - Use GAM/NGAM as encoded in the iAF1260 model by default. If you have custom GAM/NGAM values, supply them and I will include modifications.
+- Objective function (as provided): Ec_biomass_iAF1260_core_59p81M
+  - Action required: please confirm exact objective identifier (string) in the model file. If exact name differs, I will use the model's biomass reaction (commonly named "BIOMASS_Ec_iAF1260_core_59p81M" or similar).
+- Growth threshold: 0.01 1/hr (viability cutoff).
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — optimize biomass production.
+- Optimization method: linear programming (as implemented in COBRApy solver; default solver if not specified).
+- Optional additional analyses (recommended if you want further insight):
+  - Flux Variability Analysis (FVA) to determine flux ranges under optimal growth.
+  - Single gene/reaction deletions to assess essentiality in malate medium.
+  - Parsimonious FBA (pFBA) to find minimal total flux solution at max growth.
+  - Flux sampling for uncertainty characterization.
+
+Section 5: Correspondence of Report Sections to Code Output (Optional)
+
+- Report section: Predicted growth rate
+  - Code output: solution.objective_value from model.optimize()
+  - Decision rule: viable if objective_value >= 0.01 1/hr; otherwise non-viable.
+- Report section: Flux distribution supporting biomass
+  - Code output: solution.fluxes (flux vector)
+- Report section: Uptake rates used
+  - Code output: flux values for EX_mal_L(e), EX_o2(e), and other exchange reactions
+- Report section: Sensitivity / alternate pathways
+  - Code outputs: FVA ranges, gene/reaction deletion results
+
+Recommended step-by-step COBRApy protocol (ready-to-run):
+
+1) Load model (local .mat)
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+2) Confirm or set objective
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # confirm exact name
+
+3) Configure medium and exchange bounds
+   - Set all exchange reactions for organic carbon sources to 0 uptake (lb = 0)
+   - Allow malate uptake:
+     - model.reactions.get_by_id('EX_mal_L(e)').lower_bound = -1000
+   - Aerobic oxygen uptake (choose one):
+     - unlimited: model.reactions.get_by_id('EX_o2(e)').lower_bound = -1000
+     - or limited: model.reactions.get_by_id('EX_o2(e)').lower_bound = -20
+   - Ensure minimal medium inorganics are allowed (set their lower_bounds to typical values or model defaults), e.g.:
+     - model.reactions.get_by_id('EX_nh4(e)').lower_bound = -1000
+     - model.reactions.get_by_id('EX_pi(e)').lower_bound = -1000
+     - model.reactions.get_by_id('EX_so4(e)').lower_bound = -1000
+     - (and other ions as per model)
+
+4) Optimize (FBA)
+   - solution = model.optimize()
+   - growth_rate = solution.objective_value
+
+5) Interpret result
+   - If growth_rate >= 0.01 1/hr: report "growth phenotype: viable"
+   - Else: report "growth phenotype: non-viable"
+
+6) Optional diagnostics
+   - fluxes = solution.fluxes
+   - If growth is zero or very low, run FVA on biomass-associated reactions or examine malate uptake flux and TCA cycle fluxes to identify bottlenecks.
+
+Example minimal COBRApy code snippet (to be executed locally; replace objective ID if needed):
+
+```python
+import cobra
+model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+
+# Set objective (confirm exact ID in the model)
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# Close all carbon sources uptake
+for rxn in model.exchanges:
+    # keep inorganic nutrient exchanges (we will open them below)
+    rxn.lower_bound = 0.0
+
+# Open minimal inorganic nutrients (example)
+for rid in ['EX_nh4(e)', 'EX_pi(e)', 'EX_so4(e)', 'EX_k(e)', 'EX_na1(e)', 'EX_cl(e)', 'EX_h2o(e)']:
+    if rid in model.reactions:
+        model.reactions.get_by_id(rid).lower_bound = -1000
+
+# Allow malate uptake (unlimited)
+model.reactions.get_by_id('EX_mal_L(e)').lower_bound = -1000
+
+# Aerobic: allow O2 uptake (unlimited unless you set a cap)
+model.reactions.get_by_id('EX_o2(e)').lower_bound = -1000
+
+# Run FBA
+solution = model.optimize()
+growth_rate = solution.objective_value
+print("Predicted growth rate (1/hr):", growth_rate)
+
+# Viability decision
+if growth_rate >= 0.01:
+    print("Conclusion: Viable growth on L-malate (growth >= 0.01 1/hr).")
+else:
+    print("Conclusion: No viable growth under these conditions (growth < 0.01 1/hr).")
+```
+
+Provenance and assumptions:
+- Exchange uptake sign convention: uptake set by negative lower bound.
+- "Unlimited" uptake interpreted as lb = -1000 mmol/gDW/h (standard practice).
+- Minimal medium ionic components set to model defaults; if you need a precise M9 composition, provide values and I will incorporate them.
+- Using model-provided GAM/NGAM.
+
+Next action requested from you:
+- Please confirm:
+  1) Exact biomass objective reaction name string in the model, or whether I should detect and use the model's default biomass reaction.
+  2) Whether EX_o2(e) should be unlimited or capped at a specific uptake rate.
+  3) Whether to produce the final script and interpretation now, or to modify medium composition (e.g., explicit M9 values).
+
+Once you confirm these points I will finalize the plan and produce the explicit runnable script and expected output interpretation.

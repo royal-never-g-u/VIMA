@@ -1,0 +1,122 @@
+
+
+# Constraint-Based Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Primary Task Category**:  
+- ✅ **Constraint-Based Analysis**
+
+**Justification**:  
+The objective is to evaluate how external constraints—specifically glucose uptake rates—affect metabolic flux distribution and growth performance under defined environmental conditions. This involves applying physiologically relevant bounds on nutrient uptake and analyzing the resulting changes in objective function (biomass), which is a hallmark of constraint-based modeling.
+
+**Secondary Task Category**:  
+- ✅ **Flux Balance Analysis (FBA)**
+
+**Justification**:  
+FBA is the core optimization method used to maximize the biomass objective function under steady-state assumptions. It computes a single optimal flux distribution given the applied constraints, making it an essential part of this workflow.
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name**:  
+- ✅ **iAF1260**
+
+**Organism**:  
+- *Escherichia coli* K-12 MG1655
+
+**Model Validation**:  
+- Model is in the list of valid models: ✅ **Yes**
+
+**Advantages of iAF1260**:  
+- Genome-scale reconstruction with **1,039 metabolic genes**, **1,260 ORFs**, **2,077 reactions**, and **1,039 metabolites**.
+- High-quality curation with extensive literature support and incorporation of thermodynamic consistency.
+- Includes key metabolic subsystems: central carbon metabolism (glycolysis, TCA cycle, pentose phosphate pathway), amino acid biosynthesis, nucleotide metabolism, and cofactor metabolism.
+- Widely used for constraint-based simulations, gene essentiality studies, and metabolic engineering.
+- Suitable for simulating growth under diverse nutrient and oxygen conditions, including minimal media with glucose as the sole carbon source.
+
+**Rationale for Selection**:  
+iAF1260 is the most comprehensive and well-validated metabolic model for *E. coli* K-12 MG1655, making it ideal for constraint-based analysis of nutrient limitations and their impact on growth.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Environmental Conditions**:  
+- ✅ **Medium type**: Minimal  
+- ✅ **Carbon source**: Glucose (sole carbon source)  
+- ✅ **Oxygen availability**: Aerobic (O₂ available as electron acceptor)  
+- ✅ **Temperature**: 37°C (standard physiological condition)
+
+**Uptake Constraints**:  
+- Glucose uptake rate varied across two conditions:
+  - **Baseline (glucose_high)**: −10 mmol/gDW/hr (standard high glucose)
+  - **Test (glucose_low)**: −2 mmol/gDW/hr (limiting glucose)
+- Oxygen uptake: −15 mmol/gDW/hr (aerobic, non-limiting unless otherwise constrained)
+- Other nutrients (NH₄⁺, PO₄³⁻, SO₄²⁻, etc.): Unlimited (standard minimal medium assumptions)
+
+**Growth-Associated Maintenance (GAM)**:  
+- Default: 59.81 mmol ATP/gDW (included in iAF1260 biomass equation)
+
+**Non-Growth-Associated Maintenance (NGAM)**:  
+- Default: 3.15 mmol ATP/gDW/hr
+
+**Objective Function**:  
+- Reaction ID: `Ec_biomass_iAF1260_core_59p81M`  
+- Purpose: Represents the stoichiometric demand for biomass precursors required to produce one gram of cell dry weight.
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm**:  
+- ✅ **Flux Balance Analysis (FBA)**
+
+**Algorithm Description**:  
+FBA solves a linear programming (LP) problem to maximize the biomass objective function under steady-state constraints:
+```
+maximize: v_biomass
+subject to: S·v = 0 (mass balance)
+            v_min ≤ v ≤ v_max (flux bounds)
+```
+
+**Implementation Parameters**:  
+- Solver: CPLEX or Gurobi (recommended) or open-source alternatives (e.g., GLPK via COBRApy)
+- Optimization criterion: Maximize biomass flux
+- Conditions simulated:
+  - Condition 1: glucose_uptake = −10  
+  - Condition 2: glucose_uptake = −2
+
+**Optional Follow-up Analyses (Suggested)**:  
+- **Flux Variability Analysis (FVA)**: To assess range of possible fluxes under each condition.
+- **Pareto Analysis**: To explore trade-offs between growth and byproduct secretion (e.g., acetate).
+- **Shadow Price Analysis**: To identify metabolites whose availability strongly influences growth.
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Result Type**:  
+- ✅ **constraint_effect** — specifically, the effect of glucose uptake limitation on growth and flux distribution.
+
+| Report Section | Corresponding Code Output | Description |
+|----------------|----------------------------|-------------|
+| **Predicted Growth Rate** | `solution.objective_value` | Maximum μ (h⁻¹) under each glucose condition |
+| **Glucose Uptake Flux** | `solution.fluxes["EX_glc(e)"]` | Actual uptake rate (should match constraint) |
+| **Oxygen Uptake Flux** | `solution.fluxes["EX_o2(e)"]` | Respiration activity |
+| **Acetate Secretion** | `solution.fluxes["EX_ac(e)"]` | Indicator of overflow metabolism |
+| **TCA Cycle Flux (e.g., citrate synthase)** | `solution.fluxes["CS"]` | Reflects respiratory activity |
+| **ATP Maintenance Flux** | `solution.fluxes["ATPM"]` | Measured NGAM + GAM contribution |
+| **Flux Distribution Map** | `solution.fluxes` (full vector) | Genome-wide flux predictions |
+
+**Expected Trends**:  
+- Under **glucose_high (−10)**: High growth rate, possible acetate production (Crabtree effect analog), lower TCA flux per glucose.
+- Under **glucose_low (−2)**: Lower growth rate, higher respiratory efficiency, increased TCA and ATP yield per glucose, no acetate overflow.
+
+**Visualization Suggestions**:  
+- Bar plot: Growth rate (biomass flux) vs. glucose condition  
+- Pathway maps (e.g., central carbon metabolism) with flux overlays  
+- Substrate-specific yield: Biomass / Glucose (gDW/mmol)
+
+---END OF SYSTEM CHECKLIST---

@@ -1,0 +1,140 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task Category (selected): Pathway Analysis
+  - Core Purpose: Identify and analyze key metabolic pathways and their contributions.
+  - Confirmed by user: Pathway Analysis for E. coli K-12, glycolysis activity assessment.
+  - Notes: If user confirms, proceed to compute pathway-level activity on E_coli_Core under glucose aerobic minimal conditions with objective Biomass_Ecoli_core (FBA).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Selected Model:
+  - User-specified: e_coli_core
+  - Canonical model name (validated against internal list): E_coli_Core — VALID (present in internal Valid Models list)
+  - Local file path offered by user: ./downloads/e_coli_core.mat
+  - Loading instruction (for execution plan): model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat') or model = cobra.io.load_model('E_coli_Core') if using BiGG.
+
+- Rationale / Advantages of E_coli_Core:
+  - Compact, well-curated core model capturing central carbon metabolism (glycolysis, TCA cycle, pentose phosphate), biomass reaction, and essential transport/exchange reactions.
+  - Fast to simulate — good for pathway-level analyses and pedagogical reproducibility.
+  - Contains the glycolytic reactions of interest, enabling straightforward mapping of key enzymes (PGI, PFK, FBA, TPI, GAPD, PGK, PGM, ENO, PYK).
+  - Suitable for exploring pathway activity under minimal aerobic growth on glucose.
+
+- If the user had requested a model not on the Valid Models list:
+  - Alternative suggestions would be provided (e.g., iJO1366 or iML1515 for genome-scale analyses). Not needed here.
+
+# Section 3: Parameter Configuration (Optional — partially filled)
+
+- Organism: Escherichia coli K-12 (provided)
+- Temperature: 37°C (not directly used by model; recorded for experiment metadata)
+- Carbon source: glucose (provided)
+- Oxygen availability: aerobic (provided)
+- Medium type: minimal (provided)
+- Uptake Constraints: No explicit values provided by user.
+  - Recommended default uptake bounds (proposed):
+    - EX_glc__D_e (glucose) = -10 mmol·gDW^-1·h^-1
+    - EX_o2_e (oxygen) = -20 mmol·gDW^-1·h^-1
+    - Exchange reactions for NH4, Pi, SO4, H2O, CO2: allow as per model default (open to maintain minimal medium)
+  - Note: Negative flux convention for uptake in COBRA models. User must confirm or supply alternative bounds.
+
+- Maintenance Energies:
+  - GAM / NGAM: not specified. E_coli_Core often encodes energetic maintenance implicitly. User may provide explicit GAM/NGAM if desired.
+
+- Objective:
+  - Maximize biomass production
+  - Objective function: Biomass_Ecoli_core (user-specified; ensure this reaction ID matches the model's biomass reaction name — verify during execution)
+
+- Additional parameters to confirm if execution is desired:
+  - Whether to constrain uptake to experimental measured rates.
+  - Whether to allow reversible reactions as per model defaults.
+
+# Section 4: The Experimental Algorithms (Optional — partially filled)
+
+- Primary algorithm (user-specified): Flux Balance Analysis (FBA) — model.optimize()
+- Recommended complementary analyses (user confirmable):
+  - Flux Variability Analysis (FVA) on glycolysis reactions (to obtain feasible flux ranges)
+  - parsimonious FBA (pFBA) to emphasize minimal total flux consistent with optimal growth
+  - Sensitivity / single-reaction deletions for identifying bottlenecks or essential steps in glycolysis
+  - Flux sampling (optional) to explore alternative feasible flux states
+
+- Notes:
+  - FBA will provide a single optimal flux vector and objective value.
+  - FVA gives min/max flux per reaction under the same objective optimum.
+  - pFBA can reveal which reactions carry obligatory flux vs. alternative routes.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional — partially filled)
+
+Planned report sections and mapping to expected code outputs:
+
+- Model & Conditions Summary
+  - Content: model name, model file used, medium composition, uptake bounds, maintenance parameters, objective.
+  - Code outputs: none (metadata created by user/plan).
+
+- FBA Results
+  - Content: Optimal biomass value (growth rate), table of fluxes for key glycolysis reactions and other high-flux pathways.
+  - Code outputs: solution.objective_value, solution.fluxes (from model.optimize()).
+
+- Pathway-level Activity Metrics (Glycolysis)
+  - Content: For the specified glycolysis reactions list:
+    - Flux value per reaction (with sign and units)
+    - Absolute flux sum across pathway
+    - Normalized pathway activity: e.g., (sum |flux_reaction_i|) / biomass_flux or per-unit biomass
+    - Fraction of total catabolic flux or share of glucose uptake directed through glycolysis
+  - Code outputs: extract fluxes for reaction IDs; compute sums and normalization (post-processing).
+
+- FVA Summary (if run)
+  - Content: Min and Max feasible flux for each glycolysis reaction at optimal biomass.
+  - Code outputs: FVA results (e.g., cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=1.0))
+
+- pFBA / Alternative Solutions (if run)
+  - Content: Reactions retained after minimizing total flux; identification of alternative low-cost routes.
+  - Code outputs: solution.fluxes from pFBA solver or cobra.flux_analysis.parsimonious.run_pFBA(model)
+
+- Interpretation & Conclusions
+  - Content: Which glycolysis steps are most active, potential bottlenecks (reactions with high flux control or low variability), recommendations for experiments (e.g., overexpress/knockout candidates), limitations.
+  - Code outputs: derived from flux values and FVA ranges.
+
+- Supplementary files (optional)
+  - CSV of fluxes; figure(s) mapping flux thickness to reaction flux for glycolysis; Jupyter notebook with commands.
+
+# Planned Stepwise Protocol (Execution-ready plan)
+1. Load model
+   - Example: model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+2. Verify biomass reaction name matches "Biomass_Ecoli_core"; if not, set objective to model.reactions.get_by_id('BIOMASS...') accordingly.
+3. Set exchange reaction bounds per confirmed uptake rates (proposed defaults provided).
+4. Optimize with FBA: solution = model.optimize()
+5. Extract solution.objective_value (growth) and solution.fluxes for:
+   - Map user key_reactions to model reaction IDs (attempt name-based match).
+6. Compute pathway activity metrics:
+   - flux_list = [flux(reaction) for reaction in glycolysis_list]
+   - pathway_abs_sum = sum(abs(flux_list))
+   - normalized_activity = pathway_abs_sum / solution.objective_value (if biomass > 0)
+   - proportion_of_glucose = pathway_abs_sum / abs(flux(EX_glc__D_e))
+7. (Optional) Run FVA on glycolysis reactions:
+   - fva_results = cobra.flux_analysis.flux_variability_analysis(model, rxn_list, fraction_of_optimum=1.0)
+8. (Optional) Run pFBA:
+   - psol = cobra.flux_analysis.parsimonious.optimize_minimal_flux(model)
+9. Summarize and interpret results, highlight most active reactions, reactions with narrow FVA ranges (essential), and propose follow-up experiments.
+
+# Key Reactions (user-provided)
+- pathway: Glycolysis
+- key_reactions: ['PGI','PFK','FBA','TPI','GAPD','PGK','PGM','ENO','PYK']
+- Action item: During execution, map these short names to their exact reaction IDs in E_coli_Core; report any mismatches.
+
+# Notes and Pending Confirmations (items needing user input)
+- Confirm use of E_coli_Core and local file path.
+- Confirm uptake rate defaults or provide custom uptake bounds for glucose and oxygen.
+- Confirm whether to run FVA and pFBA (recommended).
+- Confirm desired output formats (tables, figures, CSV, notebook).
+
+# Expected Result Type
+- pathway_activity (analysis will report pathway-level activity metrics and per-reaction fluxes for glycolysis)
+
+# Metadata
+- Requested optimization method: FBA (model.optimize())
+- Objective function name (user-specified): Biomass_Ecoli_core (verify presence in model)
+- Medium: minimal (details to be specified or use model defaults)
+- Temperature: 37°C (for record only)
+
+---
+
+Next step: Please confirm items 1–6 in the user-facing section (model file, uptake bounds, GAM/NGAM, whether to include FVA/pFBA, mapping confirmation, desired outputs). Once you confirm, I will produce the final detailed experimental plan and results interpretation (structured report) based on these choices.

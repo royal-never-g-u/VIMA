@@ -1,0 +1,60 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification (user-specified): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions (growth on galactose as sole carbon source, aerobic minimal medium)
+- Confirm with user: awaiting confirmation (yes/no)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: iAF1260
+- Model availability: VALID (present in allowed list)
+- Local file provided: ./downloads/iAF1260.mat (user-specified)
+- Advantages of iAF1260:
+  * Well-curated E. coli K-12 genome-scale model (~1260 genes)
+  * Good coverage of central carbon metabolism and transporters for phenotype predictions
+  * Widely used for growth phenotype and carbon-source utilization studies
+- Confirm objective reaction name: "Ec_biomass_iAF1260_core_59p81M" (user-specified) — check required at runtime
+
+Section 3: Parameter Configuration (Optional — pending confirmation)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: EX_gal(e) — user specified as unlimited
+  * Suggested COBRA convention: set lower bound = -1000 to represent unlimited uptake (confirm)
+- Oxygen availability: aerobic — user specified
+  * Suggested options: unbounded (lower bound = -1000) or capped at -20 mmol/gDW/hr (typical aerobic bound). Please confirm.
+- Medium type: minimal — default minimal medium of model (confirm if specific ions/exchanges should be modified)
+- Temperature: 37°C — noted (no direct effect on FBA)
+- Growth threshold: 0.01 1/hr (viability cutoff) — confirmed by user? (awaiting)
+- Additional maintenance parameters (GAM/NGAM): use model defaults unless user specifies (confirm if user wants to change)
+
+Section 4: The Experimental Algorithms (Optional)
+- Method: Flux Balance Analysis (FBA) — user specified
+- Objective: maximize biomass objective function — user specified
+- Objective function ID: "Ec_biomass_iAF1260_core_59p81M" — check in model (confirm)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report items requested: growth_phenotype (yes)
+- Mapped expected outputs:
+  * Predicted growth rate = model.objective.value (biomass flux)
+  * Growth phenotype = biomass_flux >= 0.01 -> "growth", else "no growth"
+  * Optionally: flux vector (model.fluxes), active uptake fluxes (EX_*), or FVA results
+- Confirm whether user wants detailed flux outputs or only binary phenotype (awaiting)
+
+Suggested COBRApy steps (to be included in final plan once confirmed):
+1. import cobra
+2. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+3. Verify objective list: print([r.id for r in model.reactions if 'biomass' in r.id.lower()]) or print(model.objective)
+4. Set objective: model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or chosen id)
+5. Set exchange bounds:
+   - model.reactions.get_by_id('EX_gal(e)').lower_bound = -1000  # if unlimited
+   - model.reactions.get_by_id('EX_o2(e)').lower_bound = -20    # or -1000 if unbounded
+   - Close other carbon sources: set their lower_bound = 0 (e.g., EX_glc__D(e).lower_bound = 0)
+6. Optimize: solution = model.optimize()
+7. Extract biomass flux: growth_rate = solution.objective_value
+8. Decide phenotype: growth_rate >= 0.01 -> viable
+9. Optional: save fluxes, run FVA, identify key reactions
+
+Pending confirmations from the user:
+- Confirm the objective reaction exact name or allow me to autodetect.
+- Confirm exchange bounds for EX_gal(e) and EX_o2(e).
+- Confirm whether to keep model default minimal medium or change.
+- Confirm whether you want a runnable script only, or script + my reasoned prediction.
+
+Once you reply with confirmations, I will produce the final, complete Markdown experimental plan and the exact COBRApy script you can run (including expected interpretation).

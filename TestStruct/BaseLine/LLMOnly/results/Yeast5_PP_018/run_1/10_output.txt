@@ -1,0 +1,27 @@
+Short answer
+- Predicted phenotype: No growth (non-viable) under the specified conditions.
+- Reason: In the BY4741/S288C background used by the Yeast models, biotin is required from the medium (biotin auxotrophy). With biotin unavailable (nutrient_availability['biotin'] = False) the BIOMASS_SC5_notrace reaction cannot be produced and the FBA optimum biomass flux is expected to be zero. The additional single-gene knockout YBL058W does not change this conclusion because growth is already blocked by lack of biotin.
+
+Detailed reasoning and interpretation
+1. Biological context
+   - Common laboratory S. cerevisiae strains derived from S288C (including BY4741) are biotin auxotrophs: they lack one or more functional genes for de novo biotin synthesis, so they require external biotin to synthesize biotin-dependent cofactors (e.g., for carboxylases) essential for growth in minimal media.
+2. Model implication
+   - The Yeast5 model (BIOMASS_SC5_notrace objective) contains biotin as an essential biomass precursor (or otherwise requires flux through biotin-related reactions). If the biotin exchange/import reaction is closed (no biotin in medium) the model cannot satisfy the biomass reaction stoichiometry and FBA maximizing biomass will return zero biomass flux.
+3. Effect of the gene knockout (YBL058W)
+   - Since the medium already lacks biotin, the model is predicted to have zero growth regardless of whether YBL058W is present. If YBL058W were involved in biotin biosynthesis or uptake, its knockout would matter only when biotin is available or when the model encodes the biosynthetic capability; here absence of extracellular biotin already blocks growth.
+4. Expected computational outcome
+   - Running FBA with objective BIOMASS_SC5_notrace, with minimal aerobic glucose medium and the biotin exchange reaction disallowed, then applying a knockout of gene YBL058W, will yield an optimal biomass flux ≈ 0.0 (no growth). The growth phenotype predicted by the model is “non-growing / lethal” under these constraints.
+
+Reproducible procedure (how to verify in COBRApy)
+- Load model (Yeast5) and set reaction bounds to represent minimal aerobic glucose medium.
+- Ensure the biotin exchange/import reaction (commonly named "EX_biot_e" or similar) has upper bound = 0 (no uptake).
+- Knock out the gene YBL058W (model.genes.get_by_id('YBL058W').knock_out()) or set associated reactions bounds to 0.
+- Optimize with model.optimize() using objective BIOMASS_SC5_notrace.
+- Inspect solution.objective_value — expected ≈ 0.0.
+
+Caveats
+- If a particular Yeast5 model instance includes a complete de novo biotin biosynthetic pathway (i.e., encodes BIO genes absent in S288C) then the model might be able to synthesize biotin internally; in that special case the outcome could differ. However, for BY4741 / S288C-derived models the standard outcome is auxotrophy for biotin and no growth without biotin supplementation.
+- Exact reaction/gene identifiers in the model may differ; verify the biotin exchange reaction name and that the biomass reaction is BIOMASS_SC5_notrace before running simulations.
+
+Conclusion
+Given BY4741 biotin auxotrophy and the experiment constraints (minimal medium without biotin, aerobic glucose, knockout YBL058W), the Yeast5 model prediction is no growth (biomass flux = 0).

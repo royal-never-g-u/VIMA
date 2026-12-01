@@ -1,0 +1,93 @@
+# Experimental Checklist — Constraint-Based Analysis (updated)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under constraints and quantify effects of environmental/physiological constraints (phosphate availability) on flux distributions and objective.
+  - Key Applications (selected): Consider environmental constraints, optimize network under limitations, analyze trade-offs between objectives, regulatory/constraint impact.
+  - Typical Outputs: Constrained flux solutions (flux vectors), trade-off analyses (growth vs Pi uptake), constrained FVA ranges, growth breakpoint.
+- Confirmation requested: User confirmed Constraint-Based Analysis as task.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Saccharomyces cerevisiae BY4741
+- Specified model (forced by review corrections): iMM904
+  - MODEL_NAME/model_name = 'iMM904' (user requested explicit use)
+  - Validated against internal list: iMM904 is in the allowed model list.
+- Advantages of iMM904 for this analysis:
+  - Well-known curated S. cerevisiae metabolic reconstruction suitable for constraint-based analyses.
+  - Contains genome-scale coverage appropriate for FBA, FVA, and environmental perturbation studies.
+  - Reproducibility: iMM904 is widely used and available in COBRA model repositories; allows reproducible benchmarking of growth & exchange-bound analyses.
+- Note: User must confirm model file path and verify presence of reaction IDs: BIOMASS_SC5_notrace, EX_glc__D_e, EX_o2_e, EX_pi_e. If IDs differ, pre-processing steps to locate/rename will be included in scripts.
+
+Section 3: Parameter Configuration (Optional — Provided)
+- Flux units: mmol/gDW/h (assumed)
+- Objective:
+  - Objective function: BIOMASS_SC5_notrace (user-specified)
+  - Optimization method: FBA (linear programming maximize objective)
+- Uptake (exchange) bounds (explicit numeric values as requested):
+  - EX_glc__D_e lower bound = -10 mmol/gDW/h (glucose uptake)
+  - EX_glc__D_e upper bound = 1000 (default unconstrained secretion)
+  - EX_o2_e lower bound = -20 mmol/gDW/h (oxygen uptake)
+  - EX_o2_e upper bound = 1000
+- Phosphate conditions (baseline vs test):
+  - Baseline condition (phosphate_high): EX_pi_e lower bound = -10 mmol/gDW/h
+  - Test condition (phosphate_low): EX_pi_e lower bound = -0.5 mmol/gDW/h
+- Other exchanges: No other uptake constraints specified (default model bounds remain).
+- GAM/NGAM: Not provided by user; default model parameters will be used. If you want explicit GAM/NGAM adjustments, provide values (GAM, NGAM).
+
+Section 4: The Experimental Algorithms (Optional — Provided)
+- Algorithms to run:
+  1) FBA (baseline with EX_pi_e = -10; test with EX_pi_e = -0.5)
+  2) Delta flux calculation: per-reaction delta = v_test - v_baseline
+  3) FVA under each condition (compute min and max flux for each reaction while preserving optimum or a fraction of optimum)
+     - FVA mode: compute ranges at optimum biomass (100%) and optionally at 99% of optimum (if requested)
+  4) Pi-dose sweep:
+     - Sweep EX_pi_e lower bound from -10 to 0 inclusive with 51 evenly spaced points
+     - At each Pi value, run FBA maximizing BIOMASS_SC5_notrace and record biomass flux
+     - Identify growth breakpoint as first Pi value where biomass crosses threshold (user to confirm threshold; default: relative ≤ 1% of baseline)
+- Software: Recommended implementations provided in COBRApy (Python) and optional MATLAB/COBRA Toolbox snippets.
+- Solver: User to specify (default: glpk if not specified).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — Provided)
+- Report sections and corresponding outputs:
+  - Baseline FBA result:
+    - Code output: optimal biomass value (objective value), full flux vector (reaction IDs and fluxes)
+    - Report: baseline growth rate table and flux CSV
+  - Test FBA result (low phosphate):
+    - Code output: test biomass value, full flux vector
+    - Report: test growth rate table and flux CSV
+  - Delta flux analysis:
+    - Code output: per-reaction delta flux (v_test - v_baseline) table (CSV), sorted lists
+    - Report: table and top-N reactions with largest positive/negative delta flux, interpretation of pathways affected
+  - FVA under baseline and test:
+    - Code output: min and max flux ranges for each reaction under each condition (CSV)
+    - Report: reactions with significantly tightened/widened ranges, essential/blocked reaction lists
+  - Pi-dose sweep:
+    - Code output: 51-point (EX_pi_e) table with Pi lower bound vs biomass flux
+    - Report: growth vs Pi uptake curve, identified growth breakpoint Pi value (per threshold), plot
+  - Optional plots:
+    - Growth curve (Pi-dose sweep), histogram/bar of top delta reactions, FVA range comparison plots
+- Output files (suggested):
+  - baseline_fluxes.csv, test_fluxes.csv, delta_fluxes.csv
+  - fva_baseline.csv, fva_test.csv
+  - pi_dose_sweep.csv, pi_breakpoint.txt
+  - figures: pi_growth_curve.png, delta_flux_bar.png, fva_comparison.png
+  - optional: reproducible script(s): run_iMM904_pi_analysis.py or run_iMM904_pi_analysis.m
+
+Execution notes and reproducibility
+- Model loading and reaction ID checking/renaming will be included to ensure the requested reaction IDs exist.
+- All bounds and objective will be set exactly as specified.
+- All runs use deterministic LP solver (user-specified). If using different solvers, slight numerical differences may occur.
+- Numerical tolerance for zero and thresholds will be specified in the script (e.g., 1e-9 for zero).
+
+Required confirmations from user before I finalize the runnable script and full plan:
+- model file path & format
+- confirmation that the specified reaction IDs exist (or allow me to add a check/rename step)
+- solver choice
+- breakpoint threshold definition (absolute zero vs relative %)
+- desired output format (CSV, plots) and script language (COBRApy/MATLAB)
+- delta flux reporting filter (absolute cutoff or top N)
+
+Once you confirm these points I will produce:
+- the final Markdown experimental plan (complete),
+- ready-to-run COBRApy script implementing the full workflow (and MATLAB version if requested),
+- and clear instructions to run it and where to find output files.

@@ -1,0 +1,79 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions.
+  - Key Applications (relevant to this experiment):
+    * Calculate metabolic fluxes under optimal growth conditions
+    * Predict maximum theoretical growth rate (biomass production)
+    * Identify reaction flux distribution under glucose aerobic minimal medium
+  - Typical Outputs: Growth rate (biomass flux), flux vector for all reactions, reaction essentiality under constraints
+  - Confirmation needed: User requested pFBA (FBA with secondary objective minimize total flux) — classified as Flux Balance Analysis.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: e_coli_core (local file path: ./downloads/e_coli_core.mat)
+- Validation against allowed models: matched to valid model name E_coli_Core (present in internal list).
+- Confirmation: E_coli_Core is available and appropriate for Escherichia coli K-12 core metabolism simulations.
+- Advantages of using E_coli_Core:
+  - Small, curated core model that captures central carbon metabolism and biomass reaction — faster to run and simpler to interpret than full genome-scale models.
+  - Well suited for educational and benchmarking FBA experiments; widely used in literature and tutorials.
+  - Contains the standard biomass reaction (Biomass_Ecoli_core) appropriate for predicting growth rate under minimal conditions.
+  - Fast for pFBA runs and post-processing (flux distributions easy to visualize).
+
+Section 3: Parameter Configuration (Optional — recommended defaults set, awaiting confirmation)
+- Environmental / exchange constraints (recommended defaults; user confirmation requested):
+  - Carbon source: glucose (set exchange reaction EX_glc__D_e lower bound = -10 mmol/gDW/hr)
+  - Oxygen: aerobic (set exchange reaction EX_o2_e lower bound = -20 mmol/gDW/hr)
+  - Minimal medium: only standard minimal ions and components left as in model default (no additional carbon sources).
+  - Temperature: 37°C (for reporting only; not an explicit parameter in stoichiometric FBA).
+- Maintenance energy: use model default GAM/NGAM unless user requests override.
+- Objective function: Biomass_Ecoli_core (as requested).
+- Notes: If user supplies different uptake rates or wants to leave oxygen unconstrained, update bounds accordingly.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: FBA (optimize biomass reaction)
+- Secondary objective algorithm: pFBA (parsimonious FBA) — maximize biomass, then minimize total flux (equivalent to minimize sum of absolute fluxes subject to optimal objective).
+- Implementation recommendation: Use COBRApy's pfba implementation (cobra.flux_analysis.pfba) after setting objective and exchange bounds.
+- Solver: any LP-capable solver supported by COBRApy (e.g., glpk, gurobi, cplex). If performance matters, recommend gurobi/cplex; otherwise use glpk or default solver.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report section -> Code output mapping:
+  - Predicted growth_rate: solution.objective_value (or solution.objective_value from cobra.optimize() / pfba result)
+  - Flux distribution: pfba_solution.fluxes (pandas Series), can be saved as CSV for each reaction.
+  - Reaction list and bounds: model.reactions (model.reactions.get_bounds() can be queried), useful to record initial constraints.
+  - Which reactions are active: filter fluxes with |flux| > threshold (e.g., 1e-6) for reporting.
+  - Essential reactions/genes (optional follow-up): run single gene/reaction deletion using model methods and map to growth impact.
+- Output files recommended:
+  - growth_rate.txt or JSON with {"growth_rate": value}
+  - fluxes.csv with two columns: reaction_id, flux_value
+  - model_bounds.csv documenting modified exchange bounds used for reproducibility
+
+Computational protocol (ready-to-run COBRApy script template)
+- Load model from local .mat file:
+  - model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+- Set objective:
+  - model.objective = 'Biomass_Ecoli_core'
+- Set exchange bounds (example recommended):
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+- Run pFBA:
+  - from cobra.flux_analysis import pfba
+  - solution = pfba(model)
+- Extract growth rate and fluxes:
+  - growth_rate = solution.objective_value
+  - fluxes = solution.fluxes
+- Save outputs:
+  - fluxes.to_csv('fluxes_pfba.csv')
+  - with open('growth_rate.txt','w') as f: f.write(str(growth_rate))
+
+Notes and caveats:
+- Temperature (37°C) is reported for provenance but does not modify stoichiometric FBA unless you incorporate temperature-dependent kinetics (not part of standard FBA).
+- If your model uses different reaction IDs for glucose or oxygen exchange, adjust exchange reaction IDs accordingly (common ids: EX_glc__D_e, EX_o2_e; but verify via model.reactions).
+- If you want me to include GAM/NGAM overrides or specific medium composition (ion list), provide values and I will update the configuration.
+- I cannot execute the model in your filesystem from here. If you want the numeric growth_rate produced by this exact model and constraints, I will provide the runnable script for you to run locally, or you can paste the solver output back here and I will interpret it and integrate results into the report.
+
+Next action requested from you:
+- Confirm the recommended uptake bounds (glucose = -10, oxygen = -20) or provide alternatives.
+- Confirm whether you want the runnable COBRApy script (I will include solver options and file-saving code), or if you want an estimated numeric growth rate (note: estimation cannot replace a real model run).
+
+Once you confirm, I will produce the final, fully detailed Markdown experimental plan and a ready-to-run script that returns growth_rate in the requested format.

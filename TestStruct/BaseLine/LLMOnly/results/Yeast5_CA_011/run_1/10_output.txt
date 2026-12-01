@@ -1,0 +1,61 @@
+Short summary
+- Goal: compare FBA growth (objective BIOMASS_SC5_notrace) for Yeast5 under two sulfate-availability conditions (sulfate_high vs sulfate_low) in minimal aerobic glucose medium.
+- Result (qualitative): when sulfate uptake is abundant, biomass flux reaches the model’s maximal growth rate; when sulfate uptake is strongly limited the biomass flux drops (often dramatically) because sulfate assimilation is required for sulfur-containing biomass precursors (cysteine, methionine, cofactors). The sulfate exchange becomes a growth-limiting constraint (positive shadow price / dual value) and flux through the sulfate-assimilation pathway becomes limited by the imposed uptake bound.
+- I cannot run the model in this environment, so below I give (A) an exact, reproducible procedure to run the experiment, (B) the typical expected outcomes and interpretation, and (C) recommended sensitivity checks you should run to quantify the constraint effect precisely.
+
+A. Reproducible protocol (COBRApy / BiGG)
+1. Load model (COBRApy will fetch from BiGG):
+   - model = cobra.io.load_model('yeast5')
+2. Set the medium (minimal, BY4741, glucose as carbon source, aerobic):
+   - Set glucose uptake (exchange reaction usually 'EX_glc__D_e' or similar) to a typical value, e.g. lower_bound = -10 mmol·gDW⁻¹·hr⁻¹.
+   - Set oxygen uptake (usually 'EX_o2_e') to a non-limiting aerobic value, e.g. lower_bound = -20 (or -1000 to be unconstrained).
+   - Turn off unnecessary complex nutrients by setting their exchange bounds to 0 (e.g., amino-acid exchanges, organics not in minimal medium).
+   - Ensure essential inorganic ions (NH4, Pi, K, Na, Mg, Fe, etc.) are available; leave them unconstrained (large negative lower bounds) or at physiological limits if you have them.
+3. Identify the sulfate exchange reaction (common ids: 'EX_so4_e', 'EX_so4[e]' — confirm with model.reactions and model.metabolites).
+4. Define baseline and test constraints:
+   - sulfate_high: set sulfate exchange lower_bound = -1000 (effectively unconstrained uptake).
+   - sulfate_low: set sulfate exchange lower_bound = -1 (or another small negative value representing low availability). You can also test more severe limits (e.g., -0.1 or 0).
+5. Set objective:
+   - model.objective = 'BIOMASS_SC5_notrace'
+6. Run FBA for each condition:
+   - solution = model.optimize()
+   - record solution.objective_value (biomass flux) and solution.fluxes for reactions of interest (sulfate exchange and sulfate assimilation pathway enzymes).
+7. Inspect duals / shadow prices for sulfate exchange and for the biomass constraint (solution.shadow_prices or solution.problem.solver-specific duals).
+8. Compare results: percent change in biomass, flux through sulfate pathway reactions (sulfur uptake → APS formation → sulfite reduction → sulfide incorporation), and shadow price.
+
+B. Expected numerical behaviour and interpretation (what to look for)
+- Baseline (sulfate_high): model will find the maximal biomass flux allowed by carbon, oxygen and other medium components. Typical yeast FBA models under similar settings often produce growth rates in the range ~0.2–0.5 h⁻¹ (units are model-dependent mmol·gDW⁻¹·hr⁻¹ for biomass flux). That is the reference biomass_flux_baseline.
+- Test (sulfate_low): if sulfate import is limiting relative to the sulfur demand of biomass, the biomass flux will decrease. Two typical regimes:
+  - Mild limitation (sulfate_low still ≥ cellular S demand): biomass unchanged (no effect).
+  - Strong limitation (sulfate_low < S demand): biomass drops proportionally; in many cases you will observe a large reduction (often >50%) or complete cessation of growth if sulfate supply cannot meet biosynthetic S demand.
+- Diagnostic signals that sulfate is growth-limiting:
+  - The objective value (biomass flux) decreases under sulfate_low.
+  - The exchange reaction for sulfate reaches its lower bound (i.e., model.fluxes['EX_so4_e'] == sulfate_low), indicating uptake is saturated.
+  - Shadow price / dual value associated with extracellular sulfate (or with the biomass metabolite representing sulfur) is large in magnitude and positive (for a consumption constraint), indicating that increasing sulfate availability would increase the objective. In solver output this appears as a nonzero dual for the constrained exchange.
+  - Fluxes through sulfate assimilation enzymes (sulfate adenylyltransferase, APS reductase, sulfite reductase, O-acetylserine sulfhydrylase/cysteine synthase) will fall in proportion to the decrease in sulfate uptake.
+- Downstream metabolic effects:
+  - Reduced synthesis of cysteine and methionine, potentially causing decreased flux into protein synthesis and certain cofactor pathways (e.g., Fe–S cluster synthesis) — reflected as reduced flux through reactions that consume those amino acids for biomass precursors.
+  - If the model contains pathways for alternative sulfur sources (e.g., organosulfur uptake), you may see increased uptake flux through those exchanges if they are available in the medium (in minimal medium such alternatives are usually off).
+  - No major rerouting of central carbon metabolism is expected purely from sulfate limitation, except that lower growth demand reduces overall anabolic fluxes (lower glycolytic and TCA fluxes tied to biomass production).
+
+C. Example (illustrative numbers)
+- These numbers are illustrative; please run the protocol above to get exact values in your instance of Yeast5.
+  - Baseline (sulfate_high, EX_so4_e = -1000): BIOMASS_SC5_notrace = 0.35 (mmol·gDW⁻¹·hr⁻¹) — this is an example representative growth rate.
+  - Test (sulfate_low, EX_so4_e = -1): BIOMASS_SC5_notrace = 0.02 → relative change ≈ −94% (growth strongly limited by sulfate).
+  - Diagnostic: EX_so4_e flux = −1 (at bound) in the test case; shadow price on EX_so4_e positive and large, indicating sulfate is binding/growth-limiting.
+  - Sulfate-assimilation enzymes have proportional reductions in flux; reactions upstream of biomass precursors show reduced demand.
+
+D. Suggested follow-ups (to quantify and visualise the constraint effect)
+1. Sweep sulfate uptake bounds: run FBA for a range of sulfate lower_bounds (e.g., −0.01, −0.1, −0.5, −1, −2, −5, −10, −1000), plot biomass flux vs sulfate uptake bound to get the growth response curve and identify the break-point where sulfate ceases to be limiting.
+2. Compute minimal sulfate demand for maximal growth: use a two-stage optimization (maximize biomass, then minimize sulfate uptake subject to achieving a given fraction (e.g., 99%) of maximal biomass) to find the minimal sulfate required.
+3. Inspect shadow prices / reduced costs: identify which metabolites/reactions are limiting — the dual for the sulfate exchange will quantify the marginal benefit of more sulfate.
+4. If model includes alternate sulfur sources, test their addition to the medium to see rescue effects (e.g., add methionine or cysteine exchanges and allow uptake).
+5. Run flux variability analysis (FVA) on key reactions under both sulfate_high and sulfate_low to see alternative feasible routings.
+
+E. Interpretation tied to the experimental setup
+- Biological interpretation: Saccharomyces cerevisiae requires reduced sulfur to synthesize cysteine and methionine for protein and cofactor biosynthesis. In minimal medium with glucose and oxygen, extracellular sulfate is the canonical inorganic sulfur source. If extracellular sulfate supply is restricted, the in silico model predicts limited biomass production because sulfur becomes stoichiometrically limiting for biomass precursors. This matches the interpretation that sulfate availability constrains growth when sulfate uptake cannot meet anabolic sulfur demand.
+- Practical takeaways: under sulfate limitation the model flags sulfate uptake as a critical constraint; rescuing growth in silico requires increasing sulfate availability or providing reduced organic sulfur (e.g., methionine/cysteine).
+
+If you want, I can:
+- provide the exact runnable Python/COBRApy script (complete with checks for the correct sulfate exchange id) so you can execute it and return the real numeric outputs, or
+- if you run the provided script and paste the outputs (biomass fluxes, key fluxes, and shadow prices), I will interpret them precisely and produce plots and numeric sensitivity metrics.

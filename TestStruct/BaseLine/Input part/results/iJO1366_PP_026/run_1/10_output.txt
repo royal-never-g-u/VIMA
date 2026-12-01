@@ -1,0 +1,22 @@
+Short answer
+- I cannot definitively predict growth without checking the iJO1366 model file for an exchange/transport reaction for the metabolite "LalaDgluMdapDala[e]".  
+- Biological plausibility: E. coli has oligopeptide uptake systems (Opp) and muropeptide recycling (AmpG) and can catabolise peptides into amino acids, so growth on a tetrapeptide is biologically plausible if uptake and catabolic reactions are present.  
+- Practical (likely) outcome using the stock iJO1366 model: No growth unless the model already contains an exchange and transport/catabolism pathway for that exact tetrapeptide metabolite. If that exchange/transport is missing, FBA will return zero biomass.
+
+Reasoning and next steps to get a definitive prediction
+1. Check whether the model contains the metabolite and an exchange reaction:
+   - Look for metabolite id/name matching LalaDgluMdapDala[e] and an exchange reaction (e.g., EX_lalaDgluMdapDala_e). If no exchange exists, the model cannot import the compound and biomass flux will be zero.
+2. If the exchange exists, set up FBA:
+   - Set model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M' (confirm this ID in the model).
+   - Open the exchange lower bound (e.g., model.reactions.get_by_id('EX_<id>').lower_bound = -10.0) to allow uptake of the tetrapeptide and permit O2 uptake for aerobic conditions (EX_o2_e lower_bound negative).
+   - Run solution = model.optimize() and compare solution.objective_value to your growth threshold (default: > 1e-6 considered growth).
+3. If exchange or transport/catabolism is missing:
+   - Add an exchange reaction for the extracellular tetrapeptide (EX_<id>), a transport reaction into the cytosol, and cytosolic hydrolysis reactions (peptidase reactions) that produce constituent amino acids (L-Ala, D-Glu, meso-DAP, D-Ala). Ensure downstream metabolic steps exist to funnel these products into central metabolism.
+   - After adding those reactions (and reasonable uptake bounds), rerun FBA.
+4. If FBA still predicts no growth, inspect which step is blocking flux (e.g., missing peptidase, inability to metabolize meso-DAP or D-amino acids). You may need to add racemases or D-amino acid utilization reactions if biologically justified.
+
+Interpretation guidance (tie-back to your plan)
+- Your plan correctly notes that the model outcome depends on whether an exchange exists for the carbon source and whether uptake bounds are set. If the model contains EX_lalaDgluMdapDala_e and peptide import/catabolism reactions, biomass can be produced in principle; otherwise the model will predict no growth.  
+- I recommend you (or I can) run the following checks in the local model file ./downloads/iJO1366.mat: (A) confirm the biomass reaction ID; (B) search for the metabolite/exchange id; (C) if present, set uptake bounds and run model.optimize(); (D) if absent, either add the exchange+transport+hydrolysis reactions or report no-growth.
+
+If you want, I can (1) inspect the local iJO1366.mat for the exact metabolite/exchange IDs and run the FBA with specified uptake bounds, or (2) provide the exact COBRApy commands to run locally — tell me which you prefer.

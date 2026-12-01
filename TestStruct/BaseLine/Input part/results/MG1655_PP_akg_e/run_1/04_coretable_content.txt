@@ -1,0 +1,129 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Task Category: Phenotype Prediction
+
+- Core Purpose:
+  - Predict cell phenotypes under different environmental conditions.
+
+- Key Applications (from your request):
+  - Analyze the effect of alpha-ketoglutarate as sole carbon source under aerobic minimal medium at 37°C.
+  - Predict whether biomass production (growth) is feasible.
+
+- Typical Outputs to be produced in this experiment:
+  - Predicted growth rate (biomass flux, 1/hr)
+  - Growth phenotype: viable (biomass >= 0.01 1/hr) or non-viable
+  - (Optional) Flux distribution under the optimal growth solution
+
+- User-provided constraints used for classification:
+  - Carbon source: EX_akg(e) (alpha-ketoglutarate) — unlimited uptake
+  - Oxygen availability: aerobic
+  - Medium: minimal
+  - Objective: maximize biomass (Ec_biomass_iAF1260_core_59p81M)
+  - Growth threshold: 0.01 1/hr
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: iAF1260
+- Validation against internal list: iAF1260 is in the Valid Models list — APPROVED.
+
+- Model details and rationale:
+  - Organism: Escherichia coli K-12 MG1655 (iAF1260 is a genome-scale model for E. coli K-12)
+  - Advantages of iAF1260 for this task:
+    - Curated E. coli metabolic network with broad coverage of central carbon metabolism (TCA, glycolysis, PPP), transporters, and biomass reaction(s).
+    - Widely used for phenotype prediction and FBA with validated biomass formulations.
+    - Supports testing of alternative carbon sources such as TCA intermediates.
+
+- Notes:
+  - The user-provided local model path: ./downloads/iAF1260.mat
+  - Recommended action: load with cobra.io.load_matlab_model('./downloads/iAF1260.mat') and verify the biomass reaction ID exists.
+
+# Section 3: Parameter Configuration (Optional — pending confirmations)
+
+- Fixed parameters (from user):
+  - Carbon source exchange: EX_akg(e) lower bound = unlimited (implementation default: -1000) — PENDING CONFIRMATION (user specified unlimited; I will use -1000 unless you prefer another value).
+  - Objective: maximize Ec_biomass_iAF1260_core_59p81M
+  - Temperature: 37°C (informational; not used directly by COBRA models unless temperature-dependent parameters are included)
+  - Growth threshold for viability: 0.01 1/hr
+
+- Parameters requiring confirmation or decisions:
+  - Oxygen uptake lower bound for "aerobic": [choice required]
+    - Suggested default: LB(EX_o2(e)) = -20 mmol·gDW⁻¹·h⁻¹
+    - Alternative: unlimited uptake LB = -1000
+  - Minimal medium composition: [choice required]
+    - Suggested: M9-like minimal medium — allow uptake for inorganic nutrients (EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e) or equivalents, EX_h2o(e), EX_h(e), EX_co2(e)) with LB = -1000.
+    - Alternative: strict minimal only essential ions; user to provide exact exchange IDs and bounds if different.
+  - Maintenance parameters (GAM/NGAM): not specified — default model values will be used. If you want explicit GAM/NGAM values, provide them.
+
+- Implementation choices (will be applied unless user specifies otherwise):
+  - Set EX_akg(e) LB = -1000 (allow unlimited uptake)
+  - Set EX_o2(e) LB = -20 (aerobic); set to -1000 only if you request "unlimited"
+  - Open key inorganic exchange reactions to LB = -1000 (M9-like) unless user requests stricter constraints.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithm selected: Flux Balance Analysis (FBA)
+  - Solver: use default COBRApy solver (e.g., glpk or optlang with GLPK/CPLEX/Gurobi if available)
+  - Routine:
+    1. Load model (COBRApy)
+    2. Set exchange bounds per Section 3
+    3. Set model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or equivalent)
+    4. Run model.optimize()
+    5. Extract solution.objective_value (biomass flux) and fluxes
+    6. Compare biomass flux to growth_threshold (0.01 1/hr) to decide viability
+
+- Optional additional analyses (user can request):
+  - Flux Variability Analysis (FVA) to get ranges on key reactions
+  - Reaction essentiality analysis for akg-grown condition
+  - Sensitivity analysis on oxygen uptake rate
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report Sections <-> Code Outputs mapping:
+  - "Predicted growth phenotype" <- biomass flux (solution.objective_value)
+    - Decision rule: viable if biomass_flux >= 0.01 1/hr else non-viable.
+  - "Optimal flux distribution" <- solution.fluxes (full flux vector)
+  - "Key active pathways" <- list of reactions with |flux| > threshold (e.g., 1e-6); focus on TCA, glyoxylate shunt, transporters for akg
+  - "Constraints used" <- record of exchange bounds and objective setting
+  - "Interpretation" <- comparison of predicted growth to the growth threshold and biological plausibility comments
+
+# Reproducible code snippet (COBRApy) — to run locally (skeleton; edit bounds if you confirm different values)
+- Python/COBRApy steps:
+  1. import cobra
+  2. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  3. # Confirm biomass reaction exists
+     if 'Ec_biomass_iAF1260_core_59p81M' not in [r.id for r in model.reactions]:
+         raise ValueError('Biomass reaction ID not found; check model.')
+  4. # Set objective
+     model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  5. # Exchange bounds (example choices)
+     model.reactions.get_by_id('EX_akg(e)').lower_bound = -1000   # unlimited akg uptake
+     model.reactions.get_by_id('EX_o2(e)').lower_bound = -20      # aerobic (change if you prefer -1000)
+     # Open inorganic nutrients typical for minimal medium (example IDs — confirm present)
+     for ex in ['EX_nh4(e)','EX_pi(e)','EX_so4(e)','EX_h2o(e)','EX_h(e)','EX_co2(e)']:
+         if ex in model.reactions:
+             model.reactions.get_by_id(ex).lower_bound = -1000
+  6. # Optimize
+     solution = model.optimize()
+     growth = solution.objective_value
+  7. # Decision
+     viable = growth >= 0.01
+  8. # Print results
+     print('Biomass flux:', growth)
+     print('Viable (>= 0.01 1/hr)?', viable)
+     # Optionally save fluxes: solution.fluxes.to_csv('fluxes.csv')
+
+- Notes on solver: ensure you have a compatible solver (GLPK, CBC, GUROBI, CPLEX). COBRApy will use optlang wrapper.
+
+# Pending confirmations (to finalize plan and run parameters)
+- O2 uptake bound: confirm (default proposed: -20)
+- Minimal medium composition: confirm (default proposed: M9-like inorganic uptake open)
+- Confirm you want code only or code + execution (execution not possible here)
+
+# Expected interpretation and caveats
+- If the model can route carbon from EX_akg(e) into biomass precursors under the specified minimal medium and oxygen availability, FBA will return a non-zero biomass flux. If biomass flux >= 0.01 1/hr, we classify as viable growth.
+- Biological note: E. coli's ability to use alpha-ketoglutarate as sole carbon source depends on transport and periplasmic uptake reactions present in the model; if the model lacks an akg transporter, you may need to include a transport reaction (or set EX_akg(e) to be taken up via a generic diffusion reaction) for growth to be possible.
+- If the biomass reaction ID is not present, the run will need an alternate biomass reaction defined (fallback: use the model's default biomass).
+
+--- End of System Checklist ---
+
+Please confirm the oxygen uptake bound and minimal medium choice (and whether you want me to assume the defaults above). Once you confirm, I will finalize the plan and produce the exact commands and the interpretation rules ready to run.

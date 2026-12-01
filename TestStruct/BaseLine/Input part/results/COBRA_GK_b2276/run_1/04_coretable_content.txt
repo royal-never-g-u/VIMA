@@ -1,0 +1,79 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- User-provided overall goal (raw): Perform a Gene Knockout Analysis on the e_coli_core metabolic model for Escherichia coli. Knockout gene: b2276. Objective: maximize biomass production (Biomass_Ecoli_core). Optimization: FBA. essentiality_threshold: 0.01 1/hr. Method: delete gene and constrain associated reactions to zero.
+
+- Classification (selected): Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications (relevant): Identify essential and non-essential genes; analyze impact of gene knockout on growth/biomass
+  - Typical Outputs: Essential gene list (single-gene assessment), growth rate before/after deletion, associated reactions disabled
+  - Essentiality criterion: A gene is “essential” if the post-deletion biomass growth rate < essentiality_threshold (0.01 1/hr), otherwise “non-essential”.
+
+- Confirm required from user: Please confirm you accept the Gene Knockout Analysis classification.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model requested by user: e_coli_core
+- Validated model name in internal list: E_coli_Core (available)
+- Confirmation: E_coli_Core model is supported and selected.
+- Rationale requested from user: (user provided organism Escherichia coli K-12; model choice consistent)
+- Advantages of using E_coli_Core for this task:
+  - Lightweight, well-curated core network suitable for rapid FBA and gene essentiality checks.
+  - Includes standard biomass reaction (Biomass_Ecoli_core) used as objective for growth maximization.
+  - Fast to compute; easier to trace reaction/gene associations for interpretation.
+  - Commonly used for teaching and rapid prototyping of knockout strategies; results are easy to interpret and reproducible.
+
+- If user insists model not on list: Not applicable (model is supported).
+
+Section 3: Parameter Configuration (Optional — filled because user provided parameters)
+
+- Organism: Escherichia coli K-12
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C (informational; not directly used in FBA unless affecting uptake rates or biomass)
+- Uptake Constraints: No specific constraints specified by user.
+  - Suggested defaults (please confirm): 
+    - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/hr
+    - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/hr
+    - Other exchange uptakes = 0 (minimal medium)
+  - Alternative: leave model default bounds (user must confirm)
+- Growth-Associated Maintenance (GAM), Non-Growth Maintenance (NGAM): Not specified. Will use model defaults unless user provides values.
+- essentiality_threshold: 0.01 1/hr (as provided)
+- Gene knockout method: delete gene and constrain associated reactions to zero (as provided)
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: Flux Balance Analysis (FBA)
+- Objective function: Biomass_Ecoli_core (maximize)
+- Gene deletion approach: remove gene via deletion routine and set all reactions that depend exclusively on the gene to zero flux (i.e., delete associated reactions in the model). Implementation options:
+  - Use cobra.manipulation.delete_model_genes(model, ['b2276']) — permanently removes reactions associated solely with the deleted gene from model.
+  - Alternatively, run a copy of the model and set reaction bounds to zero for reactions whose gene-reaction rules evaluate to false after deletion.
+- Optional additional analyses (if user wants): Flux Variability Analysis (FVA) post-deletion, single_gene_deletion utility for batch testing, or rescue analysis to find synthetic lethals. Not requested, but available.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Final report sections and mapping to code outputs:
+  - Section: Wild-type baseline
+    - Code output: model.optimize().objective_value (growth rate, 1/hr)
+    - Additional: solution.fluxes for flux vector
+  - Section: Knockout results (b2276)
+    - Code output: mutated_model.optimize().objective_value (post-deletion growth rate)
+    - Additional: mutated_solution.fluxes, list of reactions disabled (from gene.reactions or delete_model_genes report)
+  - Section: Essentiality decision
+    - Code logic: essential if mutant_growth < essentiality_threshold (0.01); else non-essential
+    - Output: boolean and growth rates pre/post, percent reduction in growth
+  - Section: Gene-to-reaction mapping
+    - Code output: model.genes.get_by_id('b2276').reactions (list of affected reactions)
+  - Section: Reproducibility & logs
+    - Code output: saved CSV/JSON with baseline and mutant growth, reaction list, and the exact model snapshot used (if user requests saving)
+
+Notes and next steps:
+- I will generate the exact COBRApy script to run locally as soon as you confirm the uptake constraints/defaults and whether you want pre-checks and output-saving enabled.
+- If you prefer, run the following minimal steps locally and paste the results here, and I will interpret them:
+  1) Load model (cobra.io.load_matlab_model('./downloads/e_coli_core.mat'))
+  2) Run baseline FBA and record objective_value
+  3) Check whether gene b2276 exists and list associated reactions
+  4) Perform deletion (delete_model_genes or equivalent)
+  5) Run FBA on the mutant and compute essentiality vs threshold 0.01
+
+End of checklist.

@@ -1,0 +1,81 @@
+# Experimental Plan Checklist for Genome-Scale FBA
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution under steady-state, maximize biomass
+- Key Applications selected: Calculate metabolic fluxes under optimal growth; predict growth rate on a defined carbon source; identify active pathways under conditions specified
+- Typical Outputs expected: Flux vector, predicted growth rate (h^-1), reaction activity/essentiality (optional)
+
+Confirmation needed: Please confirm that FBA is the correct classification (yes/no). If multiple categories apply, specify (currently only FBA is selected as per user request).
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iJO1366
+  - Validation: iJO1366 is in the list of valid models.
+  - Source (user-provided): ./downloads/iJO1366.mat (please confirm file exists and is the intended file)
+- Rationale / Advantages of iJO1366:
+  - Well-curated, genome-scale reconstruction for E. coli K-12 MG1655
+  - Comprehensive coverage of central carbon metabolism and biosynthesis pathways
+  - Widely used benchmarking model with compatible biomass reactions and exchange reaction naming
+  - Good support in COBRApy and BiGG Models, facilitating reproducibility
+
+Notes: Confirm the biomass reaction ID (BIOMASS_Ec_iJO1366_core_53p95M) exists in this model. If not present, specify alternative.
+
+## Section 3: Parameter Configuration (Optional — filled where user provided detail)
+- Organism: Escherichia coli K-12 MG1655
+- Temperature: 37 °C (informational; not directly used in COBRA FBA)
+- Medium type: minimal (assumed M9-like unless you specify otherwise) — CONFIRM
+- Carbon source (sole): EX_14glucan(e)
+  - User-specified uptake: "23camp[e]" — AMBIGUOUS. Please confirm:
+    - numeric uptake value (e.g., 23)
+    - units (assume mmol·gDW^-1·h^-1)
+    - sign for COBRA lower bound (should be negative for uptake). Suggested default: lower bound = −23 mmol/gDW/h if you intended 23 uptake.
+- Oxygen availability: aerobic
+  - Suggested oxygen uptake bound (default): lower bound = −20 mmol/gDW/h (CONFIRM or provide value)
+- Other exchange constraints:
+  - All other organic carbon sources: closed (lower bound = 0) — recommended for "sole carbon source" setup (CONFIRM)
+  - Inorganic nutrients (NH4, Pi, SO4, trace ions): allowed uptake (typical M9) — CONFIRM specific list if you want a custom composition
+- Growth-associated maintenance (GAM) / Non-growth associated maintenance (NGAM):
+  - Using model defaults (not modified). If you want to set explicit GAM/NGAM, provide values.
+
+## Section 4: The Experimental Algorithms (Optional)
+- Algorithm: Flux Balance Analysis (FBA) using linear programming
+- Solver: use the default cobra solver available in your environment (e.g., glpk, gurobi, cplex). Recommend a fast LP solver installed (e.g., glpk or gurobi). CONFIRM solver preference.
+- Additional analyses (optional): Flux Variability Analysis (FVA), reaction essentiality, gene knockout scans — not requested but available if you want.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: Predicted growth rate
+  - Maps to: solution.objective_value (scalar, h^-1)
+- Report section: Flux distribution
+  - Maps to: solution.fluxes (pandas Series of reaction fluxes, mmol/gDW/h)
+- Report section: Active pathways
+  - Maps to: subset of fluxes with absolute value > threshold (e.g., 1e-6)
+- Output format requested: growth_rate (single numeric) plus flux distribution (confirm full or filtered list)
+
+## Implementation notes and suggested commands (to be used after you confirm parameters)
+- Load local model (MAT-file):
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Verify biomass reaction exists:
+  - 'BIOMASS_Ec_iJO1366_core_53p95M' in [r.id for r in model.reactions]
+- Set exchange bounds:
+  - model.reactions.EX_14glucan_e.lower = -23  # example; confirm desired value
+  - model.reactions.EX_o2_e.lower = -20       # example for aerobic; confirm
+  - Close other organic carbon exchange reactions (set .lower = 0)
+- Set objective:
+  - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+- Optimize:
+  - solution = model.optimize()
+  - growth_rate = solution.objective_value
+  - fluxes = solution.fluxes
+- Expected outputs:
+  - growth_rate: scalar (h^-1)
+  - flux distribution: reaction flux table
+
+Pending confirmations (items you must confirm to finalize plan):
+- EX_14glucan uptake numeric value, units and sign (recommended: −23 mmol/gDW/h if intended)
+- Minimal medium definition (M9-like default or custom)
+- Oxygen uptake bound numeric value (recommended: −20 mmol/gDW/h)
+- Use of local file path ./downloads/iJO1366.mat (yes/no)
+- Solver preference (default is fine if you do not specify)
+- Output detail level: full flux table, non-zero only, or top N fluxes?
+
+Please reply with confirmations or corrections for the numbered items above, and I will produce the final, runnable experimental plan and the requested growth_rate output format (with the script you can run locally).

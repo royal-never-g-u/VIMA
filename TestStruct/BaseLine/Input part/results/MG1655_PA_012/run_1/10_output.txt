@@ -1,0 +1,73 @@
+Summary of assumptions (needed because I did not run the model here)
+- Model: iAF1260 (E. coli K‑12 MG1655) loaded from ./downloads/iAF1260.mat.
+- Growth condition assumed: minimal medium with glucose as sole carbon source and anaerobic (EX_o2_e blocked).
+- Typical practical uptake bounds I will assume you will use when running the model: glucose uptake set to a negative bound (e.g. -10 mmol·gDW^-1·h^-1), oxygen uptake = 0. These are assumptions only — exact numerical results require running FBA on the file.
+
+High‑level prediction / pathway activity conclusions (qualitative)
+- Glyoxylate shunt (aceA = isocitrate lyase, aceB = malate synthase):
+  - Expected to be effectively inactive (flux ≈ 0) when E. coli grows on glucose under anaerobic minimal conditions. The glyoxylate shunt is primarily induced during growth on C2 substrates (acetate, fatty acids) to conserve carbon skeletons and bypass the CO2‑releasing decarboxylation steps of the TCA cycle; it is not generally used with glucose as carbon source.
+- TCA cycle / isocitrate dehydrogenase (icd):
+  - Under anaerobic glucose growth the full oxidative TCA cycle is downregulated; instead E. coli commonly operates partial TCA branch(es) to provide biosynthetic precursors. icd may carry modest flux to supply α‑ketoglutarate for amino‑acid biosynthesis, but net flux through oxidative decarboxylation steps will be much lower than in aerobic growth.
+- Most active pathways under anaerobic glucose (expected):
+  1. Glycolysis (high flux to supply ATP and precursors)
+  2. Mixed‑acid fermentation pathways (to regenerate NAD+): acetate, ethanol, formate, lactate and succinate production routes
+  3. Pentose phosphate pathway (for NADPH and precursor generation) — moderate flux
+  4. Partial TCA / anaplerotic reactions (e.g., PEP carboxylase, malate dehydrogenase, fumarate reductase) — low-to-moderate flux depending on model constraints
+  5. Glyoxylate shunt — negligible flux
+- Net interpretation relative to the requested pathway_description (“bypass of TCA decarboxylation for acetate growth”):
+  - Glyoxylate_Shunt will be functionally OFF in the glucose/anaerobic case; therefore it is not serving as a bypass of TCA decarboxylation here. Under acetate growth it would be active; under anaerobic glucose it is not expected to contribute to biomass formation.
+
+Consequences of knockouts (predicted)
+- aceA or aceB knockout (glyoxylate shunt enzymes): minimal or no impact on anaerobic glucose growth — knockout likely neutral because the shunt is not used in this condition.
+- icd (isocitrate dehydrogenase) knockout: likely reduces growth because it impairs α‑ketoglutarate production for amino‑acid biosynthesis. The growth reduction severity depends on alternative routes in the model (transaminations, other anaplerotic mechanisms). Expect a stronger impact than aceA/aceB knockouts.
+
+Recommended confirmatory analyses to produce numeric pathway_activity outputs
+(These are the exact analyses to run on your local copy of iAF1260 to obtain numeric fluxes, FVA ranges and knockout impacts.)
+
+1) FBA (maximize Ec_biomass_iAF1260_core_59p81M)
+- Load model and set medium:
+  - Block other carbon sources (keep EX_glc__D_e open at desired uptake).
+  - Set EX_o2_e = 0 (anaerobic).
+  - Allow essential inorganic exchanges (NH4, Pi, SO4, etc.).
+- Run optimization and record objective (biomass) and flux vector.
+
+2) Core fluxes to extract (for pathway activity)
+- Glyoxylate shunt: fluxes of aceA, aceB, any model variants (reaction IDs sometimes ACEA, ICL, etc.). Also extract associated metabolite flows (isocitrate ↔ glyoxylate, glyoxylate + acetyl‑CoA → malate).
+- TCA decarboxylation: flux through icd (isocitrate dehydrogenase) and PDH (pyruvate dehydrogenase) if relevant.
+- Glycolysis: key reactions (PFK, PYK, GAPDH).
+- Fermentation: pta/ackA (acetate), adhE (ethanol), pfl (formate), ldhA (lactate), frdABCD (fumarate reductase) as applicable.
+
+3) Pathway activity metric (example)
+- Compute pathway_activity_Glyoxylate = sum(|flux| of pathway reactions) / biomass_rate
+- Classify as active if pathway_activity_Glyoxylate > threshold (e.g., 0.01 mmol·gDW^-1·h^-1 normalized). Expect this value ≈ 0 (inactive) in this condition.
+
+4) FVA (flux variability analysis)
+- Compute FVA at a fraction of optimum (e.g. 90% of optimal biomass) for aceA, aceB, icd and key fermentative reactions.
+- Expect: aceA/aceB min≈max≈0 (or both near zero) — narrow zero range. icd may have a small positive range; glycolysis/fermentation reactions will have nonzero feasible ranges.
+
+5) Knockout scans
+- Single reaction/gene deletions: aceA, aceB, icd.
+- Record biomass fraction after each knockout.
+- Expect: aceA/B deletions → biomass ≈ wildtype; icd deletion → reduced biomass (possibly severe), unless model has alternative αKG-producing routes.
+
+6) (Optional) pFBA or flux sampling
+- pFBA to find parsimonious flux distribution: will emphasize minimal total flux; glyoxylate shunt still expected to be unused.
+- Sampling can show robustness: glyoxylate reactions will show near‑zero sampled flux.
+
+Suggested minimal COBRApy workflow (to run locally and produce numeric outputs)
+- Load model: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Set objective: model.objective = 'Ec_biomass_iAF1260_core_59p81M' (ensure ID exists)
+- Set media/exchanges: set EX_glc__D_e lower bound to -10 (or your chosen), set EX_o2_e lower bound to 0, open NH4, Pi, SO4, H2O, CO2 exchanges as needed.
+- Run FBA: sol = model.optimize(); biomass = sol.objective_value; fluxes = sol.fluxes
+- Extract fluxes for aceA, aceB, icd and summation for pathway activity.
+- Run cobra.flux_analysis.flux_variability_analysis(model, ['aceA','aceB','icd'], fraction_of_optimum=0.9)
+- Run single_reaction_deletion or single_gene_deletion for knockouts.
+
+Interpretation mapped to the requested pathway_description
+- Your requested pathway (Glyoxylate_Shunt: “bypass of TCA decarboxylation for acetate growth”) is conditionally relevant: it is a carbon‑conserving bypass used primarily during growth on acetate or fatty acids. Under the specified condition (glucose, anaerobic), the model will not route flux through this bypass. So the pathway is not active and does not contribute to biomass optimization in this scenario. Confirmatory numeric outputs (flux values, FVA ranges, knockout growth impacts) require running the steps above on your model file.
+
+If you want, I can:
+- (A) Provide the exact COBRApy script (ready to run) that implements everything above and writes CSV/JSON numerical outputs; or
+- (B) Run the analysis for you now and return the numeric fluxes, FVA ranges and knockout results (I will need permission to load/run the local model file).
+
+Which would you prefer?

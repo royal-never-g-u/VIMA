@@ -1,0 +1,121 @@
+
+
+# Experimental Plan — Constraint-Based Analysis on iJO1366 (E. coli K‑12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic network under specified constraints (carbon source and O2 availability) and determine effects on flux distribution and system-level behavior.
+  - Key Applications included: Consider environmental/physiological constraints, analyze trade-offs, model metabolic control under different carbon sources and oxygen availability.
+  - Typical Outputs: Constrained flux solutions (FBA flux vector), growth rates (biomass flux), trade-off analyses (comparisons between baseline/test), optional FVA ranges.
+  - Use Cases: Metabolic modeling, metabolic engineering decisions based on carbon source choice, interpretation of constraint effects.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) selected: iJO1366 (valid; present in the allowed model list)
+  - Organism: Escherichia coli K-12 MG1655
+  - Rationale for choice:
+    - iJO1366 is a high-quality, genome-scale reconstruction for E. coli K‑12 MG1655 with broad coverage of central metabolism and exchange reactions required for carbon-source comparisons.
+    - Well-annotated biomass reaction (BIOMASS_Ec_iJO1366_core_53p95M available in many variants); suitable for FBA maximizing growth.
+    - Widely used in literature: facilitates reproducibility and comparison.
+  - Advantages summarized:
+    - Comprehensive reaction/gene coverage for E. coli central and peripheral metabolism.
+    - Standard reaction and metabolite IDs that integrate easily with COBRA tools.
+    - Good compatibility with SBML and MAT formats; if MAT fails to load, SBML/JSON variants are commonly available.
+
+Section 3: Parameter Configuration (Optional but specified)
+- Environment / Experimental Conditions (explicit, corrected):
+  - Medium type: Minimal (M9-like minimal medium by default — inorganic sources available unless further constrained).
+  - Temperature: 37°C (informational; not directly used by stoichiometric FBA).
+  - Carbon source (condition definitions):
+    - Condition A (baseline): lactate aerobic
+      - Carbon exchange reaction: EX_lac__D_e or EX_lac__L_e (confirm model-specific exchange ID). Proposed uptake bound: -10.0 mmol/gDW/h.
+      - O2 exchange reaction: EX_o2_e with uptake bound: -20.0 mmol/gDW/h.
+    - Condition B (test): succinate aerobic
+      - Carbon exchange reaction: EX_succ_e (confirm model-specific ID). Proposed uptake bound: -10.0 mmol/gDW/h.
+      - O2 exchange reaction: EX_o2_e with uptake bound: -20.0 mmol/gDW/h.
+  - Uptake constraints defaults (unless specified differently):
+    - All exchange uptakes set to 0 by default except:
+      - NH4_ex, PO4_ex, SO4_ex, H2O_ex, H+, K+, Na+ — left open at standard bounds (or limited to physiologically reasonable bounds, e.g., -1000 to 1000 unless you require smaller caps).
+  - Baseline/Test numeric assignments (bug fix applied):
+    - baseline_value = lactate_uptake = -10.0 (if baseline is lactate).
+    - test_value = succinate_uptake = -10.0.
+    - Note: these are numeric uptake rate bounds; alternative is treating parameter as identity of exchange reaction (carbon_exchange identity) — plan supports both modes.
+
+- Objective:
+  - Objective: maximize biomass production
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M (confirm exists in the model; fallback: model default biomass reaction)
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms to use:
+  - Primary optimization: Flux Balance Analysis (FBA) — linear program to maximize biomass flux.
+  - Secondary analysis: Flux Variability Analysis (FVA) at 99% of optimum (to find flux ranges consistent with near-optimal growth).
+  - Optional: Reaction essentiality / single gene knockout analysis per condition (if requested).
+  - Optional: Difference analysis — compute delta flux = flux_test - flux_baseline and rank reactions by magnitude and relative change.
+- Solver: user to confirm (suggest HiGHS or GLPK if no commercial solver provided). Plan provides code for GLPK/HiGHS via COBRApy.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code output:
+  - Report: "Growth rates by condition" -> Output: objective value (biomass flux) from FBA per condition.
+  - Report: "Flux distribution per condition" -> Output: FBA flux vector (reaction IDs and flux values).
+  - Report: "Constraint effect summary" -> Output: baseline_value, test_value, biomass_baseline, biomass_test, delta_biomass, top N reactions with largest absolute delta_flux.
+  - Report: "FVA results for top affected reactions" -> Output: FVA min/max at 99% optimal for selected reactions.
+  - Report: "Loader & sanity checks" -> Output: loader success boolean, number of reactions/metabolites/genes, objective reaction presence confirmation, solver status.
+  - Report: "Notes on incompatibilities" -> Output: errors/warnings from loader (MAT->SBML conversion steps if needed).
+
+Implementation details and bug fixes applied (explicit)
+- Loader validation:
+  - Load MAT/SBML/JSON using COBRApy (or appropriate loader). Immediately verify model object is not None and contains expected reaction ID(s).
+  - If MAT fails to load or returns None or malformed, attempt:
+    1) Load SBML or JSON variant if available.
+    2) Convert MAT to SBML externally (MATLAB or cobrapy + roadrunner/conversion tool) and reload.
+  - Record a loader success flag and raise explicit error if no valid model loaded.
+
+- Fixed code bug: baseline_value and test_value must be defined and passed into functions:
+  - baseline_value = numeric uptake for condition A (e.g., -10.0)
+  - test_value = numeric uptake for condition B (e.g., -10.0)
+  - apply_constraint_to_model(model, exchange_id, value) must be called separately for baseline and test models.
+  - calculate_constraint_effect(baseline_result, test_result, baseline_value, test_value, parameter_id) — will compute delta metrics.
+
+- Uptake bounds: always use negative values for uptake (import) in COBRA models. E.g., model.reactions.get_by_id('EX_lac__D_e').lower_bound = -10.0
+
+- Re-run sequence per condition:
+  1) Load base model and verify.
+  2) Create a deep copy for baseline and test models.
+  3) Apply common minimal medium constraints to both copies.
+  4) Set oxygen uptake to -20.0 in both.
+  5) Set lactate uptake to -10.0 in baseline; set lactate uptake to 0 (or leave constrained) in test.
+  6) Set succinate uptake to -10.0 in test; set succinate uptake to 0 (or leave constrained) in baseline.
+  7) Set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+  8) Run FBA (maximize).
+  9) Record objective values, flux vectors.
+  10) For reactions of interest or top-change reactions, run FVA at 99% of the optimum:
+
+     - FVA tolerance: 99% of optimal biomass: For each reaction r:
+       min_flux_r = minimize flux_r subject to biomass >= 0.99 * biomass_opt
+       max_flux_r = maximize flux_r subject to biomass >= 0.99 * biomass_opt
+
+- Comparison metrics:
+  - delta_biomass = biomass_test - biomass_baseline
+  - For each reaction:
+    - delta_flux = flux_test - flux_baseline
+    - relative_change = delta_flux / (|flux_baseline| + epsilon) where epsilon small to avoid division by zero
+  - Rank reactions by |delta_flux| and by relative_change for significance.
+
+Example corrected COBRApy-style pseudocode (core snippets)
+- Loader with validation and fallbacks
+- Application of constraints (explicit baseline_value/test_value)
+- FBA run and FVA 99% execution
+(Full runnable script will be provided after you confirm solver and uptake numbers.)
+
+Quality control & reproducibility checks included
+- Confirm biomass reaction exists before running.
+- Verify that solver status is "optimal" after FBA; if infeasible/unbounded, provide diagnostics.
+- Save flux vectors, objective value, and FVA ranges to CSV/TSV for reproducible reporting.
+- Log configuration (baseline_value/test_value, exchange IDs used, solver name/version, model file checksum).
+
+Next actions — what I will include after your confirmations
+- Full, copy-pasteable COBRApy script that: loads model (MAT/SBML fallback), validates loader, applies constraints (negative uptake bounds), runs FBA and FVA (99%), computes delta metrics, writes outputs.
+- Exact command-line instructions to convert MAT -> SBML if needed (MATLAB or cobrapy/other tools).
+- A sample expected-results table template and recommended plots (bar chart of biomass, volcano-style flux-change plot).
+- Finalized Markdown report template mapping each code output to the report sections.
+
+Please answer items 1–8 in the dialogue above so I can finalize the code and experimental checklist.

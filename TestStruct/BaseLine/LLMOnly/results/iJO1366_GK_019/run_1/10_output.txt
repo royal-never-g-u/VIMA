@@ -1,0 +1,97 @@
+Summary
+- I cannot execute code or load local files from this chat, so I cannot run the iJO1366 simulation here. Below I give a reproducible, minimal script you can run locally (uses COBRApy) that performs the requested single-gene knockout (b2276) on iJO1366, runs FBA with the specified objective (BIOMASS_Ec_iJO1366_core_53p95M) under aerobic glucose minimal conditions, and evaluates essentiality by comparing knockout growth to wildtype.
+- I also explain the interpretation rules and show how to inspect which reactions are affected by the knockout so you can relate the phenotype to metabolism.
+
+How to run the experiment (exact commands)
+1) Install requirements (if needed)
+- Python 3.8+
+- cobra (COBRApy)
+
+pip install cobra
+
+2) Run this script (save as run_b2276_knockout.py and execute with python)
+
+from cobra.io import load_matlab_model
+from cobra.flux_analysis import single_gene_deletion
+import cobra
+
+# Load the model from the provided local file
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Make sure objective is set as requested
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# (Optional) inspect default exchange bounds; typical iJO1366 has glucose and oxygen uptake allowed
+print("Default glucose exchange:", model.reactions.get_by_id('EX_glc__D_e').bounds if 'EX_glc__D_e' in model.reactions else "EX_glc__D_e not present")
+print("Default oxygen exchange:", model.reactions.get_by_id('EX_o2_e').bounds if 'EX_o2_e' in model.reactions else "EX_o2_e not present")
+
+# Wild-type FBA
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print("Wild-type growth rate (1/h):", wt_growth)
+
+# Single-gene knockout using COBRApy utility (this performs deletion and optimizing)
+# Note: gene ids in iJO1366 are often the ecoli b-numbers, e.g. 'b2276'
+gene_id = 'b2276'
+result = single_gene_deletion(model, [gene_id], method='fba')  # returns pandas Series/DataFrame
+print(result)
+
+# If you prefer manual knock-out (remove gene and re-optimize):
+# with model:
+#     knocked_out_model = model.copy()
+#     # set associated reactions to zero flux via gene knock-out
+#     knocked_out_model.genes.get_by_id(gene_id).knock_out()
+#     ko_sol = knocked_out_model.optimize()
+#     ko_growth = ko_sol.objective_value
+
+# Interpret growth
+ko_growth = float(result.loc[gene_id, 'growth']) if 'growth' in result.columns else float(result) 
+print("KO growth rate (1/h):", ko_growth)
+
+# essentiality criteria
+absolutely_essential = ko_growth < 1e-6
+severely_impairs = (ko_growth / wt_growth) < 0.10 if wt_growth > 0 else True
+
+print("Essential (<1e-6):", absolutely_essential)
+print("Severely impaired (<10% WT):", severely_impairs)
+print("Relative growth (KO/WT):", ko_growth / wt_growth if wt_growth>0 else None)
+
+# Show affected reactions and GPRs
+gene = model.genes.get_by_id(gene_id)
+affected_reactions = [rxn.id for rxn in gene.reactions]
+print("Reactions associated with gene", gene_id, ":", affected_reactions)
+for rxn_id in affected_reactions:
+    rxn = model.reactions.get_by_id(rxn_id)
+    print(rxn.id, rxn.reaction, "GPR:", rxn.gene_reaction_rule)
+
+Notes on medium and uptake constraints
+- iJO1366 models usually include exchange reactions named 'EX_glc__D_e' (glucose) and 'EX_o2_e' (oxygen). The default bounds in many BiGG-supplied models allow glucose uptake (e.g. -10 mmol/gDW/h) and oxygen uptake (e.g. -20 mmol/gDW/h) enabling aerobic growth on glucose minimal medium. The script prints these default bounds so you can confirm.
+- If your version uses different reaction IDs or you want to set explicit bounds, you can set them before optimizing, e.g.:
+model.reactions.EX_glc__D_e.lower_bound = -10.0
+model.reactions.EX_o2_e.lower_bound = -20.0
+
+Interpretation criteria (recommended)
+- Essential: KO growth rate < 1e-6 (practically zero) -> gene is essential for growth under the specified conditions.
+- Growth-defect / conditionally important: KO growth rate > 0 but KO/WT < 0.10 (less than 10% of wild-type) -> severe growth impairment; often considered “essential” by some screens but not strictly lethal.
+- Non-essential: KO growth rate >= 10% of WT -> cell still grows substantially; gene considered non-essential under these conditions.
+
+How to relate results back to interpretation
+- If the KO is essential (KO growth ≈ 0): check the gene’s associated reactions and GPR rules printed by the script. Essentiality usually arises because the gene encodes an enzyme catalyzing a reaction that is uniquely required for biomass precursor production (no alternative isozyme or bypass).
+- If non-essential: you will likely see alternative reactions or isozymes in the GPRs (OR relationships) or alternative metabolic pathways that compensate.
+- If severely impaired: examine the network for partial redundancy or limiting fluxes in central metabolism.
+
+Example of expected output format (what you will see)
+- Wild-type growth rate (1/h): 0.87
+- KO growth rate (1/h): 0.00
+- Essential (<1e-6): True
+- Severely impaired (<10% WT): True
+- Relative growth (KO/WT): 0.0
+- Reactions associated with gene b2276 : ['RXN1', 'RXN2', ...]
+- RXN1: ... GPR: b2276
+-> Interpretation: b2276 is essential under aerobic glucose minimal conditions because it catalyzes reaction RXN1 required for biomass precursor X, no alternative gene present.
+
+If you want, I can:
+- Provide a slightly modified script that performs a full single_gene_deletion screen for all genes and reports essential genes (if you prefer).
+- Help interpret the output if you paste the numeric results (WT growth, KO growth, and the list of affected reactions/GPR).
+
+Apologies that I cannot run the model file in this session; run the provided script locally and paste the result if you want me to interpret the knockout consequences and connect them to pathways and biomass precursors.

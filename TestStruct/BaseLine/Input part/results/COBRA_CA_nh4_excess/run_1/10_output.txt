@@ -1,0 +1,77 @@
+Summary of assumptions (stated so results are interpretable)
+- Model: e_coli_core (Biomass objective = Biomass_Ecoli_core).
+- Medium: minimal, glucose as sole carbon source, aerobic.
+- Applied uptake bounds (assumptions for this analysis): set glucose exchange to a fixed uptake (typical teaching value, e.g. -10 mmol/gDW/hr), oxygen uptake to an aerobic rate (e.g. -20 mmol/gDW/hr), and set EX_nh4_e = -20 mmol/gDW/hr as requested. All other nutrient exchanges limited to minimal-medium defaults (inorganic ions available).
+- Objective: maximize biomass (FBA).
+
+Because I cannot run the model here, I provide (A) the expected outcomes and mechanistic interpretation of applying EX_nh4_e = -20, (B) recommended reproducible analyses to confirm and quantify effects, and (C) what to extract and how to interpret the outputs relative to the experimental plan.
+
+A. Expected outcomes and constraint-effect interpretation
+1. Whether EX_nh4_e = -20 is limiting
+   - If the model’s required ammonium uptake to support the unconstrained maximum biomass (under the chosen glucose and O2 uptakes) is ≤ 20 mmol/gDW/hr, then EX_nh4_e = -20 will be non‑limiting and the optimal biomass flux will be identical to the baseline case where ammonium is unconstrained.
+   - If the unconstrained optimum requires >20 mmol/gDW/hr of NH4, then setting EX_nh4_e = -20 becomes limiting, and the maximal biomass will decrease. In that case biomass will be determined by the nitrogen supply rather than carbon or oxygen.
+
+2. Typical qualitative behaviors under nitrogen limitation
+   - Growth rate (biomass objective) will decrease as the ammonium uptake bound is tightened below the level required by biomass synthesis.
+   - Central-carbon fluxes will be rebalanced:
+     - Reduced flux toward biosynthetic pathways for N-containing biomass precursors (amino acids, nucleotides).
+     - Possible decrease in overall flux through TCA and biosynthetic branches because less precursor demand.
+     - Changes in cofactor usage: nitrogen assimilation strategies shift depending on availability (high NH4 favors GDH; low NH4 favors ATP-consuming GS-GOGAT pathway in real E. coli; the core model may represent these alternatives).
+   - Energy trade-off: if the model switches from a low‑ATP-cost assimilation route to a high‑ATP-cost route to scavenge N, more ATP will be consumed per unit N assimilated which can further lower growth yield.
+   - Overflow metabolism: if carbon becomes in excess relative to N, the cell may divert carbon to by‑products (CO2, acetate) rather than biomass — in e_coli_core this can appear as changed ratios in excreted fluxes.
+
+3. Duals / shadow prices
+   - If EX_nh4_e is limiting, the dual (shadow price) associated with the ammonium constraint will indicate how much the objective increases per additional mmol/gDW/hr of NH4 allowance. A nonzero shadow price signals that extra NH4 would raise biomass; a zero shadow price indicates NH4 is not limiting.
+
+4. Essentiality changes
+   - Under nitrogen limitation, reactions/genes involved in high-affinity nitrogen uptake and assimilation can become more important; knockout analyses may find additional condition‑specific essential reactions relative to the baseline.
+
+B. Recommended reproducible analyses (what to run and what to record)
+Run the following steps and record the outputs for interpretation.
+
+1. Baseline FBA
+   - Load e_coli_core, set carbon and oxygen uptake as chosen, leave EX_nh4_e unconstrained (large negative lower bound), optimize maximize Biomass_Ecoli_core.
+   - Record: objective_value (baseline growth), NH4 uptake flux in solution, key fluxes (glycolysis, PPP, TCA, ammonia assimilation reactions).
+
+2. Single-point constrained FBA (EX_nh4_e = -20)
+   - Set EX_nh4_e lower bound = -20, reoptimize.
+   - Record: objective_value, NH4 uptake (will be at bound if limiting), changes in key fluxes relative to baseline, and solver dual for the ammonium bound (shadow price if available).
+
+3. Sensitivity sweep (recommended)
+   - Sweep EX_nh4_e lower bound across a set of magnitudes (e.g., 0, -1, -2, -5, -10, -15, -20, -30, -50 mmol/gDW/hr).
+   - For each bound record biomass objective and NH4 flux used.
+   - Use that curve to identify the breakpoint: the smallest |bound| above which biomass is identical to the unconstrained baseline. This identifies whether 20 is limiting.
+
+4. Flux Variability Analysis (FVA)
+   - For the constrained case (EX_nh4_e = -20) compute FVA at 100% (or 99%) of optimum for reactions of interest (biomass precursors, GDH / GS-GOGAT, central carbon).
+   - This gives ranges of alternative flux distributions under the constraint.
+
+5. Shadow prices / duals
+   - Extract dual for EX_nh4_e bound or shadow price for the NH4 metabolite (solver dependent). Interpret magnitude as marginal gain in biomass per extra mmol NH4 availability.
+
+6. Optional essentiality analysis
+   - Perform single_reaction_deletion or single_gene_deletion under baseline and under EX_nh4_e = -20 to find condition-specific essential reactions/genes.
+
+C. Expected numeric/qualitative patterns to look for (how to read results)
+- If baseline biomass = biomass_at_EX_nh4_-20 -> EX_nh4_e = -20 is non-limiting.
+- If biomass_at_EX_nh4_-20 < baseline biomass:
+  - The sensitivity sweep will show biomass decreasing when |EX_nh4_e| drops below some threshold. That threshold is the maximum ammonium demand the model needs at the baseline growth rate.
+  - The NH4 flux in the optimal solution will be equal to the bound (EX_nh4_e = -20) if NH4 is limiting.
+  - Shadow price > 0 (or nonzero) for NH4 indicates potential biomass gain per mmol NH4; multiply shadow price by a small increase in allowable uptake to estimate biomass increase.
+
+D. Concrete interpretation examples (how to phrase conclusions)
+- Non-limiting example conclusion: “With glucose uptake fixed at X and aerobic conditions, the model’s optimal biomass was unchanged when EX_nh4_e was limited to -20 mmol/gDW/hr. The ammonium uptake used at optimum was Y ≤ 20, so nitrogen was not growth limiting in this regime.”
+- Limiting example conclusion: “Constraining EX_nh4_e to -20 reduced maximum biomass from A to B (Δ = A−B). The optimal solution used the full allowed NH4 uptake (EX_nh4_e flux = 20 mmol/gDW/hr), and the shadow price on NH4 was Z, indicating an increase of about Z units of biomass per additional mmol/gDW/hr NH4. FVA showed narrower ranges for amino-acid biosynthetic fluxes and increased relative flux through the ATP‑dependent GS‑GOGAT route, reflecting energy cost of high‑affinity assimilation.”
+
+E. Recommended outputs to include in final report
+- Table: EX_nh4_e bound vs biomass objective (from sweep).
+- Table: Key reaction fluxes at baseline and at EX_nh4_e = -20 (glycolysis, TCA, GDH, GS-GOGAT, PPP).
+- Shadow price / dual for NH4 constraint.
+- FVA ranges for a short list of reactions (biomass precursors, ammonia assimilation).
+- List of reactions/genes with changed essentiality under nitrogen limitation.
+
+F. Next steps I can do if you want me to run this now
+- If you want I can (1) run the described FBA and sensitivity sweep on your local e_coli_core.mat and return exact numbers (growth rates, fluxes, shadow prices, FVA ranges), or (2) provide an exact minimal script and a CSV template to run locally and capture the requested outputs. Tell me which option you prefer and confirm the exact glucose and oxygen uptake bounds you want used (or say “use suggested defaults”) and I will proceed.
+
+Concise takeaway
+- Setting EX_nh4_e = -20 may or may not be growth-limiting; the decisive test is whether the model’s optimal NH4 demand at baseline exceeds 20 mmol/gDW/hr. Run the simple FBA and a short sensitivity sweep to determine which regime you are in. If limiting, expect lower biomass, NH4 flux at the bound, a nonzero shadow price for NH4, and rerouting of fluxes to favor nitrogen‑efficient (but possibly ATP‑costly) assimilation pathways.

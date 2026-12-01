@@ -1,0 +1,105 @@
+  
+# Experimental Plan Checklist
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):**  
+- Constraint-Based Analysis
+
+**Justification:**  
+The user aims to analyze the effect of a physiologically relevant constraint (oxygen uptake limitation) on the metabolic network of *E. coli*. This aligns directly with Constraint-Based Analysis, which evaluates how environmental and physiological limitations shape metabolic flux distributions and cellular objectives such as growth.
+
+This includes:
+- Applying a hard constraint on oxygen uptake (EX_o2_e ≤ -20 mmol/gDW/hr)
+- Maximizing biomass production under this constraint
+- Assessing how this limitation affects overall network performance and flux allocation
+
+Additionally, since FBA is used as the core method, **Flux Balance Analysis** is also a relevant secondary category.
+
+**Final Classification:**  
+✅ Constraint-Based Analysis  
+✅ Flux Balance Analysis (FBA)
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** e_coli_core
+
+**Status:** ✅ Validated — `e_coli_core` is in the list of supported models.
+
+**Organism:** *Escherichia coli* K-12
+
+**Advantages of Using e_coli_core:**
+- Well-curated, widely used tutorial and research model for constraint-based analysis
+- Contains 72 metabolites, 95 reactions, and 71 genes — small enough for fast computation, yet representative of core metabolism
+- Includes central carbon metabolism (glycolysis, TCA cycle, pentose phosphate pathway), respiratory chain, and biomass formation
+- Ideal for educational and exploratory studies on aerobic/anaerobic metabolism and nutrient limitations
+- Fully compatible with COBRA Toolbox and Python (cameo, cobra.py) workflows
+
+This model is particularly suitable for studying the trade-off between respiration and fermentation under varying oxygen levels.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Carbon Source:** Glucose (EX_glc__D_e constrained to -10 mmol/gDW/hr — standard default if not specified; will confirm below)
+- **Oxygen Availability:** Aerobic, with constrained uptake
+- **Medium Type:** Minimal (only glucose, NH₄⁺, phosphate, sulfate, etc., available)
+- **Temperature:** 37°C (assumed default; not explicitly modeled in FBA but implied for parameterization)
+
+**Uptake Constraints Applied:**
+- `EX_o2_e`: -20 mmol/gDW/hr (oxygen uptake limited)
+- `EX_glc__D_e`: -10 mmol/gDW/hr (assumed standard glucose uptake unless otherwise specified)
+- Other exchange reactions set to typical minimal medium bounds (e.g., NH₄⁺, CO₂, H⁺, H₂O, Pi, SO₄²⁻ allowed in)
+
+**Objective Function:**  
+- Reaction ID: `Biomass_Ecoli_core`
+- Goal: Maximize flux through this reaction (i.e., maximize growth rate)
+
+**Growth-Associated Maintenance (GAM):** Included in biomass equation  
+**Non-Growth-Associated Maintenance (NGAM):** 1 mmol ATP/gDW/hr (default in e_coli_core)
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**
+
+**Algorithm Description:**  
+FBA is a linear programming method used to predict steady-state flux distributions by optimizing an objective (here, biomass production) subject to mass balance and thermodynamic constraints.
+
+**Mathematical Formulation:**
+$$
+\max_{v} \quad c^T v \\
+\text{subject to:} \quad Sv = 0 \\
+\quad v_{\min} \leq v \leq v_{\max}
+$$
+Where:
+- $ v $: vector of metabolic fluxes
+- $ S $: stoichiometric matrix
+- $ c $: coefficient vector (1 for biomass reaction, 0 elsewhere)
+- Bounds: reflect known uptake/secretion rates and irreversibility
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Results & Mapping to Outputs:**
+
+| Report Section | Corresponding Code Output | Description |
+|---------------|----------------------------|-------------|
+| Predicted Growth Rate | `solution.objective_value` | Maximum μ (hr⁻¹) under oxygen constraint |
+| Flux Distribution | `solution.fluxes` | Full vector of reaction fluxes |
+| Oxygen Utilization | `solution.fluxes['EX_o2_e']` | Actual oxygen uptake at optimum |
+| Glucose Uptake | `solution.fluxes['EX_glc__D_e']` | Carbon influx rate |
+| ATP Maintenance Production | Flux through `ATPM` reaction | ATP produced for non-growth needs |
+| Byproduct Secretion (e.g., acetate) | `solution.fluxes['EX_ac_e']` | Indicator of overflow metabolism |
+
+**Result Type Requested:** `constraint_effect`  
+→ Interpretation of how oxygen limitation alters metabolic strategy compared to unlimited O₂.
+
+---  
+*End of SYSTEM CHECKLIST*

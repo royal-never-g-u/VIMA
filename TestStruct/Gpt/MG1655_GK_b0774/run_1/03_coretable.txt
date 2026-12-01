@@ -1,0 +1,97 @@
+# SYSTEM CHECKLIST
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications (relevant): Identify essential and non-essential genes for survival; analyze impact on metabolite synthesis; predict synthetic lethality
+  - Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+  - Use Case: Determine essentiality of b0774 in E. coli K-12 MG1655 using iAF1260 under minimal aerobic glucose conditions
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260
+  - Validated against allowed models: YES (iAF1260 is in the allowed list)
+  - Organism: Escherichia coli K-12 MG1655
+  - Rationale provided by user: model choice requested explicitly
+  - Advantages of iAF1260 (recommendation / internal knowledge):
+    - Well-curated genome-scale reconstruction for E. coli K-12 with extensive gene–reaction associations
+    - Commonly used and supported in COBRApy and COBRA Toolbox
+    - Includes realistic biomass reaction(s) and many condition-specific constraints
+    - Good community support and many examples for gene knockout analyses
+  - Notes / confirmation needed:
+    - Confirm exact biomass objective reaction name: "Ec_biomass_iAF1260_core_59p81M" (user-specified). If not present, suggest using model default biomass reaction.
+
+Section 3: Parameter Configuration (Optional — filled from user input)
+
+- Growth environment:
+  - Medium type: Minimal
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (note: temperature not normally an explicit parameter in FBA models; recorded for experimental metadata)
+- Uptake constraints (explicit):
+  - EX_glc_e lower bound = -10.0 mmol/gDW/hr (glucose uptake)
+  - EX_o2_e lower bound = -20.0 mmol/gDW/hr (oxygen uptake)
+  - All other exchange reactions: default bounds (unless user specifies)
+- Maintenance / energetic parameters:
+  - GAM: not specified (use model defaults)
+  - NGAM: not specified (use model defaults)
+- Gene knockout method:
+  - gene_knockout: b0774
+  - affected_reactions: ['AMAOTr']
+  - method: constrain associated reaction bounds to zero flux (lower = 0, upper = 0)
+- Essentiality threshold:
+  - essentiality_threshold = 0.01 1/hr (KO growth rate < 0.01 considered essential)
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — Optimization method specified by user
+- Knockout approach: Reaction-centered knockout by setting reaction bounds to zero
+- Additional optional analyses (pending user confirmation):
+  - Flux distributions for WT and KO (FBA solution flux vector)
+  - Flux Variability Analysis (FVA) on selected reactions (if requested)
+  - Gene-reaction checks (verify AMAOTr exists and is associated with b0774)
+- Suggested computational environment: Python with COBRApy (example script to be provided)
+- Solver: default (glpk) unless user specifies cplex/gurobi
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Final report sections <-> expected code outputs:
+  - WT growth rate (report: "WT_growth_rate") <- FBA objective value of WT model
+  - KO growth rate (report: "KO_growth_rate") <- FBA objective value after constraining AMAOTr to zero
+  - Essentiality call (report: "essential" / "non-essential") <- boolean: KO_growth_rate < essentiality_threshold
+  - Reaction existence & mapping check <- code will verify AMAOTr exists and is linked to gene b0774; if mismatch, code reports error
+  - Flux distributions (optional) <- FBA solution flux dictionaries saved as CSV
+  - Log file with optimization status and solver messages <- solver output
+- Expected result type: essentiality (binary), with numeric growth rates for WT and KO included
+- Notes on interpretation:
+  - If WT growth rate is near zero (model infeasible or biomass reaction not present), abort and report error — check biomass reaction name and model integrity.
+  - Temperature is metadata only — not used by FBA unless model includes temperature-dependent parameters (rare).
+  - If AMAOTr is part of multiple isoenzymes or alternative pathways, constraining AMAOTr may not reflect gene deletion if gene–reaction mapping uses GPR logic; code will check GPRs and warn.
+
+Suggested COBRApy script (example) — to run locally
+- Purpose: compute WT growth, perform reaction-constraining KO (AMAOTr = 0), compare growth rates, and declare essentiality.
+- The script will:
+  - Load model file (SBML or MATLAB format) — user must supply path to iAF1260 model file
+  - Check for presence of objective reaction "Ec_biomass_iAF1260_core_59p81M"; otherwise allow default
+  - Set exchange bounds EX_glc_e = -10, EX_o2_e = -20
+  - Run FBA (WT)
+  - Constrain AMAOTr bounds = 0, run FBA (KO)
+  - Compare KO growth to threshold 0.01 and output essential/non-essential
+  - Save numeric results to CSV
+
+Troubleshooting checklist (to include in final plan):
+- If the script raises exception that AMAOTr is not found, user should provide the correct reaction ID or allow the script to print candidate reaction IDs.
+- If the biomass reaction name is not found, confirm the biomass reaction in the model or supply the correct name or index.
+- If the model is infeasible under the specified uptake constraints, check medium definitions and whether model requires additional uptake reactions for essential ions.
+
+Status / Next steps:
+- Awaiting user confirmation on:
+  - Exact biomass reaction name (confirm "Ec_biomass_iAF1260_core_59p81M" is correct), or to use model default
+  - Solver preference (default glpk if not specified)
+  - Whether to include additional outputs (fluxes, FVA)
+- Once confirmed, I will provide:
+  - Final Markdown experimental plan (full) — including the COBRApy script and step-by-step run instructions
+  - Interpretation guidance and example expected outputs format (CSV snippet)
+
+--- End of SYSTEM CHECKLIST ---

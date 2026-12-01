@@ -1,0 +1,168 @@
+
+
+# Experimental Plan — Constraint-Based Analysis (E_coli_Core)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task classification (selected by user): Constraint-Based Analysis
+- Core Purpose: Analyze metabolic network under environmental/physiological constraints and determine how constraints affect flux distributions and objective (biomass) performance.
+- Key Applications relevant to this experiment:
+  - Consider environmental constraints (carbon, oxygen, minimal medium)
+  - Analyze trade-offs and impacts of nutrient limitation on growth and flux distribution
+  - Quantify constraint effects on metabolic objectives (growth rate, flux changes)
+- Typical outputs to be produced: constrained flux solutions, flux differences between baseline and stress, FVA ranges, pFBA parsimonious fluxes, growth rate comparisons
+- Use cases: Metabolic modeling, bioprocess optimization, physiological stress analysis
+
+## Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model chosen by user: E_coli_Core
+  - Validation: E_coli_Core is an approved model name from the valid models list.
+  - Organism: Escherichia coli K-12 MG1655
+- Rationale (user-supplied): Standard core model for E. coli; compact yet captures central metabolism and commonly used for educational and rapid constraint-based testing.
+- Advantages of E_coli_Core:
+  - Small, tractable network enabling fast FBA/FVA/pFBA runs and easy interpretability.
+  - Standard reaction and exchange IDs (EX_glc__D_e and EX_o2_e will be present as requested).
+  - Good for baseline studies and method development before scaling to larger reconstructions.
+
+## Section 3: Parameter Configuration (Required per user's corrections)
+- Model file to load:
+  - Model ID: E_coli_Core (use exact model name)
+- Exchange reaction IDs to verify and use:
+  - D-glucose: EX_glc__D_e
+  - Oxygen: EX_o2_e
+  - Ammonium: EX_nh4_e
+  - Inorganic phosphate: EX_pi_e
+  - Sulfate: EX_so4_e
+  - (Trace metals): user to confirm list of exchange IDs or accept default/wildcard; recommended to include common trace metal exchange IDs (e.g., EX_fe2_e, EX_mn2_e, EX_cu2_e, EX_zn2_e) if present in the model.
+- Uptake bounds (per Review Corrections; negative = uptake):
+  - EX_glc__D_e = -10 mmol/gDW/h (baseline)
+  - EX_o2_e = -20 mmol/gDW/h (baseline)
+- Minimal (M9-like) medium (baseline):
+  - Allow uptake of: EX_nh4_e, EX_pi_e, EX_so4_e, and trace metals
+  - Default bounds for these (baseline) — choose one per user confirmation:
+    - Option A (recommended permissive): set to -1000 mmol/gDW/h (if you want them effectively unlimited)
+    - Option B: set to specific reasonable values (please provide if desired)
+    - Option C: leave unbounded within model default (if model uses -1000 as default uptake)
+- GAM and NGAM:
+  - GAM = 59.81 (user-specified)
+  - NGAM = 8.39 (user-specified)
+  - Note: If E_coli_Core stores GAM/NGAM in model metadata, these will be overridden with the specified values (explicitly set before FBA).
+- Objective:
+  - Maximize Biomass_Ecoli_core (objective function ID: Biomass_Ecoli_core)
+- Baseline and test conditions:
+  - Baseline: 'multi_nutrient_optimal' — bounds as above (EX_glc__D_e = -10, EX_o2_e = -20, NH4/PI/SO4/trace metals allowed)
+  - Test: 'multi_nutrient_stress' — apply stress scenario(s) (user to confirm choice):
+    - Stress scenario 1 (carbon limitation): set EX_glc__D_e = -2.5 mmol/gDW/h
+    - Stress scenario 2 (combined uptake reduction): reduce all uptake bounds by 50% (i.e., multiply lower bounds for uptake reactions by 0.5; e.g., EX_glc__D_e baseline -10 -> stress -5; EX_o2_e -20 -> -10; and similarly for other allowed uptakes)
+- Solver and numerical settings:
+  - Solver: GLPK (default) — user can change to CPLEX/Gurobi if available for speed/precision.
+  - FVA tolerance: 1e-6
+  - FBA optimality tolerance: default GLPK tolerance (optionally specify if needed)
+- Logging / reproducibility:
+  - All reaction IDs and bounds used in each run will be recorded in run metadata (JSON) including model name, model version, date/time, solver and solver version, GAM/NGAM used, and explicit list of all changed bounds.
+  - Save metadata as run_metadata.json alongside results CSVs.
+
+## Section 4: The Experimental Algorithms (Optional but specified)
+- Algorithms to run (order and settings):
+  1. FBA (linear programming)
+     - Objective: maximize Biomass_Ecoli_core
+     - Runs: baseline and each test scenario
+  2. pFBA (parsimonious FBA)
+     - Secondary optimization to minimize total flux given biomass-optimal solution
+     - Runs: baseline and test scenarios
+  3. FVA (Flux Variability Analysis)
+     - Tolerance: 1e-6
+     - For reactions of interest (default: whole model), compute min/max fluxes at optimum (or allow +/- 1% biomass if desired)
+     - Runs: baseline and stress scenarios
+  4. (Optional) Reaction essentiality scan (single-gene or single-reaction knockouts) — not requested explicitly but can be added
+- Implementation notes:
+  - For pFBA, compute FBA optimum first, then minimize sum of absolute fluxes with biomass constrained to optimum value (or within 1% slack if robust comparison needed).
+  - For FVA, two options for biomass constraint: fix biomass to optimum, or allow biomass >= 99% of optimum — choose per user preference (default: fix to optimum).
+  - Use GLPK for LPs; if solver lacks fast FVA parallelization, consider switching to a commercial solver if many FVA runs are required.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report sections and mapping to outputs:
+  - Baseline growth rate
+    - Source: FBA objective value (baseline) -> growth_rates_table.csv (baseline row)
+  - Stress growth rate(s)
+    - Source: FBA objective values for stress scenario(s) -> growth_rates_table.csv (stress rows)
+  - Baseline flux distribution
+    - Source: FBA flux vector -> baseline_fluxes.csv (columns: reaction_id, flux_value)
+  - Stress flux distribution(s)
+    - Source: FBA flux vector(s) -> stress_fluxes.csv
+  - Flux difference
+    - Source: stress_fluxes.csv vs baseline_fluxes.csv -> flux_difference.csv (reaction_id, baseline_flux, stress_flux, delta, percent_change)
+  - FVA results
+    - Source: FVA min/max per reaction -> baseline_FVA.csv, stress_FVA.csv
+  - pFBA results
+    - Source: pFBA flux vectors -> baseline_pFBA.csv, stress_pFBA.csv
+  - Metadata and run reproducibility
+    - Source: run_metadata.json (model, bounds, solver, GAM/NGAM, run timestamps, seed)
+- Output filenames to be produced:
+  - baseline_fluxes.csv
+  - stress_fluxes.csv (one file per stress scenario if running multiple)
+  - flux_difference.csv
+  - growth_rates_table.csv
+  - baseline_FVA.csv
+  - stress_FVA.csv
+  - baseline_pFBA.csv
+  - stress_pFBA.csv
+  - run_metadata.json
+
+## Execution Steps (detailed run protocol)
+1. Load model E_coli_Core into COBRApy (or preferred toolbox). Verify that EX_glc__D_e and EX_o2_e exist; abort with error if not found.
+2. Set GAM = 59.81 and NGAM = 8.39 in model parameters (override model defaults if present; log change).
+3. Apply baseline bounds:
+   - EX_glc__D_e.lower_bound = -10
+   - EX_o2_e.lower_bound = -20
+   - Set EX_nh4_e.lower_bound, EX_pi_e.lower_bound, EX_so4_e.lower_bound to user-chosen values (recommended -1000 for permissive uptake)
+   - Set trace metal exchange lower bounds per user choice (recommended -1000)
+4. Set objective to maximize Biomass_Ecoli_core.
+5. Solve baseline FBA with GLPK; record:
+   - biomass_optimal_value
+   - flux vector -> save baseline_fluxes.csv
+6. Run baseline pFBA; save baseline_pFBA.csv
+7. Run baseline FVA (tolerance 1e-6); save baseline_FVA.csv
+8. For each stress scenario (per user selection):
+   - Create new model copy; apply stress modifications:
+     - Stress A (carbon limitation): EX_glc__D_e.lower_bound = -2.5
+     - Stress B (50% reduction): for each uptake reaction with negative lower_bound, multiply lower_bound by 0.5 (e.g., -10 -> -5). Define precisely the set of uptake reactions to scale: all exchange reactions with negative lower_bound in baseline and not explicitly blocked.
+   - Solve stress FBA; save stress_fluxes.csv (or stress_fluxes_<scenario>.csv)
+   - Run stress pFBA; save stress_pFBA.csv
+   - Run stress FVA; save stress_FVA.csv
+9. Post-processing:
+   - Compute flux_difference.csv: join baseline_fluxes.csv and stress_fluxes.csv (reaction, baseline_flux, stress_flux, delta = stress - baseline, percent_change)
+   - Populate growth_rates_table.csv (rows: condition, biomass_growth_rate)
+10. Save run_metadata.json with:
+   - model_name: "E_coli_Core"
+   - model_version (if available)
+   - date_time
+   - solver and version
+   - GAM and NGAM values used
+   - full list of reaction bounds changed and their values for each condition
+   - FVA tolerance and other numerical settings
+   - list of files produced
+11. Validation and logging:
+   - Confirm that exchange IDs EX_glc__D_e and EX_o2_e were present and set as requested.
+   - Log solver statuses and any infeasible/unbounded results.
+   - If FVA returns extremely large ranges indicating unbounded fluxes, log which reactions are unbounded and recommend tightening bounds.
+
+## Numerical and reproducibility defaults
+- Numerical tolerance: 1e-6 for FVA
+- Solver: GLPK (explicitly recorded)
+- Biomass constraint during FVA: fixed to optimum (unless user requests 99% slack)
+- Reaction bound defaults if unspecified: use model defaults; changed bounds will be explicitly logged and saved.
+
+## Files and deliverables (what I will produce for you)
+- Fully populated experimental checklist (this document)
+- Optional: Ready-to-run COBRApy script that implements steps 1–11, including metadata logging and CSV exports (I can generate this upon confirmation of stress scenario(s) and trace-metal bounds)
+- Expected output file names (as above) and example snippets of what each CSV looks like (if you want sample rows)
+- Instructions for running locally (requirements: Python, COBRApy, GLPK or other solver)
+
+## Notes on limitations
+- I cannot execute the calculations in this environment. I will, upon confirmation of the two clarifying items, produce the exact runnable code and the fully finalized checklist. You can run that code locally (or on an HPC) and obtain the requested CSV outputs. If you prefer, I can produce both a COBRApy script and an equivalent MATLAB/COBRA Toolbox script.
+
+--- End of SYSTEM CHECKLIST ---
+
+Next steps (please reply):
+- Confirm stress scenario choice (A: carbon_limitation - EX_glc__D_e = -2.5; B: combined 50% reduction; C: both).
+- Confirm trace metals bounds choice (i: unbounded/permissive -1000; ii: specific bounds you will supply; iii: leave as model defaults).
+Optional: If you want, I will also generate the exact COBRApy script that implements this plan (with comments and file-write steps) after you confirm.

@@ -1,0 +1,79 @@
+I don’t have access to run the iJO1366 model in your environment right now. Below I give a minimal, exact reproducible protocol (Python / cobrapy) you can run locally on your machine (it uses your provided ./downloads/iJO1366.mat), plus the decision rule and interpretation steps so you get an unambiguous essential / non‑essential call.
+
+1) Decision rule (how I will classify)
+- Compute wild‑type (WT) maximized biomass flux (v_WT).
+- Compute knockout (KO) biomass flux with gene b0333 removed (v_KO).
+- Relative growth = v_KO / v_WT.
+- Classification: essential if relative growth < 0.10 (i.e., KO <10% of WT). Non‑essential otherwise.
+(You can change the cutoff; 10% is a standard conservative choice. An absolute cutoff such as biomass < 0.01 h^-1 can also be used if desired.)
+
+2) Recommended environment / uptake settings
+- Minimal medium with glucose as sole carbon source.
+- Suggested exchange bounds (typical defaults for iJO1366 minimal aerobic glucose):
+  - EX_glc__D_e.lower = -10 (mmol/gDW/h)
+  - EX_o2_e.lower = -20 (mmol/gDW/h)
+- Ensure essential inorganic exchanges (NH4, Pi, SO4, H2O, CO2, H+) are open (model default usually already set).
+
+3) Exact cobrapy script to run locally
+(Paste into a Python session that has cobra installed.)
+
+from cobra.io import load_matlab_model
+from cobra.util.solver import linear_reaction_coefficients
+
+# 1. Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# 2. Set objective to the requested biomass reaction
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# 3. Set medium uptake bounds (adjust if your model already has defaults)
+model.reactions.EX_glc__D_e.lower = -10.0
+model.reactions.EX_o2_e.lower = -20.0
+
+# 4. (Optional) Ensure other minimal medium components are allowed (defaults usually OK)
+
+# 5. Wild‑type optimization
+wt_solution = model.optimize()
+v_WT = wt_solution.objective_value
+print('WT biomass:', v_WT)
+
+# 6. Confirm gene ID exists
+print('Model genes include b0333?', 'b0333' in [g.id for g in model.genes])
+
+# 7. Perform gene knockout (safe copy)
+from cobra import Model
+ko_model = model.copy()
+if 'b0333' not in [g.id for g in ko_model.genes]:
+    raise KeyError("Gene 'b0333' not found in model.genes. Check locus tag / ID mapping.")
+ko_model.genes.get_by_id('b0333').knock_out()
+
+# 8. Optimize KO model
+ko_solution = ko_model.optimize()
+v_KO = ko_solution.objective_value
+print('KO biomass (b0333):', v_KO)
+
+# 9. Compute relative growth and classification
+relative = (v_KO / v_WT) if (v_WT and v_WT > 0) else 0.0
+print('Relative growth (KO/WT):', relative)
+if relative < 0.10:
+    print('Classification: ESSENTIAL (relative growth < 10%)')
+else:
+    print('Classification: NON-ESSENTIAL (relative growth >= 10%)')
+
+4) Notes and troubleshooting
+- If the script errors with "gene not found", iJO1366 sometimes uses locus tags or gene synonyms. List genes to find the correct entry:
+  print([g.id for g in model.genes if '0333' in g.id or 'b0333' in g.name])
+- Some models encode genes as systematic locus tags (e.g., b0333) or as gene names (e.g., rbsK). If you’re unsure, search the model.genes list or map using model.genes.data / annotations.
+- If knockout removes only some reactions (due to complex GPR rules), consider using single_gene_deletion from cobra.flux_analysis for a robust systematic check.
+- If v_WT is zero (model infeasible under given medium), ensure medium/exchanges are correctly set.
+
+5) What I will report when you run it
+- WT biomass (numeric)
+- KO biomass for b0333 (numeric)
+- Relative growth (%)
+- Essentiality call (essential / non‑essential) using the 10% cutoff
+- Any warnings (gene not present in model, infeasible model, etc.)
+
+If you’d like, either:
+- run the small script above locally and paste the three outputs (WT biomass, KO biomass, relative growth) and I will interpret them and place them in context; or
+- give me permission to run the model in an environment where I can access ./downloads/iJO1366.mat and I will execute the analysis and return the numeric results plus interpretation.

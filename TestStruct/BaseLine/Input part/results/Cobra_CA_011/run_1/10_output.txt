@@ -1,0 +1,82 @@
+Summary (goal)
+- Compare E. coli core model growth and flux distribution under two glucose-uptake constraints:
+  - baseline (moderate glucose uptake) vs test (glucose-limited),
+  - aerobic, minimal medium,
+  - objective: maximize Biomass_Ecoli_core (FBA).
+- Determine effect of lowering glucose uptake on biomass flux, pathway usage and flux flexibility (constraint_effect).
+
+What I would run locally (exact commands to reproduce)
+1) Load model
+- model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+
+2) Identify exchange & objective reactions (example names commonly present)
+- glucose exchange: EX_glc__D_e
+- oxygen exchange: EX_o2_e
+- biomass: Biomass_Ecoli_core
+(If names differ in the loaded model, use model.reactions.list_attr('id') to find them.)
+
+3) Set medium / oxygen (aerobic)
+- Keep inorganic exchanges open (NH4, PO4, SO4, H2O, CO2, H+…); set other carbon sources to 0 if desired.
+- Set EX_o2_e lower_bound to a sufficiently permissive negative bound for aerobic conditions (e.g., -1000 or a large negative value) so O2 is not limiting.
+
+4) Define two conditions (examples shown; adjust numbers if you want different magnitudes)
+- Baseline (glucose_moderate): model.reactions.get_by_id('EX_glc__D_e').lower_bound = -X_baseline
+- Test (glucose_limited): model.reactions.get_by_id('EX_glc__D_e').lower_bound = -X_limited
+(Use two values where X_limited < X_baseline; e.g., X_baseline >> X_limited.)
+
+5) Run FBA for each condition
+- sol = model.optimize()
+- record sol.objective_value and sol.fluxes
+
+6) Complementary analyses
+- Flux Variability Analysis (FVA) at 100% and 99% of optimal biomass:
+  - fva(model, reaction_list, fraction_of_optimum=1.0) and fraction_of_optimum=0.99
+- Glucose uptake sweep:
+  - For a range of glucose bounds (e.g., 0.5 to X_baseline), set lower_bound and solve; record biomass vs glucose uptake to get growth-vs-substrate curve.
+- Compute difference in flux vectors: Δv = v_baseline − v_limited and rank by |Δv| to find most affected reactions.
+
+Expected qualitative outcomes and interpretation (constraint_effect)
+1) Biomass flux
+- Decreasing the maximal glucose uptake rate (glucose_moderate → glucose_limited) will reduce the maximal achievable biomass flux (growth rate). Direction: decrease.
+- Reason: less available carbon/energy limits precursor supply and ATP generation required for biomass synthesis.
+
+2) Flux distribution / pathway changes
+- Glycolysis: flux through upper and lower glycolysis reactions will drop in magnitude proportionally with decreased glucose influx.
+- TCA cycle / respiration: under aerobic conditions, a greater fraction of incoming carbon/flux tends to be routed into respiration (TCA + oxidative phosphorylation) when glucose is limited (cells use oxidative metabolism more efficiently). Thus relative TCA flux per glucose can increase even while absolute TCA flux may decrease.
+- Overflow metabolism (acetate secretion): under high glucose uptake aerobic conditions, E. coli often displays overflow (acetate excretion). When glucose uptake is limited, acetate secretion typically decreases or disappears (carbon is used more completely), so exchange flux for acetate will decline.
+- Anaplerotic/PEP-pyruvate branchpoints: relative flux through PEP carboxylase / PEP carboxykinase and pyruvate kinase may shift as the cell balances precursors and ATP/NADH needs.
+- Biosynthetic branchpoints: reactions providing precursors for amino acids, nucleotides will shrink in flux in proportion to lowered biomass demand.
+
+3) Flux variability / alternative routes
+- Under glucose limitation, some reactions may become more constrained (smaller feasible ranges) because carbon supply is the main limiting factor; however, for reactions not directly tied to carbon uptake there may be increased flexibility at suboptimal biomass levels (seen in FVA at 99%).
+- FVA will reveal which reactions have alternate pathways to support biomass; reactions in central carbon metabolism and branchpoints typically show largest changes in variability between conditions.
+
+4) Trade-offs and yields
+- Biomass per unit glucose (growth yield) often increases when glucose uptake is limited (cells use substrate more efficiently), so although absolute growth rate falls, carbon-use efficiency may improve.
+- The system exhibits a trade-off: higher growth rates at high glucose but lower yield (overflow), vs lower growth rates at low glucose but higher yield (complete oxidation).
+
+How to present quantitative results (recommended outputs)
+- Table: objective_value (biomass) for baseline and limited; percent change.
+- Top N reactions ranked by |Δv| with baseline and limited fluxes side-by-side.
+- FVA table for reactions of interest (min, max) at 100% and 99% optimal biomass.
+- Growth vs glucose uptake sweep plot or table (glucose bound vs biomass).
+- Short interpretative paragraph linking major flux changes to pathways (glycolysis, TCA, acetate secretion).
+
+Example of expected patterns (illustrative only — run the model to get exact numbers)
+- Biomass decreases when EX_glc__D_e is made more restrictive.
+- Absolute glycolytic fluxes decrease.
+- Acetate secretion flux (if positive under baseline) will be reduced or eliminated under glucose limitation.
+- TCA flux may proportionally be higher per glucose unit; absolute TCA flux likely lower than baseline but less decreased than glycolysis per unit glucose.
+- FVA at 100% optimal will show tight ranges for biomass-associated precursor reactions; at 99% some reactions will open alternative ranges.
+
+Mapping back to the experimental plan (interpretation)
+- The primary "constraint_effect" is a decreased maximal biomass production when glucose uptake is reduced — this confirms the plan's expectation that glucose limitation constrains achievable growth.
+- Pathway rerouting and reduced overflow metabolism explain a shift in flux distribution: the model will show decreased glycolytic and secretion fluxes and relatively greater reliance on respiration/TCA to extract more energy per carbon.
+- FVA and sweep analyses quantify robustness and trade-offs: how much biomass is sacrificed per unit glucose restriction, and which reactions/pathways become bottlenecks or flexible alternatives.
+
+Suggested next steps you can run now
+- Execute the commands above on your local copy of ./downloads/e_coli_core.mat to get numeric biomass values, flux tables and FVA ranges.
+- Share the numeric results (objective_values and top flux differences) and I will interpret them in detail and produce ranked reaction lists, plots and a concise biological interpretation tied to the model outputs.
+
+If you want, I can:
+- Provide a ready-to-run Python script (COBRApy) that implements the two-condition FBA, FVA and glucose sweep and saves results as CSVs.

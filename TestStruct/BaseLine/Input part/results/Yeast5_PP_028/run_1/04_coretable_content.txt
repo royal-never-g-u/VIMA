@@ -1,0 +1,68 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key user-specified goal: Determine whether Saccharomyces cerevisiae BY4741 can grow (produce biomass) on minimal medium with glucose, aerobic conditions, and no ergosterol, with a knockout of gene YLR262C.
+  - Typical outputs expected: predicted growth phenotype (growth / no growth), biomass flux value, condition-specific flux distribution (optional)
+
+Notes / Pending confirmations:
+- Confirmed task type: Phenotype Prediction (user-specified)
+- If any other classification is desired, specify now (e.g., also run Gene Knockout Analysis)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- User requested model: Yeast5
+  - Status: NOT SUPPORTED (Yeast5 is not in supported model list)
+- Suggested alternative model: iMM904 (Saccharomyces cerevisiae)
+  - Rationale / advantages:
+    * iMM904 is a widely used, curated genome-scale metabolic model for S. cerevisiae that is compatible with COBRApy/BiGG automatic download.
+    * Suitable for phenotype prediction with FBA and for single-gene knockout simulations.
+- Action required from user:
+  - Confirm use of iMM904 as a substitute for Yeast5 OR provide an approved supported model from the list.
+
+Supported model list (for reference):
+E_coli_Core, Recon1, Recon3D, iAF1260, iCN900, iAF692, iAF987, iCHOv1, iEK1008, iHN637, iIT341, iJN678, iJN746, iJO1366, iJR904, iLJ478, iML1515, iMM904, iND750, iNJ661, iPC815, iRC1080, iSB619, iSynCJ816, iYL1228, iYO844
+
+Section 3: Parameter Configuration (Optional — fill when confirmed)
+- Organism / strain: Saccharomyces cerevisiae BY4741 (user-specified)
+- Medium type: minimal (user-specified)
+- Carbon source: glucose (user-specified)
+- Oxygen availability: aerobic (user-specified)
+- Temperature: 30°C (user-specified; not directly used in standard FBA unless GAM/NGAM changed)
+- Ergosterol supplementation: False (minimal medium lacking ergosterol) => plan: set ergosterol exchange uptake = 0 (if ergosterol exchange exists in selected model)
+- Proposed default uptake bounds (pending confirmation):
+  - Glucose uptake: -10 mmol/gDW/h (recommended default)
+  - Oxygen uptake: -20 mmol/gDW/h (recommended default for aerobic)
+- Maintenance energy:
+  - GAM / NGAM: use model defaults unless user requests changes
+- Gene knockout to simulate:
+  - YLR262C (user-specified) — will check mapping in chosen model and apply single-gene knockout (i.e., remove associated reactions via COBRApy's single_gene_deletion or manual gene_reaction deletions)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA) — user specified
+- Objective: maximize biomass production — user specified
+- Objective function name provided by user: BIOMASS_SC5_notrace (model-specific)
+  - Plan: map to chosen model’s native biomass reaction (use model.objective = model.reactions.get_by_id(<biomass_id>))
+- Optional additional analyses (offer): Flux Variability Analysis (FVA) to check alternative fluxes, or robustness/threshold sweeps for oxygen/glucose.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections planned:
+  - Predicted biomass flux (numeric) — corresponds to model.solution.objective_value after FBA
+  - Growth phenotype (binary) — corresponds to biomass flux compared to threshold (proposed default 1e-6)
+  - Effect of YLR262C knockout — compare wild-type biomass to knockout biomass and report fold-change / % reduction
+  - If requested: flux distribution (top active reactions), list of dead-end metabolites or blocked reactions under conditions
+- Decision rule (pending confirmation):
+  - Growth if biomass flux >= threshold (default 1e-6 mmol/gDW/h). Confirm if you want a different threshold.
+
+Next steps (what I will do after your confirmations)
+1. If you confirm iMM904 (and the parameter defaults or provide your preferred numeric bounds), I will:
+   - Produce the full COBRApy script to:
+     a) download/load iMM904 via cobra.io.load_model('iMM904')
+     b) set exchange reaction bounds for glucose, oxygen, and ergosterol
+     c) set the biomass reaction as objective and run FBA (wild-type)
+     d) simulate YLR262C knockout and run FBA
+     e) report biomass fluxes and classify growth/no growth
+   - Provide interpretation guidance for the results and explain any mapping issues encountered (e.g., if YLR262C not present or if biomass reaction name differs).
+2. If you do not accept iMM904, pick a supported model from the list, or acknowledge that I cannot proceed with Yeast5.
+
+Please respond with confirmations/edits to the items marked "pending confirmation" so I can finalize the experimental plan and supply the runnable COBRApy commands and expected interpretation.

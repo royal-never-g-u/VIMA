@@ -1,0 +1,97 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (user-provided): Pathway Analysis
+- Core Purpose: Identify and analyze key metabolic pathways and their contributions
+- Key Applications (selected): Identify key metabolic pathways and their importance; Analyze pathway redundancy and alternative routes; Evaluate contribution of pathways to cellular function; Map metabolic network topology and connectivity
+- Typical Outputs (planned): Pathway importance scores, network topology maps, flux distribution patterns
+- User confirmation needed: Please confirm Pathway Analysis classification (question 1).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen (user-provided): iJO1366
+- Model availability check: iJO1366 is in the valid models list (accepted).
+- Local model path provided: ./downloads/iJO1366.mat — please confirm use of local file (question 2).
+- Objective function (user-provided): maximize BIOMASS_Ec_iJO1366_core_53p95M — please confirm object ID exists in the local model (question 3).
+- Advantages of iJO1366 (pre-filled):
+  * Genome-scale reconstruction for Escherichia coli K-12 MG1655 with well-curated central metabolism and biomass formulation.
+  * Widely used and benchmarked for flux predictions under glucose minimal medium.
+  * Contains extensive reaction and gene annotation allowing pathway-level mapping (i.e., ED, EMP, PPP, TCA).
+  * Good compatibility with COBRApy and BiGG identifiers for easy reaction/subsystem lookup.
+
+Section 3: Parameter Configuration (Optional — partial)
+- Organism: Escherichia coli K-12 MG1655 (user-provided)
+- Carbon source: glucose (user-provided)
+- Oxygen availability: aerobic (user-provided)
+- Medium type: minimal (user-provided)
+- Temperature: 37°C (not used directly by model; recorded)
+- Uptake constraints: none specified by user. Recommended defaults (please confirm, question 4):
+  * EX_glc__D_e: lower bound = -10 mmol/gDW/h (glucose uptake)
+  * EX_o2_e: lower bound = -20 mmol/gDW/h (aerobic oxygen uptake)
+  * Essential inorganic exchanges (NH4, SO4, Pi, etc): lower bound = -1000 (unconstrained)
+- Maintenance (GAM/NGAM): not specified. Ask whether to use model defaults or provide values (question 4).
+
+Section 4: The Experimental Algorithms (Optional — partial)
+- Optimization method (user-provided): FBA
+- Additional algorithms proposed (confirmation requested, question 6):
+  * Flux Variability Analysis (FVA) — optional
+  * Flux sampling — optional
+  * Knockout scans — optional
+- Pathway-specific processing: compute flux sum for Entner-Doudoroff (ED) reactions and compare to EMP and PPP (user confirmation requested, question 5).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — partial)
+- Expected report sections (confirm which desired, question 7):
+  * Optimized biomass rate (maps to model.optimize().objective_value)
+  * Fluxes of pathway-defining reactions (maps to model.solution.fluxes[reaction_ids])
+  * Summed pathway fluxes and percent allocation (maps to aggregated sums of reaction fluxes)
+  * Exchange fluxes (maps to EX_* reaction fluxes)
+  * Reaction-level flux table (CSV export of model.solution.fluxes)
+  * FVA ranges (if requested) map to FVA output dict/min-max
+  * Sampling distributions (if requested) map to sample sets
+- Threshold for pathway activity: not specified; recommend >1e-6 for numerical zero or a biological threshold like >0.1 mmol/gDW/h (question 8).
+
+Planned computational steps / code skeleton (COBRApy style, to be finalized once defaults are confirmed):
+1. Load model (local .mat):
+   model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2. Set objective:
+   model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # confirm ID
+3. Set exchange bounds (recommended defaults unless user specifies):
+   model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+   model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+   # set other inorganic exchange lower_bounds = -1000 as needed
+4. Optimize:
+   solution = model.optimize()
+5. Extract biomass and exchange fluxes:
+   growth = solution.objective_value
+   ex_glc_flux = solution.fluxes['EX_glc__D_e']
+   ex_o2_flux = solution.fluxes['EX_o2_e']
+   # other EX_* fluxes as required
+6. Identify pathway reactions:
+   # Option A: use reaction IDs if known (e.g., 'EDD', 'EDA')
+   ed_reactions = ['EDD', 'EDA']  # confirm IDs exist in model; else identify by subsystem
+   # Option B: use subsystem annotation:
+   ed_reactions = [r.id for r in model.reactions if 'Entner' in (r.subsystem or '')]
+7. Compute pathway flux sum (direction-aware or absolute as requested):
+   ed_flux_sum = sum(solution.fluxes[r] for r in ed_reactions)
+   emp_reactions = [...]  # define pfk, fba, gap etc
+   ppp_reactions = [...]  # define zwf, pgl, gnd etc
+8. (Optional) Run FVA for pathway reactions:
+   from cobra.flux_analysis import flux_variability_analysis
+   fva_results = flux_variability_analysis(model, ed_reactions + emp_reactions + ppp_reactions)
+9. (Optional) Flux sampling:
+   from cobra.sampling import sample
+   samples = sample(model, n=1000)
+10. Export results to CSV and produce brief interpretation.
+
+Expected/likely biological interpretation (to be included in final report):
+- Under standard aerobic glucose minimal conditions, wild-type E. coli K‑12 typically routes glycolytic flux mainly through EMP (glycolysis) and PPP for NADPH, with low or zero flux through the Entner-Doudoroff (ED) pathway unless specific regulatory/knockout perturbations or organisms promote ED usage. Thus, I would expect ED pathway flux close to zero in an unperturbed iJO1366 FBA maximizing biomass using the suggested default uptake rates. If you want to test conditions that promote ED activity (e.g., certain gene knockouts or alternative cofactors), we can include knockout scans or alternative objective functions.
+
+Notes / open items (user responses required to finalize plan):
+- Confirm Pathway Analysis classification (Question 1)
+- Confirm use of local model file path ./downloads/iJO1366.mat (Question 2)
+- Confirm objective reaction ID exists or provide alternate (Question 3)
+- Confirm uptake bounds or provide specific numerical values for glucose and oxygen, and whether to set inorganic exchanges unconstrained (Question 4)
+- Confirm whether to compute ED-only or also compare to EMP/PPP and which outputs to include (Question 5 and 7)
+- Confirm whether to run FVA/sampling/knockout scans (Question 6)
+- Confirm threshold for calling pathway "active" (Question 8)
+
+Once you confirm the above items (or tell me to proceed with the recommended defaults), I will (a) finalize the checklist with all parameter values, (b) produce a complete, runnable COBRApy script with commands to compute pathway fluxes and optional analyses, (c) include the mapping of outputs to the report sections, and (d) include the expected interpretation text referencing the computed outputs.

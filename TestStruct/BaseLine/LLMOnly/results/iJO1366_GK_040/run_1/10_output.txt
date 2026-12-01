@@ -1,0 +1,61 @@
+Short answer
+- I cannot run code or open the local .mat file from here. I can, however, give you an exact, minimal COBRApy workflow to run the single-gene knockout (b4014) on your local copy of iJO1366, and the objective criteria to call the gene essential vs non-essential. Run the commands below and paste the numeric results if you want me to interpret them.
+
+Recommended procedure (COBRApy; run locally)
+
+1) Load model and set objective
+- Make sure you have cobra installed (cobra >= 0.14). Then run:
+
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+
+# load the MATLAB .mat model file you mentioned
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# set the biomass objective
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+2) Define the aerobic minimal glucose medium (typical bounds; adjust if you use different units)
+# set D-glucose uptake (EX_glc__D_e) and oxygen uptake (EX_o2_e)
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   # -10 mmol/gDW/hr
+model.reactions.get_by_id('EX_o2_e').lower_bound  = -20.0   # ample O2 for aerobic
+
+# (optional) ensure common inorganic salts are available (usually already open in iJO1366)
+# e.g. EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e etc. — keep defaults if model already minimal
+
+3) Compute wild-type (WT) growth
+wt_solution = model.optimize()
+print("WT growth (mmol/gDW/hr):", wt_solution.objective_value)
+
+4) Perform the gene knockout and re-optimize
+# single gene deletion helper (handles GPRs)
+res = single_gene_deletion(model, ['b4014'], method='fba')
+print(res)   # includes growth after knockout
+
+# or do with context manager:
+with model:
+    model.genes.get_by_id('b4014').knock_out()
+    ko_solution = model.optimize()
+    print("KO growth:", ko_solution.objective_value)
+
+5) Decide essentiality
+- Let WT = wild-type growth rate, KO = knockout growth rate.
+- Two commonly used binary rules:
+  - Strict: if KO < 1e-6 (practically zero) → essential; otherwise non-essential.
+  - Biological threshold: if KO / WT < 0.05 (i.e., <5% of WT) → essential (severe growth defect). You can also use 10% or 1% depending on your standard.
+- Report both absolute KO growth and KO/WT ratio.
+
+Example of interpretation
+- If WT = 0.88 and KO = 0.00 → b4014 is essential (KO growth practically zero).
+- If WT = 0.88 and KO = 0.70 → b4014 is non-essential (KO retains ~80% growth).
+- If WT = 0.88 and KO = 0.03 (ratio ≈ 3.4%) → considered essential by the <5% rule (severe growth defect).
+
+Notes and caveats
+- iJO1366 uses locus tags (b####). Ensure 'b4014' matches a gene in the model (model.genes.by_id or list(model.genes) can confirm).
+- Uptake bounds chosen above are typical; different glucose or O2 uptake rates change growth rates and can change essentiality classification for borderline cases.
+- Some genes participate in isozymes or multifunctional enzymes; COBRA GPR logic will be respected by single_gene_deletion.
+- If you want me to run the analysis and give the definitive essential/non-essential call, either run the code above and paste the WT and KO objective values here, or grant access to run the model file.
+
+If you want, I can also:
+- Provide a one-shot script that prints the result and applies several essentiality thresholds (0, 1%, 5%, 10%).
+- Help interpret the biological function of b4014 once you share the KO growth numbers or confirm the gene identity.

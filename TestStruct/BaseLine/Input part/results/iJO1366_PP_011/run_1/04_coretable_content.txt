@@ -1,0 +1,59 @@
+# Experimental Plan — Filled Form (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Phenotype Prediction
+- Core Purpose: Predict cell phenotype (growth vs no-growth) of Escherichia coli K-12 MG1655 under specified environmental conditions.
+- Key Applications (relevant): Analyze the effect of nutrient availability (2ddglcn[e]) and oxygen (aerobic) on growth; predict biomass production capability.
+- Typical Outputs: Predicted growth rate (biomass flux), condition-specific flux distribution (if requested), binary growth phenotype (grow / no-grow).
+- Confirmation needed from user: Accept the Phenotype Prediction classification? (Assumed yes based on request.)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: iJO1366
+- Model availability check: iJO1366 is in the validated model list — accepted.
+- Local file path suggested by user: ./downloads/iJO1366.mat (confirm use)
+- Rationale for selecting iJO1366 (articulated advantages):
+  - iJO1366 is a well-curated genome-scale metabolic model for Escherichia coli K-12 MG1655, widely used as a reference model.
+  - Contains detailed gene–reaction associations enabling genotype→phenotype mapping.
+  - Comprehensive central metabolism and bacterium-specific pathways suitable for phenotype prediction and flux simulations.
+  - Compatible with COBRApy and BiGG conventions; includes a biomass reaction appropriate for growth predictions (BIOMASS_Ec_iJO1366_core_53p95M).
+- If user had named an unsupported model: (not applicable — iJO1366 supported).
+
+Section 3: Parameter Configuration (Optional — filled with proposed defaults)
+- Temperature: 37°C (not directly used in steady-state FBA; recorded for provenance).
+- Medium type: minimal (user-specified).
+- Carbon source: 2ddglcn[e] (user-specified).
+- Uptake Constraints (user did not specify explicit numeric bounds). Proposed default parameterization to run FBA:
+  - Carbon source exchange (EX_2ddglcn_e or model-identified ID for 2ddglcn[e]) lower_bound = -10 mmol/gDW/h (allow uptake), upper_bound = 1000.
+  - Oxygen exchange (EX_o2_e) lower_bound = -20 mmol/gDW/h (aerobic), upper_bound = 1000.
+  - Minimal medium inorganics: allow uptake for essential ions/compounds (if present in model) with large negative bounds, e.g.:
+    - EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_h_e, EX_h2o_e, EX_mg2_e, EX_ca2_e set to -1000 (if present).
+  - Close all other carbon source exchange reactions (set lower_bound = 0) to enforce minimal medium except for the specified carbon.
+  - Growth-associated maintenance (GAM) / NGAM: use model default values included in iJO1366.
+- Objective function: BIOMASS_Ec_iJO1366_core_53p95M (user-specified).
+- Optimization method: Flux Balance Analysis (FBA) — maximize biomass production.
+- Growth threshold for classification: objective_value > 1e-6 h^-1 indicates growth.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — linear programming solve to maximize biomass objective.
+- Optional/Recommended complementary analyses:
+  - Flux Variability Analysis (FVA) to inspect alternative flux ranges for key reactions.
+  - Optional single gene / reaction deletions if you want to probe essentiality under this condition.
+  - Gap-filling suggestions if no growth: search for missing transporters or allow transporter uptake, or perform model gap-filling.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: "Predicted growth rate"
+  - Corresponding code output: solution.objective_value from model.optimize()
+  - Interpretation: >1e-6 = growth; else no growth.
+- Report section: "Exchange fluxes and medium summary"
+  - Corresponding code outputs: fluxes for exchange reactions (e.g., EX_2ddglcn_e, EX_o2_e).
+- Report section: "Key internal fluxes (central metabolism, biomass precursors)"
+  - Corresponding code outputs: flux vector subset (e.g., glycolysis, TCA, PPP reactions).
+- Report section: "If no growth — diagnostic steps"
+  - Corresponding code outputs: zero biomass; candidate reactions with zero flux; blocked metabolites; suggestion to gap-fill or relax transport bounds.
+
+Notes / Next steps pending user confirmation:
+- Confirm use of local file at ./downloads/iJO1366.mat.
+- Confirm default uptake bounds (EX_2ddglcn_e = -10, EX_o2_e = -20) or provide custom values.
+- Confirm acceptance of growth threshold and output format.
+
+When you confirm, I will produce the final runnable COBRApy script and a compact interpretation guide you can run locally and paste results here for further interpretation.

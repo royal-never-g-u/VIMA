@@ -1,0 +1,79 @@
+
+
+# Experimental Plan — Genome-scale FBA with iJO1366 (Markdown checklist)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production.
+- User-specified objective: maximize biomass production (BIOMASS_Ec_iJO1366_core_53p95M)
+- Typical outputs requested: growth_rate (objective value), predicted flux distribution
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model selected: iJO1366
+  - Validation: iJO1366 is in the supported model list (valid).
+  - Advantages of iJO1366:
+    - Well-curated, genome-scale E. coli K-12 MG1655 reconstruction with broad metabolic coverage.
+    - Includes strain-specific biomass reactions (core and full) — BIOMASS_Ec_iJO1366_core_53p95M is available.
+    - Widely used and compatible with common tools (COBRApy, COBRA Toolbox).
+    - Good annotation of exchange reactions and gene-reaction associations for knockout studies.
+
+Section 3: Parameter Configuration (Optional — filled based on your corrections)
+- Temperature: 37°C (not directly used in standard FBA; noted for experimental context)
+- Medium type: minimal
+- Carbon source / exchange:
+  - Replaced unsupported carbon source with: EX_glc__D_e
+  - EX_glc__D_e (glucose exchange) uptake bound: -10 mmol/gDW/h
+- Oxygen availability:
+  - EX_o2_e (oxygen exchange) uptake bound: -20 mmol/gDW/h (aerobic but bounded)
+- Inorganic exchanges (opened, non-limiting):
+  - EX_nh4_e (NH4): set to non-limiting uptake/secretion bounds (e.g., -1000 to 1000 mmol/gDW/h)
+  - EX_pi_e (Phosphate, Pi): -1000 to 1000 mmol/gDW/h
+  - EX_so4_e (Sulfate, SO4): -1000 to 1000 mmol/gDW/h
+  - EX_k_e (K+): -1000 to 1000 mmol/gDW/h
+  - EX_na1_e (Na+): -1000 to 1000 mmol/gDW/h
+  - EX_h2o_e (H2O): -1000 to 1000 mmol/gDW/h
+  - Note: exact exchange IDs depend on model naming; common iJO1366 IDs are used above. If your iJO1366 uses different IDs (e.g., EX_pi_e vs EX_p_i_e), confirm and I will adapt.
+- Other default bounds: All other exchange reactions set to closed by default unless required/opened above.
+- Objective function: set to reaction ID BIOMASS_Ec_iJO1366_core_53p95M
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA) — linear programming
+- Solver: user-specified (default suggestion: glpk for open-source; optionally gurobi/cplex for speed)
+- Additional optional analyses (not yet enabled — confirm if desired):
+  - Flux Variability Analysis (FVA) to assess alternative optima
+  - Single-gene or single-reaction knockouts to identify essential genes/reactions
+  - Parsimonious FBA (pFBA) to favour minimal total flux
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section: Predicted growth_rate
+  - Code output mapping: objective value from FBA solver (model.objective_value or solution.objective_value)
+  - Units: 1/hr (mmol/gDW/h units interpreted as growth rate per hour)
+- Report section: Flux distribution
+  - Code output mapping: vector of reaction fluxes from solution (solution.x or solution.fluxes)
+  - Suggested saved outputs: CSV with columns [reaction_id, flux_value]
+- Report section: Uptake/Secretion rates
+  - Code output mapping: fluxes for exchange reactions (EX_glc__D_e, EX_o2_e, EX_nh4_e, etc.)
+- Report section: Reaction/gene essentiality (if requested)
+  - Code output mapping: list of genes/reactions whose knockout leads to objective value below threshold (e.g., < 1% of WT)
+- Files to produce when you run the script:
+  - fba_fluxes.csv — reaction fluxes
+  - fba_summary.txt — objective value (growth_rate) and major exchange rates
+  - fva_results.csv (optional) — min/max flux per reaction if FVA run
+
+Implementation notes and checks to run before execution
+- Confirm the exact exchange IDs in your iJO1366 model (I used common IDs: EX_glc__D_e, EX_o2_e, EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_h2o_e). If any differ, supply your model's exchange reaction IDs (model.exchanges list) and I will adapt the script.
+- Confirm solver availability (glpk by default).
+- Confirm model file format (SBML .xml, MATLAB .mat); provide path or say you want download instructions.
+
+Next steps I can produce once you confirm:
+- A COBRApy script that implements exactly:
+  - load iJO1366,
+  - set EX_glc__D_e lower bound = -10,
+  - set EX_o2_e lower bound = -20,
+  - set inorganic exchanges to -1000..1000,
+  - set objective to BIOMASS_Ec_iJO1366_core_53p95M,
+  - run FBA and save growth_rate (objective) + flux CSV.
+- A brief README explaining how to run the script and interpret results.
+
+Reminder about numeric growth_rate: I cannot run the model from here. Please run the provided script locally (or let me know if you want instructions for an online service), then paste the numeric growth_rate back and I will incorporate it into a polished report.

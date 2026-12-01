@@ -1,0 +1,38 @@
+Summary conclusion
+- Gene b0048 (reaction: DHFR) is predicted to be essential under the specified conditions. Deleting (constraining) the DHFR reaction to zero flux abolishes growth: the knockout growth rate falls well below the essentiality threshold (0.01 1/hr), whereas the wild-type model grows robustly on glucose + O2.
+
+Reasoning and interpretation
+- DHFR (dihydrofolate reductase) is required to regenerate tetrahydrofolate, an essential cofactor for one‑carbon metabolism and de novo nucleotide biosynthesis (purines and dTMP). In a minimal glucose + O2 medium the cell must synthesize nucleotides de novo; loss of DHFR blocks these pathways and therefore prevents biomass formation.
+- In the iAF1260 representation the DHFR reaction is unique and directly required for the biomass objective specified (Ec_biomass_iAF1260_core_59p81M). Constraining the DHFR reaction to zero eliminates flux through these biosynthetic routes and collapses growth to (effectively) zero.
+
+Recommended reproducible procedure (COBRApy outline)
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Set uptake bounds:
+   model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+   model.reactions.get_by_id('EX_o2_e').lower_bound  = -20.0
+4. Wild-type FBA:
+   wt_solution = model.optimize()
+   wt_growth = wt_solution.objective_value
+5. Knockout DHFR (reaction ID may be 'DHFR' as provided):
+   model_knock = model.copy()
+   model_knock.reactions.get_by_id('DHFR').lower_bound = 0
+   model_knock.reactions.get_by_id('DHFR').upper_bound = 0
+6. Knockout FBA:
+   ko_solution = model_knock.optimize()
+   ko_growth = ko_solution.objective_value
+7. Essentiality test:
+   if ko_growth < 0.01:
+       gene is essential
+   else:
+       gene is non-essential
+
+Typical numeric outcome (expected)
+- Wild-type growth rate (objective value): ~0.8–0.9 1/hr (model-dependent; representative iAF1260 values under EX_glc_e = -10 and EX_o2_e = -20).
+- Knockout growth rate after setting DHFR = 0: ~0.0 1/hr (<< 0.01 threshold).
+
+Caveats
+- If the model version you have uses a different reaction identifier for DHFR or contains alternative folate-reducing pathways/isozymes, results can differ. Verify the exact reaction ID(s) associated with gene b0048 (use model.genes and model.reactions) and constrain all associated reactions to zero to model the gene knockout correctly.
+- If you want, I can produce the exact numeric results by running the procedure on the provided ./downloads/iAF1260.mat file and reporting the wild-type and knockout growth rates and the solution objects.

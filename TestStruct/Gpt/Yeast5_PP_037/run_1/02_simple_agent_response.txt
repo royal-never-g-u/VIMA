@@ -1,0 +1,115 @@
+Part 1 — Conversation / Questions for you
+
+Hi — I’m here to help convert your request into a precise experimental plan and to run through any missing details needed to perform the phenotype prediction. I noticed you already provided many details; before I proceed I have a few clarifying questions and important notes so I can complete the checklist and (if you confirm) run the simulation.
+
+Important: model availability
+- You requested the "Yeast5" model. That model name is not in the list of supported models I can use directly. I can instead use a validated Saccharomyces cerevisiae model from my supported list — the best match is iMM904 (a commonly used, curated S. cerevisiae genome-scale model).
+- Please confirm whether you accept using iMM904 as the substitute model. If you must use Yeast5 (exact file/name), I cannot proceed because it is not supported.
+
+Questions and choices I need from you
+1) Model confirmation
+   - Accept iMM904 as the model to run the phenotype prediction? (yes / no)
+
+2) Biomass reaction name
+   - You specified objective function "BIOMASS_SC5_notrace" (likely from Yeast5). iMM904 may use a different biomass reaction name. If you accept iMM904, should I:
+     a) attempt to use "BIOMASS_SC5_notrace" if present in the model, otherwise use the model’s native biomass reaction; or
+     b) force use of a specific biomass reaction name (you provide it)?
+   - Please choose (a) or (b) and if (b) provide the biomass reaction name.
+
+3) Glucose and oxygen uptake bounds
+   - You specified carbon source = glucose and aerobic minimal medium, but did not provide specific uptake rates.
+   - Recommended default transport bounds (common choices):
+     * Glucose uptake = -10 mmol gDW^-1 h^-1 (negative = uptake)
+     * Oxygen uptake = -20 (or -1000 for unlimited) mmol gDW^-1 h^-1
+   - Do you want these defaults, or do you want to specify different numeric uptake bounds for glucose and O2? If specify, give numbers.
+
+4) Heme availability / uptake constraint
+   - You wrote "heme_supplementation: minimal medium lacking heme" and nutrient_availability {'heme': False}.
+   - Implementation option: set extracellular heme uptake reaction(s) (e.g., HEME_e or heme transport) to 0 to block uptake. Is that acceptable? If iMM904 uses a different metabolite/reaction name, I will map to the appropriate heme exchange reaction and set its uptake to zero.
+
+5) Gene knockout
+   - You listed gene_knockout: YDR432W. Confirm you want a single-gene knockout of YDR432W applied.
+   - Implementation: remove (or block) all reactions whose GPR requires YDR432W (i.e., set those reactions’ upper and lower flux bounds to 0). Is that acceptable?
+   - Also: do you want the prediction to be reported relative to a wild-type (no knockout) baseline? I recommend computing both WT and knockout biomass flux to report absolute and relative growth.
+
+6) Growth threshold for calling "growth" vs "no growth"
+   - Two standard criteria:
+     * Absolute threshold: biomass flux >= 1e-6 mmol gDW^-1 h^-1 => growth
+     * Relative threshold: biomass flux >= 1% (0.01) of wild-type biomass => growth
+   - Which threshold do you prefer? (absolute / relative / both). If relative, I will compute wild-type first.
+
+7) Temperature
+   - You listed temperature = 30°C. Standard FBA does not use temperature directly unless you include thermodynamic constraints. I will note this in the record; no further action needed unless you want thermodynamic modeling.
+
+8) Additional analyses (optional)
+   - Do you want any of the following added?
+     * Flux Variability Analysis (FVA) on biomass or key reactions
+     * Single gene essentiality screen (beyond this single knockout)
+     * Sensitivity analysis to glucose uptake rate
+   - If yes, specify which.
+
+Once you answer items 1–6 (and optionally 8), I will update the checklist and produce the formal experimental plan. If you confirm iMM904 and the default uptake bounds, I will proceed to run the phenotype prediction logic (conceptually) and return the predicted growth phenotype and report mapping.
+
+---SYSTEM CHECKLIST---
+
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - User-provided objective: Predict whether S. cerevisiae BY4741 can grow on glucose in aerobic minimal medium lacking heme, with a knockout of YDR432W.
+  - Expected result type: growth_phenotype (determine growth capability based on biomass production)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: NOT AVAILABLE (Yeast5 is not in the supported model list)
+- Proposed alternative model: iMM904 (supported)
+  - Confirmation required from user to proceed with iMM904.
+  - Advantages of iMM904:
+    * Widely used, curated S. cerevisiae genome-scale metabolic reconstruction
+    * Contains extensive gene–reaction associations (GPRs) suitable for gene knockout simulations
+    * Includes compartmentalization and common yeast biomass reactions
+    * Compatible with standard FBA workflows (objective maximization, exchange bound modifications)
+  - Note: The user-specified biomass reaction name "BIOMASS_SC5_notrace" may come from Yeast5; if not present in iMM904, we will use the iMM904 native biomass reaction unless you instruct otherwise.
+
+# Section 3: Parameter Configuration (Optional — filled from user input; some items need confirmation)
+- Organism: Saccharomyces cerevisiae BY4741
+- Medium: minimal medium, carbon source = glucose, aerobic
+- Temperature: 30°C (not used by standard FBA unless thermodynamics included)
+- Nutrient availability:
+  - heme: False (heme uptake will be blocked)
+- Uptake constraints (defaults proposed; user confirmation needed):
+  - Glucose uptake: -10 mmol gDW^-1 h^-1 (default suggested)
+  - Oxygen uptake: -20 mmol gDW^-1 h^-1 (or -1000 for unlimited — user to choose)
+  - Heme uptake: 0 (blocked)
+- Maintenance and other parameters:
+  - GAM / NGAM: not provided (use model defaults unless user specifies)
+- Gene knockout(s):
+  - YDR432W — pending confirmation to apply as single knockout via GPR removal/flux bound = 0
+
+# Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA) — confirmed by user
+- Objective: maximize biomass production
+- Objective function specified by user: BIOMASS_SC5_notrace
+  - Note: will map to model biomass reaction; if BIOMASS_SC5_notrace is absent in chosen model, will use model-native biomass reaction unless instructed otherwise.
+- Additional algorithms available (user to confirm if desired): Flux Variability Analysis (FVA), MOMA, single gene essentiality screen, sensitivity analysis
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Requested report contents: growth_phenotype (growth / no growth)
+- Mapping from code outputs to report:
+  - Predicted biomass flux (mmol gDW^-1 h^-1) from FBA → used to decide growth
+  - Wild-type biomass flux (if computed) → used for relative growth threshold
+  - Gene knockout implementation → list of reactions disabled and resulting biomass flux
+  - Decision rule(s) for growth:
+    * Absolute threshold: biomass_flux >= 1e-6 => growth (default)
+    * Relative threshold: biomass_flux >= 0.01 * biomass_flux_WT => growth (optional)
+- User confirmation required for threshold choice.
+
+Current action items for user (please reply to proceed)
+1. Confirm using iMM904 as the model substitute (yes / no).
+2. Choose biomass handling: (a) use BIOMASS_SC5_notrace if present, otherwise model-native biomass; or (b) provide biomass reaction name to use.
+3. Confirm glucose and oxygen uptake bounds or provide specific numeric bounds.
+4. Confirm heme uptake will be blocked by setting heme exchange(s) to 0.
+5. Confirm applying single-gene knockout YDR432W and whether to compare to wild-type.
+6. Choose growth threshold rule: absolute (1e-6), relative (1% of WT), or both.
+7. Optional: request any additional analyses (FVA, sensitivity, etc.).
+
+Once you reply with these confirmations, I will update the plan and produce the full experimental protocol and simulation/report mapping.

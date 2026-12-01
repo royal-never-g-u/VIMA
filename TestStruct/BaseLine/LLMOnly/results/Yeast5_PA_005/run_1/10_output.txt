@@ -1,0 +1,91 @@
+Short answer / disclaimer
+- I cannot run the Yeast5 model here, so I did not execute COBRA/FBA. Below I give a reasoned, reproducible pathway-activity analysis for Saccharomyces cerevisiae BY4741 on minimal medium with glucose and aerobic conditions, maximizing BIOMASS_SC5_notrace. Where I make numeric-orientation statements I state the assumptions. This is what you should expect from an FBA run on Yeast5 under the stated setup, and which experimental checks to run to confirm.
+
+Assumptions used for the interpretation
+- Medium: minimal, glucose is the sole carbon source.
+- Aerobic: O2 available (not growth-limiting).
+- Glucose uptake: unspecified by you. For interpretation I report two scenarios:
+  - Constrained uptake (typical model bound): e.g. EX_glc__D_e = -10 mmol·gDW⁻¹·h⁻¹ (common default).
+  - Unconstrained uptake: no upper limit (this is rarely realistic and leads to unbounded growth or unrealistic behaviors unless other bounds are present).
+- Objective: maximize BIOMASS_SC5_notrace via standard FBA (steady-state linear program, no enzyme-cost constraints).
+- No additional regulatory or proteome constraints (so classical FBA behavior).
+
+Predicted pathway-activity summary (what an FBA on Yeast5 will typically give)
+1. Glycolysis (pathway_name = Glycolysis)
+   - Activity: very high — primary route for carbon from glucose to pyruvate and to biomass precursors and energy.
+   - Flux pattern: near-stoichiometric flux from glucose → G6P → F6P → FBP → GAP/DHAP → 3PG → PEP → pyruvate. Key enzymes with high forward flux: hexokinase (HXK), phosphofructokinase (PFK), glyceraldehyde-3-phosphate dehydrogenase (GAPDH), pyruvate kinase (PYK).
+   - Normalized estimate (if EX_glc = -10 mmol·gDW⁻¹·h⁻¹): glycolytic throughput ≈ 10 mmol·gDW⁻¹·h⁻¹ (i.e., core glycolytic reaction fluxes ≈ 10). If uptake set to 1, glycolysis = 1.
+   - Role: supplies ATP, NADH, pyruvate for mitochondria and precursors for biosynthesis.
+
+2. Pyruvate branching: PDH vs fermentation
+   - Standard FBA (no regulatory constraints) maximizing biomass with oxygen present will route most pyruvate to mitochondrial pyruvate dehydrogenase (PDH) → acetyl-CoA → TCA for ATP-efficient respiration.
+   - Result: low or zero secretion of ethanol (PDC → ADH flux negligible) in the classical FBA solution because respiration yields more ATP per glucose and supports higher biomass per glucose.
+   - Caveat: experimentally S. cerevisiae shows the Crabtree effect (respiro–fermentative growth on high glucose even with oxygen). That requires regulatory/enzymatic capacity constraints or additional constraints (not present in basic FBA) to reproduce.
+
+3. Tricarboxylic acid (TCA) cycle
+   - Activity: highly active under aerobic, respiratory solution. Acetyl-CoA enters TCA; the cycle supplies reducing equivalents (NADH, FADH2) and precursors (αKG, oxaloacetate, citrate) for biosynthesis.
+   - Flux magnitude: approximately stoichiometric with acetyl-CoA production; per glucose (2 pyruvate → 2 acetyl-CoA) the TCA operates to oxidize both acetyl units.
+
+4. Oxidative phosphorylation / electron transport chain (ETC)
+   - Activity: high to reoxidize NADH/FADH2 and make ATP for biomass formation.
+   - O2 uptake rate will be positive and sized to accept the reducing equivalents from glycolysis+TCA.
+   - ATP synthase flux substantial in supporting growth.
+
+5. Pentose phosphate pathway (PPP)
+   - Activity: moderate. The oxidative arm of PPP supplies NADPH for biosynthesis (fatty acids, amino acids, nucleotides) and the non-oxidative arm supplies ribose-5-phosphate.
+   - Typical share: a fraction of glucose (often 5–25%) is shunted through PPP depending on biosynthetic demand and NADPH requirements encoded in biomass reaction.
+
+6. Biosynthetic pathways (amino acids, nucleotides, lipids)
+   - Activity: active and essential. Fluxes channel carbon and nitrogen (if included) into precursors demanded by BIOMASS_SC5_notrace (amino-acid synthesis, nucleotide synthesis, cell wall and lipid assembly).
+   - Pathways with non-negligible flux: serine/glycine, glutamate/α-ketoglutarate-related, aspartate family, nucleotide precursor routes.
+
+7. Glyoxylate cycle and gluconeogenesis
+   - Activity: low/absent on glucose as sole carbon source (gluconeogenesis is downregulated when glucose present). Glyoxylate shunt typically not used unless growth on two-carbon sources.
+
+8. Fermentation byproducts (ethanol, glycerol)
+   - In classical FBA maximizing biomass with oxygen and realistic glucose uptake bounds, ethanol secretion is predicted to be minimal/zero. Glycerol production may be small, mostly for redox balancing in certain conditions.
+   - If glucose uptake is unconstrained and you include regulatory constraints to reflect Crabtree effect, fermentation and ethanol secretion become significant.
+
+Ranked pathways by expected flux contribution to biomass production (typical FBA, aerobic glucose)
+1. Glycolysis – highest flux, central carbon flow
+2. TCA cycle – major consumer of pyruvate/acetyl-CoA, supplies reducing equivalents
+3. Oxidative phosphorylation – high flux to regenerate NAD+ and produce ATP
+4. PPP – moderate flux for NADPH and ribose
+5. Amino-acid and nucleotide biosynthesis – distributed fluxes toward biomass requirements
+6. Minor/conditional: ethanol fermentation, glyoxylate cycle – typically low/zero unless modeling Crabtree/regulatory effects
+
+Specific reactions to inspect for pathway_activity reporting
+- Glycolysis: EX_glc__D_e (uptake), HXK (G6P formation), PFK, ALD/GAPDH, PGK, PYK, ENO, PK
+- Pyruvate node: PYR → Acetyl-CoA (PDH), PYR → Acetaldehyde (PDC), Acetaldehyde → Ethanol (ADH)
+- TCA: CS (citrate synthase), ACON, IDH/AKGDH, SUCD, FUM, MDH
+- ETC / ATP synthase: NADH dehydrogenase, cytochrome oxidase, ATP synthase (OXPHOS)
+- PPP: G6PDH (zwf), 6PGDH, transketolase/transaldolase
+
+Interpretation tied to the provided objective and pathway_name
+- Given your objective (maximize BIOMASS_SC5_notrace) and pathway_name = Glycolysis: Glycolysis will be essential and among the most active pathways. Its flux will scale with the glucose uptake bound; under typical bounded uptake it supplies pyruvate and ATP for respiration and biomass synthesis. The biomass objective draws carbon and reducing power from glycolysis directly and indirectly (via PPP and TCA). Therefore Glycolysis is expected to be the top-ranked pathway for activity in the solution.
+
+Key caveats and how they change the result
+- If glucose uptake is unconstrained or extremely large, linear FBA (without proteome/regulatory/thermodynamic constraints) will still usually favor respiration for maximizing biomass yield per glucose; but apparent experimental overflow (Crabtree effect: ethanol formation in presence of O2) requires additional constraints not in classical FBA.
+- If oxygen uptake is constrained/limited, the model will shift flux to fermentation (ethanol) and to increased PPP/glycerol for redox balancing.
+- If the biomass reaction (BIOMASS_SC5_notrace) in Yeast5 has larger NADPH demand, PPP flux will increase correspondingly.
+
+Recommended checks you should run on the model (in your environment)
+- Run FBA maximizing BIOMASS_SC5_notrace; record flux through the reactions listed above.
+- Report normalized fluxes (e.g., per mmol glucose uptake, or set EX_glc__D_e = -10 and report fluxes).
+- Run Flux Variability Analysis (FVA) on glycolysis and branching reactions (PDH vs PDC/ADH) to see alternative optima.
+- Optionally run parsimonious-FBA (pFBA) to find the minimal-flux solution supporting maximal biomass — this often reduces spurious cycles and clarifies glycolysis/TCA partitioning.
+- If you want to simulate Crabtree/overflow behavior, add constraints (e.g., limit respiratory capacity, or add enzyme capacity / proteome constraints).
+
+Concise expected numeric-style example (illustrative; run needed to confirm)
+- With EX_glc = -10 mmol·gDW⁻¹·h⁻¹ and O2 unconstrained:
+  - Glycolysis net flux ≈ 10 through core reversible/irreversible steps (HXK, PFK, GAPDH, PK).
+  - PDH / acetyl-CoA formation ≈ 10 (pyruvate to mitochondria).
+  - TCA cycle turns consistent with oxidizing 2 acetyl-CoA per glucose.
+  - O2 uptake chosen to accept ~8–10 NADH equivalents per glucose (model-specific stoichiometry).
+  - Ethanol secretion ≈ 0 (classical FBA).
+  - PPP oxidative flux ≈ 0.5–2.5 (5–25% of glucose) depending on NADPH demand.
+
+Final conclusion
+- Under the stated aerobic, glucose/minimal conditions and maximizing BIOMASS_SC5_notrace in classical FBA, Glycolysis is the most active central pathway, funneling carbon to pyruvate and providing ATP and NADH. The TCA cycle and oxidative phosphorylation are also highly active (respiratory solution). The PPP is active at a moderate level to meet NADPH demands for biosynthesis. Fermentative ethanol production is predicted to be low/absent unless you add regulatory or capacity constraints to reproduce the Crabtree effect.
+
+If you want, I can produce a ready-to-run script (commands and what outputs to capture) to run the Yeast5 FBA and generate a pathway_activity table (fluxes for the listed glycolytic, PDH/PDC branches, TCA and PPP reactions) that you can execute in your environment.

@@ -1,0 +1,603 @@
+============================================================
+ORIGINAL USER REQUEST
+============================================================
+You are Biomni, a biomedical AI agent specialising in metabolic modelling tasks.
+Perform the following PathwayAnalysis experiment for the e_coli_core model.
+Analyse the scenario, execute the necessary reasoning steps, and produce a detailed response.
+Whenever possible, relate your conclusions back to the provided interpretation.
+
+NOTE: A local model file is available at: ./downloads/e_coli_core.mat
+You can use this local file path directly for faster execution.
+The working directory is the project root, so you can access this file directly.
+For .mat files, use: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+Then run FBA directly on the loaded model (model.optimize()).
+
+If you prefer to download the model instead (you have network access),
+you can use: model = cobra.io.load_model('{model_id}') which automatically downloads from BiGG Models.
+
+=== Experimental Request ===
+Task Type: Pathway Analysis
+
+Please perform a Pathway Analysis on the e_coli_core metabolic model for Escherichia coli.
+
+Experiment Setup:
+- Organism: Escherichia coli K-12
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C
+
+Uptake Constraints:
+No specific uptake constraints specified
+
+Computational Parameters:
+- Objective: maximize biomass production
+- Objective function: Biomass_Ecoli_core
+- Optimization method: FBA
+
+
+- pathway: Fermentation
+- key_reactions: ['ALCD2x', 'LDH_D', 'PFL']
+
+Expected Result Type: pathway_activity
+Please analyze the metabolic pathway activity and provide the pathway analysis results. The analysis should examine the flux distribution through specific metabolic pathways and identify the most active pathways under the given conditions.
+
+
+============================================================
+PROCESSED INFORMATION (from InputProcessor)
+============================================================
+
+--- Experimental Plan (CoreTable) ---
+Model: E_coli_Core
+Task Type: Pathway Analysis (ID: 4)
+
+--- CoreTable.txt Content ---
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Stated Objective: Pathway Analysis
+
+- Selected Category: Pathway Analysis
+  - Core Purpose: Identify and analyze key metabolic pathways and their contributions
+  - Key Applications (relevant to this experiment):
+    * Identify contribution of fermentation reactions to overall flux under aerobic minimal glucose conditions
+    * Analyze pathway redundancy/alternative routes (fermentation vs respiration)
+    * Evaluate flux partitioning at pyruvate node (PFL, LDH, PDH → TCA)
+  - Typical Outputs (expected):
+    * Flux distribution (flux vector) from FBA
+    * Reaction-level fluxes for ALCD2x, LDH_D, PFL
+    * Pathway activity score (e.g., sum of absolute fluxes or flux fractions)
+    * FVA ranges for fermentation reactions (optional)
+  - Common Use Cases: Systems biology, metabolic network understanding, pathway engineering
+
+Notes: User-specified Task Type: Pathway Analysis (confirmed pending user confirmation)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model specified by user: e_coli_core (local file: ./downloads/e_coli_core.mat)
+
+- Model validation:
+  - Checked against internal valid-model list: E_coli_Core is a valid model in the system's list. Using the provided local file path is acceptable.
+  - Confirm that the reaction IDs specified (ALCD2x, LDH_D, PFL) are standard BiGG IDs present in E. coli models; treat them as present unless user reports mismatch.
+
+- Rationale for model choice (user-provided): E. coli K-12 core model, small and curated for pathway-level analysis.
+
+- Advantages of using E_coli_Core for this experiment:
+  - Compact and curated core network — faster solve times and clearer pathway interpretation.
+  - Includes central carbon metabolism (glycolysis, TCA, fermentation branches) suitable for comparing respiratory vs fermentative fluxes.
+  - Easier to visualize and attribute flux to canonical reactions (PFL, LDH, ALCD2x).
+
+# Section 3: Parameter Configuration (Optional — fill if user confirms)
+
+- Experimental conditions provided by user:
+  - Organism: Escherichia coli K-12
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (informational; not directly used by standard FBA)
+
+- Proposed formal parameter translations (defaults suggested; please confirm):
+  - Objective: maximize Biomass_Ecoli_core (as specified)
+  - Exchange bounds (proposed defaults):
+    * EX_glc__D_e (glucose uptake) = -10 mmol/gDW/h
+    * EX_o2_e (oxygen uptake) = -20 mmol/gDW/h (aerobic)
+    * Other required minimal salts/exchanges: keep model defaults (allow required inorganic uptake)
+  - Biomass reaction id: Biomass_Ecoli_core (user-specified)
+  - Reaction flux bounds: use model default lower/upper bounds unless otherwise specified
+  - GAM/NGAM: use model defaults unless user requests explicit values (user to confirm)
+  - Note: If you want to investigate near-anaerobic or microaerobic behavior, we can sweep oxygen uptake (robustness analysis).
+
+- Pending items:
+  - User confirmation of uptake rates or provide custom values
+  - Confirm whether to keep model default maintenance parameters
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Required algorithm (user-specified):
+  - FBA (Flux Balance Analysis) — maximize Biomass_Ecoli_core
+
+- Recommended optional analyses to enrich pathway analysis (please confirm which to include):
+  - Flux Variability Analysis (FVA) on fermentation reactions and on biomass to quantify alternative fluxes at optimal growth
+  - Flux sampling (e.g., optGpSampler or CHRR) to characterize distribution of feasible fluxes
+  - Single reaction/gene knockouts for ALCD2x, LDH_D, PFL to check their effect on growth and flux redistribution
+  - Robustness analysis: sweep EX_o2_e and/or EX_glc__D_e and monitor fermentation fluxes
+  - Pathway activity scoring: compute pathway activity as sum(|v_i|) for reactions in pathway, normalized by biomass flux
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Suggested report sections and mapped code outputs:
+  1. Methods
+     - Inputs: model file path, uptake bounds, objective
+     - Code: cobra loading commands, bounds setting, solver and version
+  2. FBA results (primary)
+     - Output: model.optimize() solution
+     - Report: biomass growth rate (1/h), fluxes for ALCD2x, LDH_D, PFL, key central reactions (PDH, TCA entry)
+  3. Pathway activity summary
+     - Output: computed pathway activity score (sum absolute fluxes) and fraction of total carbon flux
+     - Report: ranking of fermentation vs respiration activity
+  4. FVA (if run)
+     - Output: min/max flux ranges for fermentation reactions at optimal growth
+     - Report: whether fermentation reactions can carry flux while maintaining maximal biomass
+  5. Knockout / sensitivity analyses (if run)
+     - Output: simulated growth rate after reaction/gene deletions; robustness curves
+     - Report: effect of disabling PFL/LDH/ALCD2x on growth and metabolic routing
+  6. Interpretation
+     - Output: combined narrative linking flux distributions to metabolic physiology
+     - Report: expected conclusion that fermentation reactions have low flux under aerobic minimal glucose; evidence and caveats
+
+Planned computational steps (runnable outline you can run locally):
+1. Load model from ./downloads/e_coli_core.mat (cobra.io.load_matlab_model)
+2. Set exchange bounds for glucose and oxygen as confirmed
+3. Set objective to Biomass_Ecoli_core and run model.optimize()
+4. Extract fluxes for ALCD2x, LDH_D, PFL and report values
+5. Optionally run FVA for those reactions with fraction of optimal (0.99–1.0) biomass constraint
+6. Optionally perform knockout simulations or robustness sweeps
+7. Summarize pathway activity metrics and generate plots/tables
+
+Expected qualitative result (preliminary interpretation based on network knowledge):
+- Under aerobic minimal glucose growth, E. coli typically routes pyruvate through pyruvate dehydrogenase (PDH) into the TCA cycle and uses oxidative phosphorylation for NADH reoxidation. Fermentative enzymes (PFL, LDH_D, ALCD2x) are primarily active under anaerobic or oxygen-limited conditions. Therefore, we expect:
+  - ALCD2x, LDH_D, and PFL will show near-zero or zero flux under aerobic FBA that maximizes biomass.
+  - FVA may show that some of these reactions could carry flux in alternative optima only if oxygen uptake is limited or if biomass is slightly suboptimal.
+  - Robustness sweep of decreasing oxygen uptake will show increasing flux through fermentation reactions as oxygen becomes limiting.
+
+Pending confirmations from user:
+- Confirm use of local file path ./downloads/e_coli_core.mat
+- Confirm uptake bounds (default proposal: EX_glc__D_e = -10; EX_o2_e = -20) or supply your preferred numbers
+- Confirm whether to run FVA and/or other optional analyses
+- Confirm that you want the runnable Python/Cobra snippet and whether to include plotting
+
+Once you confirm, I will:
+- Provide the final filled checklist (updated) and
+- Produce the runnable code snippet and a detailed narrative interpretation including the expected quantitative outputs and how to read them.
+
+--- Generated Configuration File (REFERENCE ONLY) ---
+⚠️ WARNING: This configuration file contains DEFAULT VALUES and SETUP PARAMETERS.
+⚠️ DO NOT use values like BASELINE_GROWTH_RATE, template defaults, or other config 
+   parameters as your answer. These are for experimental setup, NOT actual results.
+
+The following configuration file was generated based on the experimental plan:
+(Provided for context about experimental setup, but do not copy values from it)
+
+"""
+Pathway Analysis Template Configuration
+This file contains all configurable slots for the Pathway Analysis template.
+Agent system can modify these values to customize the analysis.
+
+OPTIMIZED VERSION - Following FBA/Gene Knockout optimization pattern
+"""
+
+# =============================================================================
+# PATHWAY SPECIFICATION (PRIMARY PARAMETERS)
+# =============================================================================
+
+# SLOT: Pathway subsystem to analyze
+# Purpose: Specifies which metabolic pathway to analyze
+# Format: String (pathway name from model subsystems)
+# Impact: This is the PRIMARY parameter - determines which pathway to analyze
+# Chosen based on experimental plan: focus on pyruvate-node routing (fermentation vs respiration)
+PATHWAY_SUBSYSTEM = "Pyruvate Metabolism"
+
+# SLOT: Key reactions in the pathway
+# Purpose: List of important reactions to monitor in the pathway
+# Format: Python list of reaction IDs
+# Impact: These reactions are used to calculate pathway activity
+# Extracted from experimental plan: monitor fermentative and pyruvate-node reactions
+KEY_REACTIONS = ["ALCD2x", "LDH_D", "PFL", "PDH"]
+
+# SLOT: Pathway analysis method
+# Purpose: Method to calculate pathway activity
+# Format: String: "flux_sum", "flux_average", "min_flux"
+# Impact: Determines how pathway activity is quantified
+# Selected per plan: sum of absolute fluxes (flux fractions optional)
+PATHWAY_ANALYSIS_METHOD = "flux_sum"
+
+# SLOT: Activity threshold
+# Purpose: Minimum flux sum to classify pathway as "active"
+# Format: Positive number (mmol/gDW/h)
+# Impact: Determines boundary between active and inactive pathways
+# Range: Typically 0.01 to 1.0
+ACTIVITY_THRESHOLD = 0.01
+
+# =============================================================================
+# CARBON SOURCE CONFIGURATION
+# =============================================================================
+
+# SLOT: Carbon source exchange reaction
+# Purpose: Specifies the carbon source for the analysis
+# Format: Exchange reaction ID string
+# Mapping from experimental plan: glucose -> EX_glc__D_e
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"
+
+# SLOT: Carbon uptake rate
+# Purpose: Maximum uptake rate for carbon source
+# Format: Positive number (mmol/gDW/h)
+# Range: Typically 10.0 to 20.0
+# Default proposed in plan: 10 mmol/gDW/h
+CARBON_UPTAKE_RATE = 10.0
+
+# =============================================================================
+# OXYGEN CONFIGURATION
+# =============================================================================
+
+# SLOT: Oxygen availability
+# Purpose: Specifies aerobic or anaerobic conditions
+# Format: String: "aerobic" or "anaerobic"
+# Extracted from plan: aerobic
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate
+# Purpose: Maximum uptake rate for oxygen (if aerobic)
+# Format: Positive number (mmol/gDW/h)
+# Example: 20.0 for aerobic conditions (proposed in plan)
+OXYGEN_UPTAKE_RATE = 20.0
+
+# =============================================================================
+# MEDIUM CONFIGURATION
+# =============================================================================
+
+# SLOT: Medium type
+# Purpose: Specifies the type of growth medium
+# Format: String: "minimal", "rich", or "custom"
+# Extracted from plan: minimal
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Inorganic exchanges to open
+# Purpose: List of inorganic exchange reactions to make available
+# Format: List of exchange reaction IDs
+INORGANIC_EXCHANGES = [
+    "EX_nh4_e", "EX_pi_e", "EX_so4_e", "EX_h2o_e",
+    "EX_co2_e", "EX_h_e", "EX_fe2_e", "EX_fe3_e"
+]
+
+# SLOT: Block alternative carbon sources
+# Purpose: Whether to block other carbon sources
+# Format: Boolean
+# Logic: True for minimal single-carbon-source condition (per plan)
+BLOCK_ALTERNATIVE_CARBON_SOURCES = True
+
+# =============================================================================
+# OUTPUT CONFIGURATION
+# =============================================================================
+
+# SLOT: Figure size for plots
+# Format: Tuple of (width, height) in inches
+FIGURE_SIZE = (16, 12)
+
+# SLOT: DPI for saved figures
+# Format: Integer representing dots per inch
+DPI = 300
+
+# SLOT: Figure format
+# Format: String
+FIGURE_FORMAT = "png"
+
+# =============================================================================
+# PRECISION CONFIGURATION
+# =============================================================================
+
+# SLOT: Growth rate precision
+# Purpose: Number of decimal places for growth rate output
+# Format: Integer
+GROWTH_RATE_PRECISION = 6
+
+# SLOT: Summary precision
+# Purpose: Number of decimal places for summary statistics
+# Format: Integer
+SUMMARY_PRECISION = 3
+
+# =============================================================================
+# ANALYSIS PARAMETERS
+# =============================================================================
+
+# SLOT: Minimum pathway size
+# Purpose: Minimum number of reactions for a pathway to be analyzed
+# Format: Integer
+MIN_PATHWAY_SIZE = 3
+
+# SLOT: Knockout growth threshold
+# Purpose: Growth rate below which a knockout is considered lethal
+# Format: Float (0-1)
+KNOCKOUT_GROWTH_THRESHOLD = 0.01
+
+# SLOT: FVA fraction of optimum
+# Purpose: Fraction of optimal growth rate for FVA
+# Format: Float (0-1)
+# Recommended in plan for tight FVA around optimum: 0.99
+FVA_FRACTION_OF_OPTIMUM = 0.99
+
+# SLOT: Impact thresholds
+# Purpose: Thresholds for classifying pathway knockout impact
+# Format: Float (0-1)
+LETHAL_THRESHOLD = 0.99      # ≥99% growth reduction
+SEVERE_THRESHOLD = 0.50      # 50-99% reduction
+MILD_THRESHOLD = 0.10        # 10-50% reduction
+
+# SLOT: Display limits
+# Purpose: Maximum number of pathways to display in visualizations
+# Format: Integer
+MAX_PATHWAYS_TO_DISPLAY = 10
+
+# SLOT: Statistical significance level
+# Purpose: P-value threshold for statistical tests
+# Format: Float (0-1)
+SIGNIFICANCE_LEVEL = 0.05
+
+# =============================================================================
+# FEATURE FLAGS
+# =============================================================================
+
+# SLOT: Enable statistical analysis
+# Purpose: Whether to perform statistical analysis
+# Format: Boolean
+ENABLE_STATISTICAL_ANALYSIS = True
+
+# SLOT: Report sections
+# Purpose: Which sections to include in report
+# Format: List of strings
+# Extended to include FVA, robustness and sampling per experimental plan suggestions
+REPORT_SECTIONS = [
+    "pathway_categorization",
+    "essentiality_analysis",
+    "knockout_analysis",
+    "fva_analysis",
+    "robustness_analysis",
+    "flux_sampling",
+    "statistical_analysis"
+]
+
+# =============================================================================
+# VISUALIZATION CONFIGURATION
+# =============================================================================
+
+# SLOT: Plot style
+# Purpose: Matplotlib style for plots
+# Format: String
+PLOT_STYLE = "seaborn-v0_8-darkgrid"
+
+# SLOT: Seaborn palette
+# Purpose: Color palette for seaborn plots
+# Format: String
+SEABORN_PALETTE = "husl"
+
+# SLOT: Colors for impact categories
+# Purpose: Color mapping for different impact levels
+# Format: Dict of string to color
+COLORS = {
+    'lethal': '#d62728',    # Red
+    'severe': '#ff7f0e',    # Orange
+    'mild': '#ffbb78',      # Light orange
+    'minimal': '#2ca02c'    # Green
+}
+
+# =============================================================================
+# PATHWAY CATEGORIZATION
+# =============================================================================
+
+# SLOT: Pathway categories
+# Purpose: Categories for pathway classification
+# Format: List of strings
+PATHWAY_CATEGORIES = [
+    "Glycolysis",
+    "TCA_Cycle",
+    "Pentose_Phosphate",
+    "Respiratory_Chain",
+    "Fermentation",
+    "Biomass_Formation",
+    "Transport",
+    "Other"
+]
+
+# SLOT: Metabolite identifiers for pathway categorization
+# Purpose: Metabolite patterns to identify pathways
+# Format: Lists of metabolite ID patterns
+GLYCOLYSIS_METABOLITES = [
+    "g6p", "f6p", "fdp", "dhap", "g3p", "13dpg", "3pg", "2pg", "pep", "pyr"
+]
+
+TCA_METABOLITES = [
+    "cit", "icit", "akg", "succoa", "succ", "fum", "mal", "oaa"
+]
+
+PPP_METABOLITES = [
+    "6pgl", "6pgc", "ru5p", "r5p", "xu5p", "s7p", "e4p"
+]
+
+RESPIRATORY_METABOLITES = [
+    "q8h2", "q8", "nadh", "nad", "fadh2", "fad", "o2", "h2o"
+]
+
+FERMENTATION_METABOLITES = [
+    "etoh", "ac", "for", "lac"
+]
+
+# SLOT: Cellular functions
+# Purpose: Map functions to key reactions
+# Format: Dict of function name to reaction IDs
+CELLULAR_FUNCTIONS = {
+    "Energy_Production": [],
+    "Biosynthesis": [],
+    "Transport": [],
+    "Catabolism": []
+}
+
+# =============================================================================
+# SYSTEM PARAMETERS (provided by experiment_core)
+# =============================================================================
+
+# Populate model location from experimental plan (local file path provided)
+MODEL_LOCATION = "./downloads/e_coli_core.mat"
+MODEL_NAME = "e_coli_core"
+MODEL_ID = "E_coli_core"
+
+# Default output locations (can be overridden by experiment_core)
+OUTPUT_DIR = "./results/pathway_analysis"
+EXPERIMENT_RESULT_FILE = "./results/pathway_analysis/results.json"
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    warnings = []
+    
+    # Check pathway parameters
+    if not PATHWAY_SUBSYSTEM:
+        errors.append("PATHWAY_SUBSYSTEM cannot be empty")
+    
+    if not KEY_REACTIONS or len(KEY_REACTIONS) == 0:
+        warnings.append("KEY_REACTIONS is empty")
+    
+    if ACTIVITY_THRESHOLD <= 0:
+        errors.append("ACTIVITY_THRESHOLD must be positive")
+    
+    # Check carbon source
+    if not CARBON_SOURCE_EXCHANGE:
+        errors.append("CARBON_SOURCE_EXCHANGE cannot be empty")
+    
+    if CARBON_UPTAKE_RATE <= 0:
+        errors.append("CARBON_UPTAKE_RATE must be positive")
+    
+    # Check oxygen
+    if OXYGEN_AVAILABILITY not in ["aerobic", "anaerobic"]:
+        errors.append("OXYGEN_AVAILABILITY must be 'aerobic' or 'anaerobic'")
+    
+    if OXYGEN_UPTAKE_RATE < 0:
+        errors.append("OXYGEN_UPTAKE_RATE must be non-negative")
+    
+    # Check medium
+    if MEDIUM_TYPE not in ["minimal", "rich", "custom"]:
+        errors.append("MEDIUM_TYPE must be 'minimal', 'rich', or 'custom'")
+    
+    if not INORGANIC_EXCHANGES:
+        warnings.append("INORGANIC_EXCHANGES is empty")
+    
+    # Check precision parameters
+    if GROWTH_RATE_PRECISION < 0:
+        errors.append("GROWTH_RATE_PRECISION must be non-negative")
+    
+    if SUMMARY_PRECISION < 0:
+        errors.append("SUMMARY_PRECISION must be non-negative")
+    
+    # Check analysis parameters
+    if MIN_PATHWAY_SIZE < 1:
+        errors.append("MIN_PATHWAY_SIZE must be at least 1")
+    
+    if not (0 <= KNOCKOUT_GROWTH_THRESHOLD <= 1):
+        errors.append("KNOCKOUT_GROWTH_THRESHOLD must be between 0 and 1")
+    
+    if not (0 <= FVA_FRACTION_OF_OPTIMUM <= 1):
+        errors.append("FVA_FRACTION_OF_OPTIMUM must be between 0 and 1")
+    
+    # Check thresholds
+    if not (0 <= LETHAL_THRESHOLD <= 1):
+        errors.append("LETHAL_THRESHOLD must be between 0 and 1")
+    
+    if not (0 <= SEVERE_THRESHOLD <= 1):
+        errors.append("SEVERE_THRESHOLD must be between 0 and 1")
+    
+    if not (0 <= MILD_THRESHOLD <= 1):
+        errors.append("MILD_THRESHOLD must be between 0 and 1")
+    
+    if LETHAL_THRESHOLD <= SEVERE_THRESHOLD or SEVERE_THRESHOLD <= MILD_THRESHOLD:
+        warnings.append("Threshold order should be: LETHAL > SEVERE > MILD")
+    
+    return errors, warnings
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    errors, warnings = validate_config()
+    return {
+        'pathway': {
+            'subsystem': PATHWAY_SUBSYSTEM,
+            'key_reactions': KEY_REACTIONS,
+            'analysis_method': PATHWAY_ANALYSIS_METHOD,
+            'activity_threshold': ACTIVITY_THRESHOLD
+        },
+        'carbon_source': {
+            'exchange_id': CARBON_SOURCE_EXCHANGE,
+            'uptake_rate': CARBON_UPTAKE_RATE
+        },
+        'oxygen': {
+            'availability': OXYGEN_AVAILABILITY,
+            'uptake_rate': OXYGEN_UPTAKE_RATE
+        },
+        'medium': {
+            'type': MEDIUM_TYPE,
+            'block_alternative_carbons': BLOCK_ALTERNATIVE_CARBON_SOURCES,
+            'inorganic_exchanges': len(INORGANIC_EXCHANGES)
+        },
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI,
+            'output_dir': OUTPUT_DIR,
+            'result_file': EXPERIMENT_RESULT_FILE
+        },
+        'model': {
+            'location': MODEL_LOCATION,
+            'name': MODEL_NAME,
+            'id': MODEL_ID
+        },
+        'validation': {
+            'errors': errors,
+            'warnings': warnings
+        }
+    }
+
+if __name__ == "__main__":
+    summary = get_config_summary()
+    print("Pathway Analysis Configuration Summary:")
+    print("=" * 60)
+    
+    for section, config in summary.items():
+        if section != 'validation':
+            print(f"\n{section.upper()}:")
+            if isinstance(config, dict):
+                for key, value in config.items():
+                    print(f"  {key}: {value}")
+    
+    errors = summary['validation']['errors']
+    warnings = summary['validation']['warnings']
+    
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  ❌ {error}")
+    
+    if warnings:
+        print(f"\nVALIDATION WARNINGS:")
+        for warning in warnings:
+            print(f"  ⚠️  {warning}")
+    
+    if not errors:
+        print(f"\n✅ Configuration is valid!")
+
+============================================================
+INSTRUCTIONS
+============================================================
+Based on the original request and your understanding, provide a direct answer to the user's question.
+
+REMEMBER:
+- Answer based on the user's request and your knowledge, NOT from configuration values.
+- Configuration file values (like BASELINE_GROWTH_RATE) are setup parameters, not results.
+- Provide your answer through reasoning, not by copying values from the config file.

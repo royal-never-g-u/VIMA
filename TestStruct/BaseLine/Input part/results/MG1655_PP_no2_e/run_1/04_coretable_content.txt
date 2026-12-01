@@ -1,0 +1,84 @@
+# Experimental Plan — Phenotype Prediction (draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Selected Key Applications (from user request): Analyze effect of nitrogen source (nitrite) on growth in minimal aerobic medium
+  - Typical Outputs expected: Predicted growth phenotype (growth rate), condition-specific flux distribution (optional)
+  - Confirmation: User-specified task maps to Phenotype Prediction category.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iAF1260
+  - Validation: iAF1260 is in the internal Valid Models list (valid).
+  - Source file provided by user: ./downloads/iAF1260.mat (user-provided local .mat recommended)
+  - Advantages of iAF1260 for E. coli K-12 MG1655:
+    - Well-established genome-scale reconstruction for E. coli (widely validated)
+    - Detailed GPR associations and curated reaction set suitable for phenotype prediction
+    - Compatible with COBRApy and commonly used biomass reactions (including Ec_biomass_iAF1260 variants)
+  - Action item: Verify the biomass reaction ID Ec_biomass_iAF1260_core_59p81M exists in the loaded model; if not, use model.objective or model.reactions.get_by_id fallback.
+
+Section 3: Parameter Configuration (Optional — pending user confirmation)
+- Organism: Escherichia coli K-12 MG1655
+- Medium type: Minimal medium (user-provided)
+- Temperature: 37°C (not directly represented in standard FBA; note for documentation)
+- Carbon source: NOT SPECIFIED by user
+  - Recommended default: D-glucose (exchange reaction EX_glc__D_e) at uptake bound -10 mmol·gDW^-1·h^-1
+  - Action item: Please confirm carbon source and uptake bound.
+- Oxygen availability: aerobic
+  - Recommended default bound: EX_o2_e lower bound = -20 mmol·gDW^-1·h^-1 (confirm or change to -1000 for unlimited)
+- Nitrogen source:
+  - Specified nitrogen source: EX_no2_e (nitrite) — user requested unlimited uptake.
+  - Recommended bound to represent “unlimited”: EX_no2_e lower bound = -1000 mmol·gDW^-1·h^-1
+  - Enforce sole nitrogen source: set all other nitrogen source exchange reactions (EX_nh4_e, EX_no3_e, EX_n2o_e, etc.) upper/lower bounds to 0 (no uptake). Action item: confirm you want all other nitrogen exchangers disabled.
+- Other exchange/nutrient ions: standard minimal medium should enable essential ions (PO4, SO4, K, Na, Fe, Mg, H2O, H+, etc.) with reasonable bounds; confirm if you want to modify these.
+- Biomass objective: Ec_biomass_iAF1260_core_59p81M (user-provided)
+- Growth threshold for viability: 0.01 1/hr (user-provided)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass objective function (Ec_biomass_iAF1260_core_59p81M)
+  - Solver: COBRApy default solver (ensure an LP solver is installed, e.g., glpk, CPLEX, or gurobi)
+- Optional secondary analyses (if requested): Flux Variability Analysis (FVA) to check alternative flux ranges, reaction essentiality analysis to identify reactions supporting growth with nitrite.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report section -> expected code output mapping:
+  - Predicted growth rate (single number) -> model.optimize().objective_value
+  - Growth phenotype decision -> compare objective_value to growth_threshold (>= 0.01 => viable)
+  - Exchange fluxes (nitrite uptake, oxygen uptake, glucose uptake) -> solution.fluxes[exchange_ids]
+  - If growth fails -> identify limiting fluxes and blocked pathways via FVA or by checking uptake availability and shadow prices
+  - If growth succeeds -> report biomass flux and relevant internal fluxes (e.g., nitrite/nitrogen assimilation reactions)
+
+Reproducible implementation snippet (COBRApy, local .mat file)
+- High-level steps (to be turned into Python script):
+  1. import cobra
+  2. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  3. Verify biomass reaction exists:
+     - if 'Ec_biomass_iAF1260_core_59p81M' in model.reactions: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+     - else set model.objective = model.objective or an alternative biomass reaction ID
+  4. Set medium bounds:
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # (confirm)
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20     # (confirm)
+     - model.reactions.get_by_id('EX_no2_e').lower_bound = -1000  # unlimited nitrite uptake
+  5. Disable other nitrogen sources (examples — confirm exact IDs in the model):
+     - for rxn_id in ['EX_nh4_e','EX_no3_e','EX_n2o_e','EX_nh3_e']: model.reactions.get_by_id(rxn_id).lower_bound = 0
+  6. Optimize:
+     - solution = model.optimize()
+     - growth_rate = solution.objective_value
+  7. Decision:
+     - viable = growth_rate >= 0.01
+     - report growth_rate, viable, and key exchange fluxes solution.fluxes[['EX_no2_e','EX_o2_e','EX_glc__D_e']] (if present)
+
+Interpretation logic
+- If viable == True: organism predicted to grow under given constraints using nitrite as sole nitrogen source; report growth rate and which uptake fluxes are used.
+- If viable == False: organism predicted not to grow; explore reasons:
+  - Check if nitrite assimilation pathway exists and is active (nitrite reductase, nitrate reductase and ammonium assimilation reactions).
+  - Run FVA or single reaction knock-in/out to see whether any nitrogen assimilation reactions are blocked / missing cofactors (e.g., NADPH).
+  - Check for dead-end metabolites or missing transporters.
+
+Open items / user confirmations required (please answer before I finalize)
+- Confirm carbon source and uptake rate (default glucose, -10).
+- Confirm oxygen uptake bound (default -20) or unlimited.
+- Confirm nitrite uptake bound for “unlimited” (-1000) and the intent to disable all other nitrogen uptakes.
+- Confirm you want the runnable COBRApy script included and whether you want me to try to run the model locally (I will provide the code; I cannot execute it from here).
+
+Once you confirm the above defaults (or provide your preferred values), I will finalize the markdown experimental plan and provide the exact Python code you can run against ./downloads/iAF1260.mat and explain how to interpret the output (growth phenotype).

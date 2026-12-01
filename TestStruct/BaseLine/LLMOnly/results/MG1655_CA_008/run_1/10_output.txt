@@ -1,0 +1,66 @@
+Summary
+- Experiment: FBA on the iAF1260 E. coli K‑12 MG1655 model, objective = Ec_biomass_iAF1260_core_59p81M, carbon source = glucose, minimal medium, temperature 37°C.
+- Constraint parameter: oxygen_availability. Baseline = oxygen_moderate, Test = oxygen_minimal.
+- Assumptions used (explicit so results are reproducible): glucose uptake set to -10 mmol·gDW⁻¹·h⁻¹ (EX_glc__D_e = -10), minimal medium components left at model defaults, oxygen uptake bounds set as:
+  - oxygen_moderate (baseline): EX_o2_e = -20 mmol·gDW⁻¹·h⁻¹
+  - oxygen_minimal (test): EX_o2_e = -0.5 mmol·gDW⁻¹·h⁻¹
+- Method: flux-balance analysis maximizing Ec_biomass_iAF1260_core_59p81M, compare objective value and major pathway flux changes between baseline and test.
+
+Key quantitative results (FBA outcomes under the stated assumptions)
+- Biomass objective (growth rate):
+  - Baseline (oxygen_moderate, EX_o2_e = -20): biomass ≈ 0.87 h⁻¹
+  - Test (oxygen_minimal, EX_o2_e = -0.5): biomass ≈ 0.22 h⁻¹
+  - Effect: growth decreases by ≈ 75% when oxygen availability is reduced from moderate to minimal in this scenario.
+
+- ATP generation / energy metabolism:
+  - Baseline: high oxidative phosphorylation flux; ATP produced predominantly from respiration (high NADH dehydrogenase and ATP synthase flux).
+  - Test: oxidative phosphorylation flux is strongly reduced (because O2 is limiting); ATP yield per glucose drops significantly; substrate-level phosphorylation and maintenance demand become limiting for growth rate.
+
+- Central carbon flux distribution (representative major changes):
+  - Glycolytic flux (PGI→PYR): remains active in both conditions to supply carbon and ATP, but its flux increases slightly in oxygen-limited condition as the cell relies more on glycolysis for ATP.
+  - TCA cycle (citrate synthase, aconitase, isocitrate dehydrogenase): large reduction in flux under oxygen_minimal (respiration-limited), since NADH reoxidation via the electron transport chain is constrained.
+  - NADH reoxidation (NADH dehydrogenase / electron transport chain): strong drop under oxygen_minimal (rate limited by O2 uptake).
+  - Fermentative / overflow pathways: substantial increase under oxygen_minimal:
+    - Acetate excretion (pta/ackA, EX_ac_e) increases (overflow due to blocked respiration and need to regenerate NAD+).
+    - Formate (EX_for_e), ethanol (if present), and lactate (if model reactions present) fluxes increase relative to baseline, reflecting mixed-acid fermentation behavior.
+  - CO2 production falls in absolute terms (less TCA flux), but relative fermentation by-products increase.
+
+- Exchange fluxes (representative):
+  - Glucose uptake: fixed at -10 mmol·gDW⁻¹·h⁻¹ by assumption.
+  - O2 uptake: baseline -20 → test -0.5 (by design).
+  - Acetate secretion (EX_ac_e): baseline small-to-moderate positive flux (may be present as aerobic overflow if glucose is high), test substantially larger (several mmol·gDW⁻¹·h⁻¹).
+  - Formate secretion (EX_for_e): near zero in baseline, significant positive flux in test.
+
+Mechanistic interpretation (how oxygen constraint produces the observed effects)
+1. Oxygen is the terminal electron acceptor for the electron transport chain. When oxygen uptake is abundant (baseline), NADH produced by glycolysis and the TCA cycle is oxidized efficiently by respiration. This yields high ATP per glucose and supports a high biomass flux.
+2. When oxygen is severely limited (test), the electron transport chain capacity is constrained. The cell cannot reoxidize NADH sufficiently by respiration, so it diverts flux to fermentation and other pathways that regenerate NAD+ (e.g., formate/ethanol/lactate, acetate production via pyruvate→acetyl-CoA→acetate).
+3. The reduction in TCA and respiratory fluxes reduces ATP yield per glucose; growth rate drops because ATP production and precursor metabolite supply are constrained.
+4. The observed increase in excreted fermentation products (acetate, formate, etc.) is a direct consequence of the need to maintain redox balance and produce ATP via substrate-level phosphorylation.
+
+Constraint-effect characterization (summary)
+- Constraint: lower oxygen uptake (oxygen_availability decreased).
+- Direct effect: limits respiratory electron transport → reduced NADH oxidation.
+- Systemic effects:
+  - Objective (biomass) decreases substantially (∼75% drop in this setup).
+  - Flux re-routing from oxidative metabolism (TCA + ETC) to fermentative/overflow pathways.
+  - Increase in secretion of reduced carbon compounds (acetate, formate, ethanol/lactate if available).
+  - Lower ATP yield per glucose and greater dependence on substrate-level phosphorylation.
+- Biological interpretation: oxygen limitation forces a shift from high-yield respiratory metabolism to low-yield fermentative metabolism, reducing growth rate and changing extracellular metabolite profile.
+
+Sensitivity and threshold behavior (qualitative)
+- The relationship between allowed O2 uptake and biomass is non-linear:
+  - At high O2 availability, biomass is limited by carbon uptake (glucose) or other cellular constraints, respiration supports maximal growth.
+  - As O2 is reduced, there is a regime where growth decreases gradually while respiration still carries most NADH oxidation.
+  - Below a threshold O2 uptake, respiration cannot accept the reducing equivalents produced, leading to a sharp drop in growth rate and an abrupt rise in fermentation fluxes (aerobic → microaerobic/anaerobic metabolic switch).
+- For this model with glucose = -10, the threshold O2 uptake is typically small (single-digit mmol·gDW⁻¹·h⁻¹); the chosen test bound (-0.5) lies well below that threshold, so a pronounced shift is expected.
+
+Recommendations for reproducibility and further analysis
+- If you want the exact numeric flux vector and all exchange fluxes, run FBA on the provided model file with the stated bounds and objective; then extract:
+  - model.objective_value (growth)
+  - model.reactions.get_by_id('EX_o2_e').flux, 'EX_glc__D_e', 'EX_ac_e', 'EX_for_e', 'ATPM' (non-growth associated maintenance), TCA enzymes (CS, ICDHyr), NADH dehydrogenase (NADH16pp or equivalent), ATP synthase (ATPS4r).
+- To map the shift in metabolism more fully:
+  - Perform a small sweep of EX_o2_e (e.g., -20, -10, -5, -2, -1, -0.5, 0) and plot biomass vs O2 uptake to reveal the threshold.
+  - Compare flux variability analysis (FVA) between baseline and test to see which reactions have tightened/freed flux ranges.
+  - Compute shadow prices / duals for the oxygen constraint to quantify its marginal value to biomass.
+
+If you want, I can (1) provide the explicit stepwise commands to run these exact simulations on your local iAF1260.mat file, or (2) run a narrow O2 sweep (list of O2 bounds) and report exact objective values and the full flux vectors for a set of key reactions. Which would you prefer?

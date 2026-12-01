@@ -1,0 +1,93 @@
+I cannot run the iJO1366 model in your local environment from here. I will therefore (A) describe exactly how to run the gene knockout test locally, (B) provide the minimal COBRApy script you can run (using the local .mat file you referenced), and (C) explain how to interpret the result (essential vs non‑essential) and next steps. If you want, paste the numeric outputs you get and I will interpret them for you.
+
+A — Short decision rule (how essentiality is called)
+- Run FBA to get WT biomass flux (v_WT).
+- Run FBA after knocking out gene b2281 to get mutant biomass flux (v_del).
+- Compute growth ratio = v_del / v_WT (if v_WT = 0, adjust media until model grows).
+- Classification (recommended):
+  - essential: growth ratio < 0.10 (mutant < 10% of WT)
+  - non‑essential: growth ratio ≥ 0.10
+(You can use a different threshold if you prefer; 10% is a common default.)
+
+B — Exact COBRApy script to run locally (copy/paste)
+- This uses your local MATLAB model file: ./downloads/iJO1366.mat
+
+Python script:
+from cobra.io import load_matlab_model
+from cobra import Model
+import cobra
+import sys
+
+# Load model
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Set biomass objective (as requested)
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Optional: set minimal aerobic glucose medium (uncomment if you want)
+# model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+# model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+# (Ensure inorganic exchanges needed for minimal medium are open if required)
+
+# Check WT growth
+wt_solution = model.optimize()
+v_wt = wt_solution.objective_value
+print('WT biomass flux:', v_wt)
+
+# Confirm gene exists
+gene_id = 'b2281'
+try:
+    gene = model.genes.get_by_id(gene_id)
+    print(f'Found gene {gene_id} in model; associated reactions:', [r.id for r in gene.reactions])
+except KeyError:
+    print(f'Gene {gene_id} not found by exact id. Searching annotations...')
+    matches = [g for g in model.genes if gene_id in g.id or gene_id in (g.name or '') or gene_id in (g.annotations.get("locus_tag","") if hasattr(g, "annotations") else "")]
+    if matches:
+        print('Approximate matches:', [g.id for g in matches])
+    else:
+        print('No matches found. Aborting knockout test.')
+        sys.exit(1)
+
+# Make a copy and knockout the gene
+model_del = model.copy()
+model_del.genes.get_by_id(gene_id).knock_out()
+del_solution = model_del.optimize()
+v_del = del_solution.objective_value
+print('Δ' + gene_id + ' biomass flux:', v_del)
+
+# Compute ratio and classify
+if v_wt <= 0:
+    print('Warning: WT growth is zero or infeasible. Adjust medium/exchange bounds first.')
+else:
+    ratio = v_del / v_wt
+    print('Growth ratio (mutant/WT):', ratio)
+    threshold = 0.10
+    if ratio < threshold:
+        print('Classification: ESSENTIAL (growth < {}% of WT)'.format(threshold*100))
+    else:
+        print('Classification: NON‑ESSENTIAL (growth ≥ {}% of WT)'.format(threshold*100))
+
+# Optional: list biggest flux changes
+wt_fluxes = wt_solution.fluxes
+del_fluxes = del_solution.fluxes
+flux_change = (del_fluxes - wt_fluxes).abs().sort_values(ascending=False)
+print('Top 10 reactions by absolute flux change:')
+print(flux_change.head(10))
+
+C — Notes, edge cases and recommended checks
+- If gene b2281 is not present in the model under that exact id:
+  - Search model.genes for locus tag or gene name occurrences. The script above tries an approximate search.
+  - iJO1366 sometimes uses locus tags or different naming conventions; map b2281 to the model’s gene id first.
+- If WT growth is 0:
+  - Make sure essential inorganic exchanges (NH4, Pi, SO4, H2O, CO2, H+, appropriate metals) are open.
+  - Set glucose and O2 uptake bounds to reasonable values (e.g., EX_glc__D_e = -10, EX_o2_e = -20) or your preferred constraints.
+- If the knockout reduces but does not eliminate growth, look at flux changes to identify compensatory pathways. Consider FVA or single_reaction_deletion to identify alternate routes.
+- If you want stricter definitions you can use an absolute growth cutoff (e.g., lethal if growth < 0.01 h^-1) instead of a relative threshold.
+
+D — What I will do next if you provide outputs
+- If you paste the WT biomass value and the Δb2281 biomass value (numbers printed by the script), I will:
+  - Classify b2281 as essential or non‑essential according to the threshold you choose.
+  - Provide a short interpretation: how much growth is lost, likely affected pathways (based on top flux changes), and suggested follow‑ups (FVA, synthetic lethality scans, rescue reactions).
+
+If you would like, I can also:
+- Run the analysis here if you permit me to access the model file (upload or allow execution). Otherwise, run the provided script locally and paste results.

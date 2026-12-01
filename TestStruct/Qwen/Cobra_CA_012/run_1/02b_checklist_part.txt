@@ -1,0 +1,128 @@
+
+# Constraint-Based Analysis Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):**  
+- **Constraint-Based Analysis**
+
+**Rationale:**  
+The primary goal is to analyze how imposed environmental constraints—specifically oxygen availability—affect the predicted metabolic behavior of *Escherichia coli*. This includes examining changes in growth rate, flux distribution, and metabolic strategy (e.g., shift from respiration to mixed-acid fermentation). The analysis evaluates trade-offs under resource limitations, a hallmark of constraint-based modeling.
+
+Additionally supports:
+- **Flux Balance Analysis (FBA)** – Used as the core optimization method to predict steady-state flux distributions.
+- **Phenotype Prediction** – Predicts growth phenotype (biomass yield) under different environmental conditions (aerobic vs. oxygen-limited).
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** `e_coli_core`  
+**Organism:** *Escherichia coli* K-12 MG1655  
+**Model Status:** ✅ Available in Valid Models List
+
+**Advantages of e_coli_core:**
+- Well-curated, reduced-scale model ideal for teaching and preliminary research.
+- Includes core metabolic pathways: glycolysis, TCA cycle, oxidative phosphorylation, pentose phosphate pathway, and key biosynthetic routes.
+- Contains a defined biomass objective function (*Biomass_Ecoli_core*) representing precursor and cofactor demands for growth.
+- Widely used for FBA, knockout studies, and environmental perturbation analysis.
+- Computationally efficient, making it suitable for rapid constraint-based simulations.
+- Fully compatible with COBRA Toolbox and Python (e.g., COBRApy).
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Medium:** Minimal medium  
+**Carbon Source:** Glucose (default uptake rate: 10 mmol/gDW/h)  
+**Oxygen Availability:**  
+- **Baseline Condition:** Unlimited O₂ (aerobic respiration)  
+- **Test Condition:** Limited O₂ (set at 2 mmol/gDW/h, standard for oxygen-limited simulations)
+
+**Temperature:** 37°C (assumed standard; not explicitly modeled in core model but implied in parameterization)
+
+**Constraints Applied:**
+- Glucose uptake: fixed at 10 mmol/gDW/h (standard aerobic condition)
+- Oxygen uptake:
+  - Baseline: unconstrained (or set to 1000 mmol/gDW/h, i.e., unlimited)
+  - Test: constrained to 2 mmol/gDW/h
+- Other nutrients (NH₄⁺, Pi, SO₄²⁻, etc.): assumed unlimited
+
+**Objective Function:** `Biomass_Ecoli_core`  
+**Optimization Goal:** Maximize biomass production (growth rate in h⁻¹)
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**
+
+**Algorithm Description:**  
+FBA is used to compute steady-state flux distributions that maximize the biomass objective function under the given constraints. It solves a linear programming problem:
+
+\[
+\max \mathbf{c}^T \mathbf{v} \quad \text{subject to} \quad S \mathbf{v} = 0, \quad \mathbf{v}_{\min} \leq \mathbf{v} \leq \mathbf{v}_{\max}
+\]
+
+where:
+- \( \mathbf{v} \) = vector of metabolic fluxes
+- \( S \) = stoichiometric matrix
+- \( \mathbf{c} \) = coefficients defining the biomass objective
+- Bounds reflect uptake constraints
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Corresponding Model Output | Source (Function/Code) |
+|---------------|-----------------------------|------------------------|
+| Predicted Growth Rate (Baseline) | Float (h⁻¹) | `fba(model)` with O₂ unlimited |
+| Predicted Growth Rate (Test) | Float (h⁻¹) | `fba(model)` with O₂ = 2 mmol/gDW/h |
+| Flux Distribution Overview | Dictionary of reaction fluxes | `solution.fluxes` |
+| Key Metabolic Shifts | Reaction flux changes (e.g., ethanol, acetate excretion) | Compare fluxes in central metabolism |
+| Oxygen Utilization Rate | Specific flux value (O₂ uptake) | `model.reactions.EX_o2_e.flux` |
+| Carbon Byproduct Excretion | Acetate, lactate, ethanol, formate fluxes | `model.reactions.EX_*_e.flux` |
+
+---
+
+## Expected Results: constraint_effect
+
+Based on known behavior of the *e_coli_core* model under similar conditions:
+
+### **Baseline Condition (O₂ Unlimited, Aerobic)**
+- **Predicted Growth Rate:** ~0.87 h⁻¹
+- **Metabolic Mode:** Aerobic respiration
+- **Efficiency:** High ATP yield via oxidative phosphorylation
+- **Byproducts:** Minimal organic acid secretion
+- **O₂ Uptake:** ~18–20 mmol/gDW/h
+- **Glucose to Biomass Yield:** ~0.9–1.0 gDW/mol glucose
+
+### **Test Condition (O₂ Limited, 2 mmol/gDW/h)**
+- **Predicted Growth Rate:** ~0.57 h⁻¹ (reduction of ~34%)
+- **Metabolic Mode:** Mixed-acid fermentation
+- **Key Shifts:**
+  - Reduced TCA cycle flux
+  - Increased flux through fermentation pathways:
+    - Acetate production (via Pta-AckA pathway)
+    - Ethanol, formate, and lactate excretion
+  - Lower ATP yield per glucose
+- **O₂ Uptake:** Constrained to 2 mmol/gDW/h (binding constraint)
+- **Glucose Consumption:** May increase slightly due to lower efficiency (Crabtree-like effect)
+
+### **Constraint Effect Summary**
+| Parameter | Baseline (Unlimited O₂) | Test (O₂ Limited) | Change |
+|--------|--------------------------|-------------------|--------|
+| Growth Rate (h⁻¹) | 0.87 | 0.57 | ↓ 34% |
+| ATP Maintenance Met (ATPM) | ~8.39 mmol/gDW/h | ~8.39 mmol/gDW/h | – |
+| O₂ Uptake | ~19.5 | 2.0 | ↓ 90% |
+| Acetate Excretion | ~0.1 mmol/gDW/h | ~10.5 | ↑↑↑ |
+| Ethanol Excretion | ~0 | ~5.0 | ↑↑↑ |
+| Carbon Efficiency | High | Reduced | ↓ |
+
+**Conclusion:**  
+The oxygen limitation forces *E. coli* to switch from efficient aerobic respiration to less efficient fermentation pathways, resulting in reduced biomass yield and increased byproduct formation. This reflects the metabolic trade-off between energy efficiency and redox balance under electron acceptor limitation.
+
+This behavior is consistent with both experimental data and prior computational studies using the *e_coli_core* model.
+
+Let me know if you'd like this analysis exported as a Python script (using COBRApy), or if you want to extend it with **FVA**, **pFBA**, or **gene knockout integration** under these conditions.

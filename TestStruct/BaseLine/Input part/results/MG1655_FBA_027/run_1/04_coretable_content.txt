@@ -1,0 +1,84 @@
+# System Checklist — FBA experimental plan (current fill)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass
+- Key Applications: Calculate metabolic fluxes under optimal growth; predict maximum theoretical yield; metabolic engineering insights
+- Typical Outputs: Flux vector, predicted growth_rate (biomass flux)
+- Confirmation needed from user: None (user requested FBA explicitly)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model name: iAF1260
+- Validated against allowed models: Yes — iAF1260 is in the valid models list
+- Organism: Escherichia coli K-12 MG1655
+- Rationale (user-provided): (user selected iAF1260)
+- Advantages of iAF1260 (pre-filled):
+  - Well-curated genome-scale metabolic reconstruction for E. coli K-12
+  - Broad coverage of central carbon metabolism, transporters, biomass definition
+  - Compatible with COBRA/COBRApy and commonly used in FBA benchmarking
+  - Biomass reaction present and tuned for E. coli; many reaction/gene annotations included
+- Confirmation needed from user:
+  - None (model validated). If user insists on a different model not in list, cannot proceed.
+
+Section 3: Parameter Configuration (Optional)
+- Carbon source: EX_f6p(e) (user-specified)
+  - Clarification needed: confirm exact reaction ID in model (EX_f6p(e) vs EX_f6p_e) — required before running
+- Oxygen availability: aerobic (user-specified)
+  - Clarification needed: specify O2 uptake bound (e.g., -20 mmol/gDW/h) or accept model defaults
+- Medium type: minimal (user-specified)
+  - Clarification needed: choose a minimal medium composition (standard M9-like inorganics allowed vs stricter)
+- Uptake constraints: No specific constraints specified (user)
+  - Recommended defaults (if user agrees):
+    - Set EX_f6p uptake lower bound = -10 mmol/gDW/h (allow uptake)
+    - Set EX_o2 uptake lower bound = -20 mmol/gDW/h (aerobic)
+    - Close (0) all other organic carbon exchange uptakes
+    - Allow standard inorganic/mineral exchanges needed for M9: EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_h(e), EX_h2o(e), etc.
+- GAM/NGAM: Use model defaults embedded in iAF1260 (no changes unless user specifies)
+- Notes: Final numerical parameter choices require user confirmation.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) selected: Flux Balance Analysis (FBA) — user requested
+- Additional optional analyses recommended (user confirmation optional):
+  - Flux Variability Analysis (FVA) to compute flux ranges for alternate optima
+  - Single gene/reaction knockout analysis to identify essential reactions
+  - Shadow price / dual variable inspection for limiting metabolites
+  - Parsimonious FBA (pFBA) if wanting minimal total flux solution
+- Clarification needed: Does user want any of these extra analyses included in the run/report?
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Requested report item: growth_rate (expected output type)
+- Mapping to code outputs:
+  - growth_rate -> solution.objective_value (model.optimize().objective_value) or solution.f (in COBRApy)
+  - flux distribution -> solution.fluxes (pandas Series)
+  - reaction essentiality -> perform single_reaction_deletion / single_gene_deletion and map growth impact
+- Report content recommended:
+  - Numerical growth_rate (units: 1/h or mmol/gDW/h depending on model convention; COBRApy returns flux units consistent with model → typically 1/h for biomass)
+  - Table of top flux-carrying reactions
+  - Flux map for central carbon metabolism (optional)
+  - Notes on constraints used and biomass objective reaction used
+
+Execution/Run plan (commands to run locally; to be executed after user confirms defaults)
+- Python/COBRApy snippet (outline):
+  1. import cobra
+  2. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  3. # confirm biomass objective (auto-detect or set user-specified)
+     if 'Ec_biomass_iAF1260_core_59p81M' in model.reactions: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+     else: detect biomass via model.objective or list reactions starting with 'biomass' and set
+  4. # set uptake bounds per user confirmation (example defaults shown)
+     for rxn in model.exchanges: if rxn.id != 'EX_f6p(e)' and rxn.id not in allowed_inorganics: rxn.lower_bound = 0
+     model.reactions.get_by_id('EX_f6p(e)').lower_bound = -10
+     model.reactions.get_by_id('EX_o2(e)').lower_bound = -20
+  5. solution = model.optimize()
+  6. growth_rate = solution.objective_value
+  7. fluxes = solution.fluxes
+  8. print('growth_rate', growth_rate)
+- Important: exact reaction IDs must match model; adapt script to handle ID variants (EX_f6p_e vs EX_f6p(e)).
+
+Outstanding user decisions (please confirm):
+- Confirm exact exchange reaction ID for fructose‑6‑phosphate uptake.
+- Confirm oxygen uptake bound or allow defaults.
+- Confirm minimal medium composition (standard M9 vs strict).
+- Confirm objective reaction ID preference (use provided name or auto-detect).
+- Confirm whether you'd like me to include FVA / knockout analyses in the plan.
+
+Once you confirm (or reply "use recommended defaults"), I will produce the final detailed plan, including the exact runnable Python code tailored to the model file path you specified and the final filled checklist (updated) with recommended numeric outputs and instructions for extracting the growth_rate value.

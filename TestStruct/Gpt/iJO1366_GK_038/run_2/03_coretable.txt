@@ -1,0 +1,100 @@
+# Experimental Plan — Gene Knockout Analysis (iJO1366, Escherichia coli K-12 MG1655)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockout(s) on cell growth and metabolism
+- Goal for this experiment: Determine essentiality of gene b3951 in E. coli K-12 MG1655 by targeted single-gene knockout on iJO1366.
+- Essentiality calling rule: gene is essential if KO_growth <= 0.01 * WT_growth
+- Typical outputs expected from this experiment:
+  - WT growth rate (biomass flux)
+  - KO growth rate (biomass flux after b3951 deletion)
+  - WT and KO flux vectors (saved)
+  - List of reactions disabled by GPR evaluation for the gene knockout
+  - Classification: essential or non-essential
+
+Section 2: The Metabolic Model(s) Used and Their Advantages (Required)
+- Model selected: iJO1366
+  - Validation: iJO1366 is on the allowed list of models.
+  - Organism: Escherichia coli K-12 MG1655
+  - Advantage of iJO1366:
+    - Well-curated genome-scale model for E. coli K-12 MG1655
+    - Widely used and validated for FBA and gene knockout studies
+    - Comprehensive GPR annotations facilitating accurate gene→reaction deletions
+    - Compatible with COBRApy and BiGG database formats
+- Rationale for selection (as provided): Targeted single-gene knockout in E. coli MG1655 — iJO1366 is appropriate and standard for this organism.
+
+Section 3: Parameter Configuration (Required / corrected)
+- Growth objective:
+  - Objective reaction: BIOMASS_Ec_iJO1366_core_53p95M
+  - Objective mode: maximize biomass (FBA)
+- Uptake constraints (explicitly set as requested to reflect aerobic M9 minimal + glucose):
+  - EX_glc__D_e (glucose): lower bound = -10 mmol/gDW/h (uptake); upper bound = 0
+  - EX_o2_e (oxygen): lower bound = -20 mmol/gDW/h (uptake); upper bound = 0
+- Medium: minimal (M9); only EX_glc__D_e and EX_o2_e are explicitly set per your instruction unless you request explicit bounds for additional ions (NH4, PO4, SO4, etc.). Model defaults will be left for other exchanges unless specified otherwise.
+- Temperature: 37°C (not directly applied in stoichiometric FBA; noted for record)
+- GAM/NGAM: not specified (use model defaults). If you require explicit GAM/NGAM values, provide them and they will be set.
+- Gene knockout list:
+  - GENE_KNOCKOUT_LIST = ['b3951'] (targeted single-gene knockout)
+- Flux zero tolerance and solver tolerances (defaults; confirm if different):
+  - Flux zero threshold for reporting zero: 1e-6
+  - Solver tolerance: default for chosen solver (e.g., GLPK default). Confirm if tighter tolerances required.
+
+Section 4: The Experimental Algorithms (Optional / specified)
+- Primary algorithm: Flux Balance Analysis (FBA)
+- Knockout procedure:
+  - Evaluate GPR rules for gene b3951
+  - Disable all reactions whose GPR becomes false after removing b3951 (i.e., set bounds of reactions to 0 if gene essential in the reaction's rule)
+  - Run FBA on the WT model to get WT_growth (objective flux)
+  - Run FBA on the KO model (after disabling reactions) to get KO_growth
+  - Save WT_fluxes and KO_fluxes
+  - Save list of reactions disabled by the GPR evaluation (explicit names and reaction IDs)
+- Analysis criteria:
+  - Compute ratio = KO_growth / WT_growth
+  - Call gene essential if ratio <= 0.01
+- Additional analyses (optional): FVA, single-reaction deletion follow-up if multiple reactions disabled; report available on request.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report contents mapped to code outputs:
+  - Section: Summary
+    - WT biomass flux (scalar) ← FBA solution objective value (WT)
+    - KO biomass flux (scalar) ← FBA solution objective value (KO)
+    - Essentiality call (Essential / Non-essential) ← based on KO_growth <= 0.01 * WT_growth
+  - Section: Flux data
+    - WT_fluxes.csv ← mapping reaction_id, reaction_name, flux_value (WT)
+    - KO_fluxes.csv ← mapping reaction_id, reaction_name, flux_value (KO)
+  - Section: Reactions disabled by GPR
+    - disabled_reactions.txt ← list of reaction IDs/names disabled due to the knockout
+  - Section: Methods
+    - Exact model name, objective reaction, uptake bounds, solver used, thresholds
+  - Section: Additional notes
+    - Any fluxes at/near zero with absolute value < flux_zero_threshold flagged as zero
+
+Computational protocol (stepwise)
+1. Load iJO1366 model (SBML/MAT/BiGG) into COBRApy (or chosen toolbox).
+2. Confirm presence of objective reaction BIOMASS_Ec_iJO1366_core_53p95M; set as objective.
+3. Set uptake bounds:
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+4. Save a copy of WT model; run WT FBA to obtain WT_growth and WT_fluxes.
+5. For each gene in GENE_KNOCKOUT_LIST:
+   - Evaluate gene-reaction rules (GPRs); identify reactions for which the gene is required.
+   - For each reaction made inactive by GPR, set reaction bounds to 0 (both lower and upper).
+   - Save list of disabled reactions.
+   - Run FBA on the KO model to obtain KO_growth and KO_fluxes.
+   - Compute essentiality: if KO_growth <= 0.01 * WT_growth ⇒ essential; else non-essential.
+6. Save outputs (CSV/JSON/text) and include the full summary.
+
+Files to be produced (default names; modify if desired)
+- WT_fluxes.csv
+- KO_fluxes.csv
+- disabled_reactions.txt
+- results_summary.txt (contains WT_growth, KO_growth, KO/WT ratio, essentiality call)
+- optionally results.json with structured outputs
+
+Notes / Assumptions and limitations
+- The plan assumes the iJO1366 model uses gene IDs matching 'b3951'. Confirm that 'b3951' exists in the model genes list; if the model uses different gene identifiers, provide a mapping.
+- Temperature (37°C) does not change stoichiometric FBA unless temperature-dependent parameters are explicitly modeled.
+- GAM/NGAM left as model defaults unless you request explicit values.
+- This checklist does not execute the simulation. I can provide a ready-to-run COBRApy script implementing all steps above once you confirm solver preference, model file location, and output format choices.
+
+End of checklist.

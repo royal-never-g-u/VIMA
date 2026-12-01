@@ -1,0 +1,41 @@
+Summary and next steps — I cannot find a local Yeast5 model. To run the requested phenotype prediction I need your confirmation to substitute a supported yeast model (recommended: iMM904) and to accept a few standard assumptions. I cannot reliably predict the outcome without (a) mapping the gene YLR320W to the model and (b) running FBA under the exact exchange constraints. Below I state the minimal plan, the assumptions I will use if you approve, and the conditional biological expectation.
+
+1) Request for confirmation (required before I run anything)
+- Substitute model: use iMM904 (Saccharomyces cerevisiae). Confirm OK, or provide Yeast5 SBML/ID.
+- Exchange bounds (defaults I will apply unless you specify otherwise):
+  - Glucose uptake: set to a physiologically reasonable uptake (e.g., -10 mmol/gDW/h).
+  - Oxygen uptake: aerobic (e.g., -20 mmol/gDW/h).
+  - Inorganic nutrients (NH4, PO4, SO4, H2O, CO2, H+ etc.): allowed (large negative bounds).
+  - L-threonine: blocked (EX_thr__L_e lb = 0) as requested.
+- Biomass objective: use model’s canonical biomass reaction (iMM904 biomass); set objective to that reaction (BIOMASS_SC5_notrace may not exist in substitute).
+- Gene knockout method: remove gene YLR320W using the model gene–reaction rules (gene.knockout() / set associated reactions’ bounds to 0 as per COBRApy).
+- Growth threshold: classify as “growth” if biomass flux > 1e-6 (default sensitive threshold).
+- Do you want me to also compute a wildtype baseline (no knockout) for comparison? (recommended: yes)
+
+2) Planned computational workflow (what I will run once you confirm)
+- Load model (cobra.io.load_model('iMM904') or provided file).
+- Identify biomass reaction and set objective.
+- Apply medium constraints: set glucose and oxygen exchange bounds, block EX_thr__L_e.
+- Map and knockout gene YLR320W (if model contains it; if not found, search gene aliases and reaction GPRs).
+- Run FBA (maximize biomass).
+- Report objective_value and call growth/no-growth vs threshold.
+- If knockout prevents growth, optionally run minimal precursor demand or FVA to identify which biomass precursors are blocked (to confirm threonine auxotrophy).
+
+3) Biological reasoning / conditional expectation (what to expect)
+- If YLR320W encodes an enzyme required for endogenous L-threonine biosynthesis (i.e., it is part of the threonine biosynthetic pathway), then with L-threonine absent from the medium the knockout will cause threonine auxotrophy and the model will be unable to synthesize biomass precursors → predicted phenotype: no growth.
+- If YLR320W is not part of threonine biosynthesis (i.e., nonessential for threonine production or redundant isozyme exists), the model may still produce biomass and the predicted phenotype is growth (possibly reduced).
+- I cannot definitively state which case applies without (i) mapping YLR320W in the chosen model GPRs and (ii) running the FBA. Model structure (presence of alternative pathways, isoenzymes, or transporters) determines the result.
+
+4) Outputs you will get if I proceed
+- Final verdict: growth / no-growth (with threshold and numeric biomass flux)
+- Numeric biomass flux (mmol/gDW/h)
+- Confirmation of model used and exact biomass reaction name
+- Which reactions were disabled by the knockout (and any GPR mapping issues)
+- Optional: list of blocked biomass precursors or FVA summary if growth is lost
+
+Please confirm:
+- Use iMM904 as substitute for Yeast5? (yes/no or provide model file)
+- Accept the default uptake bounds above or provide numeric values for glucose & oxygen?
+- Run wildtype baseline as well? (yes/no)
+
+Once you confirm, I will (a) run the simulation and report the quantitative result and interpretation, and (b) relate the conclusion back to the interpretation notes (e.g., identify if phenotype is due to threonine auxotrophy).

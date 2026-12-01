@@ -1,0 +1,78 @@
+Summary prediction
+- Predicted phenotype: Growth (viable) — the model is expected to be able to produce nonzero BIOMASS_SC5_notrace flux with YOL121C knocked out and no glutamic acid in the medium.
+- Confidence: moderate. This prediction is based on biochemical redundancy for glutamate biosynthesis in S. cerevisiae (multiple routes exist to make glutamate from ammonium and TCA intermediates). I did not run the Yeast5 model here; see caveats and a reproducible COBRApy procedure below so you (or I, if you ask me to run it) can verify exactly.
+
+Rationale and interpretation
+- Experiment setup: minimal aerobic medium with glucose as sole carbon source, no glutamic acid supplementation, maximize BIOMASS_SC5_notrace, single gene knockout YOL121C.
+- Biological context: In S. cerevisiae glutamate can be produced by more than one pathway:
+  - NADP-dependent glutamate dehydrogenase (GDH1) and NAD-dependent GDH2 convert alpha-ketoglutarate + ammonium → glutamate.
+  - The glutamine synthetase (GS) + glutamate synthase (GOGAT, GLT1) pathway (GS-GOGAT) also produces glutamate from ammonium and alpha-ketoglutarate, using glutamine as an intermediate.
+- Because there are multiple enzymatic routes for ammonium assimilation into glutamate, knocking out a single gene that participates in glutamate metabolism often does not abolish de novo glutamate production unless that gene encodes an enzyme that has no alternative isoenzyme or pathway (i.e., it is uniquely essential for glutamate formation or for a central step of carbon metabolism that supplies alpha-ketoglutarate).
+- Interpretation relative to model: If YOL121C corresponds to one isoform (for example a single GDH or one aminotransferase) and other isoenzymes remain present in Yeast5, FBA should find a feasible flux distribution that supplies glutamate and supports biomass. Thus BIOMASS_SC5_notrace will be > 0. If YOL121C is the only gene in Yeast5 enabling a necessary reaction (i.e., the reaction is GPR-linked only to YOL121C and no alternative reaction/path exists for producing glutamate or its precursors), the predicted phenotype would be no growth. That is an all-or-none situation determined by the model GPRs and reaction network.
+- Practical caveat: Yeast metabolic models sometimes represent isoenzymes explicitly or collapse reactions; only the actual Yeast5 GPR assignment for the reaction(s) making glutamate will determine whether the knockout is lethal. Without running the model I cannot be certain which case holds.
+
+How you (or I) can verify exactly — reproducible COBRApy steps
+1) Load Yeast5 from BiGG (COBRApy auto-download) and set up the medium and constraints:
+- Set glucose uptake (e.g., -10 mmol/gDW/hr or model default for minimal), enable oxygen uptake (aerobic), block glutamate uptake (set EX_glu__L_e lower bound = 0), put minimal salts and ammonium available.
+2) Knock out gene YOL121C (model.genes.get_by_id('YOL121C').knock_out()) or set to zero flux all reactions associated via GPR.
+3) Set objective to BIOMASS_SC5_notrace and run FBA: model.optimize().
+
+Suggested COBRApy script (copy–paste)
+- This script will download the model, apply the knockout and medium, run FBA, and report biomass flux and whether growth is predicted.
+
+from cobra import Model, Reaction, Metabolite
+import cobra
+# Load Yeast5 from BiGG
+model = cobra.io.load_model('yeast5')  # BiGG id may be 'yeast5' or 'yeast_Y7_???'; if this fails, use the exact filename from BiGG
+
+# Confirm objective exists
+model.objective = 'BIOMASS_SC5_notrace'
+
+# Set medium: minimal with glucose and aerobic conditions
+# Typical uptake bounds are negative (import). Adjust numeric values to your standard.
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0  # close all uptakes first
+# Allow glucose uptake (example -10 mmol/gDW/h)
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+# Allow oxygen uptake (aerobic)
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+# Allow ammonium (assumed available in minimal medium)
+if 'EX_nh4_e' in model.reactions:
+    model.reactions.get_by_id('EX_nh4_e').lower_bound = -5.0
+
+# Block glutamic acid uptake
+# exchange id may be 'EX_glu__L_e' or similar; confirm present
+if 'EX_glu__L_e' in model.reactions:
+    model.reactions.get_by_id('EX_glu__L_e').lower_bound = 0.0
+elif 'EX_glu_e' in model.reactions:
+    model.reactions.get_by_id('EX_glu_e').lower_bound = 0.0
+else:
+    print('Glutamate exchange not found by standard ids; ensure corresponding exchange is closed.')
+
+# Knock out gene YOL121C
+gene_id = 'YOL121C'
+if gene_id in [g.id for g in model.genes]:
+    model.genes.get_by_id(gene_id).knock_out()
+else:
+    print('Gene', gene_id, 'not present in model.gene list; check exact gene id in Yeast5.')
+
+# Run FBA
+solution = model.optimize()
+print('Status:', solution.status)
+print('BIOMASS_SC5_notrace flux (growth):', solution.objective_value)
+
+# If you want to inspect which reaction(s) were disabled by the gene knockout:
+for rxn in model.reactions:
+    if any(g.id == gene_id for g in rxn.genes):
+        print('Reaction with GPR involving', gene_id, ':', rxn.id, rxn.reaction, 'bounds', rxn.bounds)
+
+What to conclude from the output
+- If solution.objective_value > 1e-6 (or another small threshold), predict growth (viable).
+- If solution.objective_value ≈ 0 and solution.status is optimal, predict no growth (non-viable) under these constraints.
+
+Final recommendation
+- Run the provided COBRApy script (or let me run it if you want me to execute it) to get a definitive answer. Given typical yeast biochemistry and redundancy of glutamate biosynthesis, the most likely outcome is growth (BIOMASS_SC5_notrace > 0) unless Yeast5 models the relevant reaction(s) as uniquely dependent on YOL121C.
+
+If you want, I can now:
+- run the simulation and return the exact biomass flux and any blocked pathways (if you permit me to fetch the model and execute), or
+- if you have a local copy of Yeast5, you can run the snippet and share the output and I will interpret it.

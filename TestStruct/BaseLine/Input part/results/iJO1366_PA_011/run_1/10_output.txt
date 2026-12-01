@@ -1,0 +1,74 @@
+Summary conclusion (qualitative)
+- Under anaerobic minimal-glucose growth, iJO1366 is expected to route most carbon through glycolysis into pyruvate, and then through mixed‑acid fermentation branches. The dominant pathways will be:
+  1. Glycolysis (high flux) — main route for ATP and pyruvate production.
+  2. Mixed‑acid fermentation acetate branch (pyruvate → acetyl‑CoA → acetyl‑P → acetate via PFL → PTA → ACK) — typically the largest fermentation flux and important for ATP generation.
+  3. Reductive (succinate) branch (PEP → OAA → malate → fumarate → succinate via PPC/MDH/FUM/FRD) — moderate flux for redox balancing.
+  4. Lactate branch (pyruvate → lactate via LDH) — variable but often smaller than acetate; becomes larger when redox balancing requires direct consumption of NADH.
+  5. Ethanol and formate production (via PFL → formate and via acetyl‑CoA → acetaldehyde → ethanol) — present, with formate often produced in substantial amounts (formate may be further processed by formate hydrogen‑lyase).
+- The TCA oxidative cycle will be largely downregulated (low net flux) because oxygen is absent; only partial/branched TCA activity may occur for biosynthesis or via reductive segments.
+
+How this relates to the provided interpretation
+- The CoreTable planned analysis focused on mixed‑acid fermentation producing acetate, lactate, succinate. The qualitative ordering above matches that interpretation: acetate production via PTA/ACK is the primary mixed‑acid product, succinate is produced by the reductive carboxylation branch, and lactate is an alternative redox valve depending on NADH demand.
+
+Key reactions to monitor (iJO1366 IDs commonly present)
+- Uptake / exchange: EX_glc__D_e, EX_o2_e (set to 0 for anaerobic), EX_ac_e, EX_lac__D_e, EX_succ_e, EX_for_e (formate), EX_etoh_e
+- Glycolysis/pyruvate formation: PGI, PFK, PYK
+- Pyruvate branchpoint: PFL (pyruvate formate-lyase), PDH (pyruvate dehydrogenase; typically inactive anaerobically)
+- Acetate branch: PTAr (phosphotransacetylase), ACKr (acetate kinase)
+- Lactate: LDH_D (D‑lactate dehydrogenase) or LDH_L depending on isoform
+- Succinate (reductive): PPC (PEP carboxylase), MDH (malate dehydrogenase), FUM (fumarase), FRD (fumarate reductase)
+- Ethanol: ACALD / ADH (acetaldehyde dehydrogenase / alcohol dehydrogenase)
+- Formate handling: FHL or FORt/flx depending on model annotation
+
+Recommended pathway activity metrics (and how to compute them)
+- Pathway activity score (suggested): sum of absolute fluxes of pathway reactions (flux_sum). This captures overall throughput.
+- Product‑specific indicator: secretion fluxes EX_ac_e, EX_succ_e, EX_lac__D_e (net outward flux = product rate).
+- Redox indicator: net NADH-producing vs NADH-consuming reaction fluxes (to explain why lactate or succinate are used).
+- Minimal thresholds: classify a pathway “active” if secretion flux or summed flux exceeds a small threshold (e.g., >0.01 mmol·gDW⁻¹·h⁻¹) — threshold adjustable.
+
+Expected flux pattern features to look for in numeric results
+- High glycolytic flux (upper central metabolism reactions large in magnitude).
+- Large PFL flux (pyruvate → acetyl‑CoA + formate) indicating fermentative processing of pyruvate.
+- Large PTAr + ACKr fluxes and a nonzero EX_ac_e → acetate major product; acetate flux often the single largest secretion.
+- Nonzero EX_for_e (formate) often similar to or larger than lactate/ethanol depending on parameterization.
+- Moderate PPC → MDH → FUM → FRD flux giving succinate secretion (EX_succ_e > 0) when the reductive branch is used to reoxidize reducing equivalents.
+- LDH flux (and EX_lac__D_e) depends on redox pressure and regulation — may be modest unless forced by constraints.
+- Ethanol flux (ADH) may be present as an alternative redox sink.
+- Low flux through full oxidative TCA and respiratory chain reactions (aerobic respiratory complexes inactive when EX_o2_e = 0), although anaerobic electron carriers (menaquinone/quinol) may support fumarate reduction.
+
+Interpretation and biological rationale
+- Acetate production via PTAr/ACKr yields ATP from substrate-level phosphorylation and is therefore favorable under anaerobic fermentative growth — that drives high acetate flux.
+- Succinate branch fixes CO2 (via PPC or PEP carboxykinase routes) and consumes reducing equivalents via fumarate reductase — used when NADH must be balanced without oxygen.
+- Lactate production is a one-step NADH sink (pyruvate → lactate), useful for rapid redox balancing but yields no extra ATP; its relative use depends on enzyme capacity and regulation.
+- PFL activity is central to anaerobic carbohydrate catabolism in E. coli (PDH suppressed), so PFL flux is a good marker of classical mixed‑acid fermentation.
+
+Diagnostic and follow‑up analyses I recommend (to turn this qualitative assessment into quantitative results)
+1. Run FBA with the stated settings:
+   - Load iJO1366 and set objective to BIOMASS_Ec_iJO1366_core_53p95M.
+   - Set EX_o2_e lower_bound = 0 (anaerobic).
+   - Set EX_glc__D_e to a convenient uptake rate (e.g., -10 mmol·gDW⁻¹·h⁻¹) or leave unconstrained if you prefer; open standard minimal inorganic exchanges.
+   - Optimize (model.optimize()).
+2. Extract solution.fluxes for the reactions listed above and for exchange reactions EX_ac_e, EX_lac__D_e, EX_succ_e, EX_for_e, EX_etoh_e.
+3. Compute pathway activity scores:
+   - flux_sum(pathway) = sum(|flux(r)| for r in pathway_reactions)
+   - product_rates = flux(EX_ac_e), flux(EX_lac__D_e), flux(EX_succ_e)
+4. Run Flux Variability Analysis (FVA) on the pathway reactions at a high fraction of optimum (e.g., 90%) to see alternative distributions and ranges.
+5. Perform single‑reaction deletions for PFL, PTAr, ACKr, FRD, LDH to see their impact on biomass and product formation (identifies essential steps for each product branch).
+6. Optionally run flux sampling to characterize the solution space (if multiple equivalent optima exist).
+
+Expected qualitative outcomes from those diagnostics
+- Objective (biomass) will be lower than aerobic optimum but nonzero.
+- EX_ac_e (acetate excretion) will be the largest product flux in many parameterizations.
+- EX_for_e (formate) will be substantial because PFL makes formate.
+- EX_succ_e and EX_lac__D_e will be present at smaller but nonzero fluxes, with their relative magnitudes depending on the specific uptake rate and model constraints.
+- FVA will show some flexibility among the fermentation branches (i.e., multiple ways to balance redox), but PTA/ACK and PFL tend to carry robust flux for ATP generation.
+
+If you want numeric, model‑based results
+- I can run the requested FBA/FVA on the local iJO1366 file and return:
+  - predicted growth rate,
+  - full flux vector for key reactions,
+  - pathway activity scores (flux_sum) for the Mixed_Acid_Fermentation reaction set,
+  - secretion rates for acetate, lactate, succinate,
+  - FVA ranges for pathway reactions,
+  - reaction/gene deletion impacts for key branch enzymes.
+- Tell me whether to (a) fix glucose uptake at a specific rate (suggest -10 mmol·gDW⁻¹·h⁻¹) or (b) leave it unconstrained, and confirm EX_o2_e = 0. I will then run the analysis and report the quantitative outputs.

@@ -1,0 +1,70 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Category: Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions to maximize biomass.
+- Key details from user:
+  - Task Type: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass production
+  - Objective function name requested: Ec_biomass_iAF1260_core_59p81M
+  - Expected Result Type: growth_rate (single numeric value, h^-1)
+- Status: Confirmed as FBA. Awaiting confirmation of default uptake bounds and model file existence.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iAF1260 (iAF1260 is present in Valid Models list)
+- Confirmation: iAF1260 is valid and supported.
+- Rationale (from user): Model selected for E. coli K-12 MG1655 FBA.
+- Advantages of iAF1260 (why selected):
+  - Well-established genome-scale reconstruction for E. coli K‑12, broad coverage of metabolism.
+  - Good balance of core and peripheral reactions for predictive FBA of growth and production.
+  - Widely used and validated; compatible with standard biomass reactions and exchange metabolite naming conventions used in BiGG and COBRA.
+- Status: Model selection confirmed. User provided local file path ./downloads/iAF1260.mat.
+
+Section 3: Parameter Configuration (Optional — partially filled)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: EX_asp_L(e) (user-specified)
+- Oxygen availability: aerobic (user-specified)
+- Medium type: minimal (user-specified)
+- Temperature: 37°C (informational; not directly used by stoichiometric FBA)
+- Uptake Constraints (user): "No specific uptake constraints specified"
+- Recommended reproducible defaults (proposed; awaiting user confirmation):
+  - EX_asp_L(e) lower bound (uptake): -10 mmol·gDW^-1·hr^-1 (recommended) — user can override
+  - EX_o2(e) lower bound (uptake): -20 mmol·gDW^-1·hr^-1 (recommended for aerobic)
+  - Close other carbon-source exchange reactions (set LB = 0)
+  - Minimal medium: allow uptake of EX_nh4(e), EX_pi(e), EX_so4(e), EX_h2o(e), EX_h(e), and common ions — LB set to typical default -1000 or bounded values (script will allow customizing)
+  - If user prefers unlimited uptake, set LB = -1000 for EX_asp_L(e) and EX_o2(e)
+- Status: Defaults proposed; waiting for confirmation.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm(s) specified: FBA (user-specified)
+- Additional optional algorithms available (if user requests later): Flux Variability Analysis (FVA), MOMA, gene knockout analysis
+- Status: FBA only — confirmed.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report items and mapping to code outputs:
+  - growth_rate -> solution.objective_value (COBRApy)
+  - flux distribution -> solution.fluxes (Series of reaction flux values)
+  - active reactions / top fluxes -> sorted solution.fluxes by absolute value
+  - biomass reaction flux -> flux of Ec_biomass_iAF1260_core_59p81M reaction (should equal growth_rate)
+- Output format requested: single numeric growth_rate. (Units: 1/h)
+- Status: Mapping defined.
+
+Suggested COBRApy script (to run locally)
+- Load the MATLAB model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Example workflow (pseudocode; script will include checks and fallbacks for biomass ID and reaction names):
+  - Identify/confirm biomass reaction ID (Ec_biomass_iAF1260_core_59p81M). If not found, search for biomass reaction candidates (containing "biomass").
+  - Set all exchange carbon sources to 0 LB except EX_asp_L(e).
+  - Set EX_asp_L(e).lower_bound = -10 (or user-specified)
+  - Set EX_o2(e).lower_bound = -20 (or user-specified for aerobic)
+  - Set objective to biomass reaction
+  - solution = model.optimize()
+  - Print solution.objective_value as "growth_rate"
+  - Optionally print solution.fluxes for interpretation
+- Note: Because temperature does not change stoichiometric FBA computations, temperature 37°C is recorded but not used directly.
+
+Next steps for me:
+- Please confirm the defaults in Section 3 (EX_asp_L(e) uptake LB and EX_o2(e) uptake LB and whether to close other carbon sources).
+- Confirm you want me to produce the final ready-to-run Python script and a sample interpretation of expected results (without executing it), or whether you will run it locally and paste the growth_rate here for interpretation.
+
+Once you confirm, I will output the final run script and the final filled checklist with the confirmed numeric uptake bounds and the ready-to-run commands and expected output parsing.

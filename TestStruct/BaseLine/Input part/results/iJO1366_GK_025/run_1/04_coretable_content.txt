@@ -1,0 +1,131 @@
+# Experimental Plan — Gene Knockout Analysis (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Gene Knockout Analysis
+- Core purpose: Simulate the effect of gene knockouts on cell growth and metabolism.
+- Key applications relevant to this experiment:
+  - Identify whether gene b2285 is essential for growth on glucose minimal medium under aerobic conditions.
+  - Quantify impact of b2285 deletion on predicted biomass production rate.
+  - Provide a decision (essential / non‑essential) according to a defined threshold.
+- Typical outputs to be generated:
+  - WT growth rate (FBA objective value)
+  - Mutant growth rate after b2285 deletion
+  - Growth ratio (mutant / WT)
+  - Essentiality call using threshold (e.g., <1% WT → essential)
+  - Optional: flux difference report and affected pathways (if requested)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) specified: iJO1366
+  - Validated against internal list: iJO1366 is in the supported models list — OK.
+  - Local file path provided: ./downloads/iJO1366.mat (preferred for fast loading)
+- Organism: Escherichia coli K‑12 MG1655
+- Rationale (advantages of iJO1366 for this task):
+  - Highly curated genome‑scale model for E. coli K‑12 MG1655 with detailed gene‑reaction associations.
+  - Widely used for gene essentiality predictions and metabolic engineering studies.
+  - Includes comprehensive biomass function(s) and exchange reactions for common media.
+  - Compatible with COBRApy and MATLAB formats; local .mat file available for direct loading.
+- If model file name in local path differs from expectations, the script will include a confirmation step to list model.reactions and model.reactions.query('BIOMASS').
+
+Section 3: Parameter Configuration (Optional — defaults, awaiting confirmation)
+- Default medium and uptake bounds (proposed unless you specify otherwise):
+  - Carbon source: D-Glucose exchange reaction (commonly EX_glc__D_e) lower bound = -10 mmol/gDW/h.
+  - Oxygen exchange reaction (EX_o2_e) lower bound = -20 mmol/gDW/h (aerobic).
+  - All other exchange uptake bounds (for inorganic salts, ammonium, phosphate, sulfate, trace elements) set to permissive uptake (large negative bound) or per iJO1366 default medium settings.
+  - Exchange secretion bounds remain >= 0.
+- Maintenance parameters:
+  - Use model default GAM/NGAM values as encoded in iJO1366 unless you specify alternate GAM/NGAM.
+- Biomass objective:
+  - Reaction ID: BIOMASS_Ec_iJO1366_core_53p95M (will be set as model objective if found).
+- Knockout specification:
+  - Gene(s) to delete: b2285
+  - Deletion method: set associated gene(s) to knocked out via COBRApy single_gene_deletion or by constraining GPR-associated reactions to zero.
+- Notes: If you require a specific minimal medium formulation (e.g., exact M9 metabolite list) or specific glucose/oxygen uptake rates, provide them now.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — maximize biomass objective.
+- Gene deletion method: COBRApy single_gene_deletion (FBA-based single deletion).
+- Optional supplementary analyses (if requested):
+  - Flux Variability Analysis (FVA) around WT and mutant optimums for robustness.
+  - Reaction essentiality or synthetic lethality scans.
+  - Flux distribution comparison (WT vs mutant) with selected reactions/pathways highlighted.
+- Implementation notes:
+  - Use COBRApy functions: cobra.io.load_matlab_model, model.optimize(), cobra.flux_analysis.single_gene_deletion or cobra.manipulation.delete_model_genes, and check model.slim_optimize() for faster scalar optimizations.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding outputs:
+  - "Model and medium" → list of exchange bounds and objective reaction (printed from model).
+  - "WT FBA result" → model.optimize().objective_value and flux vector (model.optimize().fluxes).
+  - "Gene deletion result (b2285)" → result from single_gene_deletion or mutant.optimize().objective_value.
+  - "Growth ratio and essentiality call" → growth_ratio = mutant_growth / WT_growth; call essential if growth_ratio < threshold (default 0.01).
+  - "Flux comparison" (optional) → difference between flux vectors; list of reactions with >X% change.
+  - "Interpretation" → biological interpretation and pathway context for the affected reactions.
+- Essentiality decision rule (proposed default):
+  - If WT_growth <= 1e‑6: alert (WT model not growing — check medium/objective).
+  - Else if mutant_growth < max(1e‑6, 0.01 * WT_growth) → call "essential".
+  - Else → call "non‑essential".
+- Output formats:
+  - CSV or TSV for numeric tables (growth rates, growth ratios, flux lists).
+  - Optional small figure comparing WT vs mutant fluxes for top altered reactions (user can request plotting).
+
+Runnable COBRApy snippet (ready to run locally; will be adapted to your confirmations):
+
+```
+# Suggested COBRApy script (Python)
+import cobra
+from cobra.flux_analysis import single_gene_deletion
+
+# Load model (local .mat)
+model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+# Verify biomass objective exists; otherwise list candidates
+if 'BIOMASS_Ec_iJO1366_core_53p95M' in [r.id for r in model.reactions]:
+    model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+else:
+    print('BIOMASS_Ec_iJO1366_core_53p95M not found. Available biomass-like reactions:')
+    print([r.id for r in model.reactions if 'BIOMASS' in r.id.upper()])
+
+# Set medium — defaults (confirm or change)
+# Example defaults:
+model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+# (Adjust other exchange bounds as needed per your minimal medium)
+
+# Optimize WT
+wt_solution = model.optimize()
+print('WT growth (objective):', wt_solution.objective_value)
+
+# Single gene deletion for b2285
+deletion_result = single_gene_deletion(model, ids=['b2285'], method='fba')
+print(deletion_result)
+
+# Optionally, compute mutant model and fluxes:
+from cobra.manipulation import delete_model_genes
+mutant = model.copy()
+delete_model_genes(mutant, ['b2285'])
+mutant_solution = mutant.optimize()
+print('Mutant growth (b2285 deletion):', mutant_solution.objective_value)
+
+# Essentiality call (example thresholds)
+wt_growth = wt_solution.objective_value
+mut_growth = mutant_solution.objective_value
+if wt_growth <= 1e-6:
+    print('Warning: WT does not grow (check medium/objective).')
+else:
+    growth_ratio = mut_growth / wt_growth
+    print('Growth ratio (mut/WT):', growth_ratio)
+    if mut_growth < max(1e-6, 0.01 * wt_growth):
+        print('Call: b2285 is ESSENTIAL under specified conditions.')
+    else:
+        print('Call: b2285 is NON-ESSENTIAL under specified conditions.')
+
+# Save result table
+deletion_result.to_csv('gene_deletion_b2285_result.csv')
+```
+
+Notes and caveats:
+- Gene identifiers in iJO1366 are model-specific; confirm that 'b2285' matches the gene IDs used in the model's gene list (some models use locus tags or different prefixes). If the model uses different gene naming (e.g., b2285 vs b2285_b), the script will catch failures — the single_gene_deletion function will indicate missing IDs.
+- If a GPR associates multiple genes (complex) with reactions, COBRApy removes associated reactions per GPR logic; verify if b2285 is associated with critical reactions.
+- If the model’s WT growth is zero with the selected medium, you will need to adjust uptake bounds or medium composition.
+
+Status / Next steps (pending your confirmation)
+- I will finalize the plan and provide an expanded report template and any optional flux/pathway analysis once you confirm the defaults or provide the specifics requested in items 1–5 above.

@@ -1,0 +1,46 @@
+I can’t directly run code or load the local model file from here, so I cannot produce a verified numeric growth_rate myself. Below I give the exact steps and runnable COBRApy code you can run locally against ./downloads/iAF1260.mat to get the growth_rate, plus guidance on interpreting results and typical expectations.
+
+1) Exact Python/COBRApy script to run FBA on the local file
+- Save and run this in the environment where ./downloads/iAF1260.mat is available:
+
+from cobra import io
+# load model from local .mat
+model = io.load_matlab_model('./downloads/iAF1260.mat')
+
+# set objective
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# (optional) set uptake bounds to realistic values; if you want unconstrained uptake, skip this.
+# e.g. set carbon uptake to -10 mmol/gDW/hr and oxygen to -20 mmol/gDW/hr
+if 'EX_acgam(e)' in model.reactions:
+    model.reactions.get_by_id('EX_acgam(e)').lower_bound = -10.0
+if 'EX_o2(e)' in model.reactions:
+    model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+
+sol = model.optimize()
+print('status:', sol.status)
+print('growth_rate:', sol.objective_value)
+# optional: full flux distribution
+# for rxn in model.reactions:
+#     if abs(sol.fluxes[rxn.id]) > 1e-9:
+#         print(rxn.id, sol.fluxes[rxn.id])
+
+2) How to interpret possible outcomes
+- If you do not set uptake bounds for EX_acgam(e) and EX_o2(e), many exchange reactions in iAF1260 have large negative lower bounds by default (e.g. -1000). In that case:
+  - The optimization may be unbounded or give an unrealistically very large objective_value. Check sol.status — if it is 'unbounded' or the objective is extremely large, you must impose realistic uptake bounds.
+- Recommended sensible aerobic minimal-medium bounds (typical in literature/COBRA examples):
+  - Carbon source uptake (EX_acgam(e)): lower_bound = -10 mmol/gDW/hr
+  - Oxygen uptake (EX_o2(e)): lower_bound = -20 mmol/gDW/hr
+  - All other organic carbon sources: lower_bound = 0 (closed)
+  - Water, ions, ammonia, phosphate etc. kept open as in minimal medium in the model
+
+3) Expected/typical growth-rate ranges (for guidance)
+- Exact growth_rate depends strongly on the chosen uptake rates. Typical iAF1260 predictions:
+  - With glucose uptake = -10 mmol/gDW/hr, aerobic oxygen = -20, biomass ~0.7–1.0 1/hr (often ~0.8–0.9 /hr depending on biomass reaction used).
+  - For non-standard carbon sources (EX_acgam(e) = N‑acetyl‑glucosamine or similar), growth may be somewhat lower than glucose — expect roughly 0.4–0.9 1/hr depending on uptake.
+- If you need a precise value, run the script above with the uptake bounds you consider realistic; the printed "growth_rate" will be the requested value.
+
+4) If you run the provided script and paste the single numeric result here (or the sol.status + sol.objective_value), I will interpret the flux distribution and relate it to the requested interpretation.
+
+Summary of what to run locally:
+- Use the exact code above to load ./downloads/iAF1260.mat, set objective to Ec_biomass_iAF1260_core_59p81M, optionally apply uptake bounds for EX_acgam(e) and EX_o2(e), then run model.optimize() and read sol.objective_value as the growth_rate.

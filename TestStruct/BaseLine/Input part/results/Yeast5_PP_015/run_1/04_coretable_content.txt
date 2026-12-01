@@ -1,0 +1,70 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - User-provided goal: Determine whether Saccharomyces cerevisiae BY4741 can grow on minimal medium with glucose (aerobic) under specified beta-alanine availability and a single-gene knockout (YPL055C). Objective is to maximize biomass (BIOMASS_SC5_notrace) using FBA.
+  - Status: Confirmed as Phenotype Prediction (user-specified)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Availability: NOT SUPPORTED (Yeast5 is not in the validated model list)
+- Suggested alternative models (from supported list):
+  - iMM904 — recommended (widely used S. cerevisiae model; fairly comprehensive for BY4741 / S288C strains)
+    - Advantages: well-curated yeast reconstruction, commonly used in phenotype prediction and gene knockout studies; good reaction/gene annotation mapping for SGD gene names.
+  - iND750 — alternative (older yeast model)
+- Action required from user: Confirm which supported model to use (recommended: iMM904). If user insists on Yeast5, the system cannot proceed.
+
+# Section 3: Parameter Configuration (Optional — partial / pending clarifications)
+- Organism: Saccharomyces cerevisiae BY4741 (user-provided)
+- Temperature: 30°C (informational; not directly used by stoichiometric FBA)
+- Medium type: minimal (user-provided)
+- Carbon source: glucose (user-provided)
+- Oxygen availability: aerobic (user-provided)
+- Exchange / uptake constraints (pending confirmation):
+  - Glucose uptake: default suggestion -10 mmol gDW^-1 hr^-1 (user confirmation needed)
+  - Oxygen uptake: default suggestion -20 mmol gDW^-1 hr^-1 (or unconstrained; user confirmation needed)
+  - Beta-alanine: unclear — user indicated "0.1 mM" but also "lacking" and nutrient_availability False
+    - Pending user decision:
+      - If beta-alanine absent: set beta-alanine exchange reaction lower bound = 0 (no uptake)
+      - If beta-alanine supplemented at 0.1 mM: conversion to uptake flux requires assumption; options:
+        - Set small uptake flux bound (e.g., -0.1 mmol gDW^-1 hr^-1)
+        - Set unlimited uptake (if you want to simulate non-limiting supplementation)
+        - Provide a literature-derived uptake rate
+- Growth-Associated Maintenance (GAM) / Non-Growth Associated Maintenance (NGAM): use model defaults unless user specifies values.
+
+# Section 4: The Experimental Algorithms (Optional — partially specified)
+- Optimization method: FBA (user-specified)
+- Objective: maximize biomass production (user-specified)
+- Objective function name: "BIOMASS_SC5_notrace" (user-specified)
+  - Note: The exact objective reaction name may not exist in the chosen alternative model; mapping to the model’s native biomass reaction will be required (user confirmation needed).
+- Additional algorithms recommended (optional):
+  - Flux Variability Analysis (FVA) to assess alternative flux ranges
+  - Single-gene knockout via gene-reaction rule evaluation (COBRApy single_gene_deletion)
+  - If non-linear/inexact behavior suspected, consider MOMA or ROOM for post-knockout adaptation (user can request)
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional — draft)
+- Desired report contents (user-specified expectation: growth_phenotype)
+  - Predicted growth phenotype (growth/no-growth)
+    - Computational output mapping: biomass flux from FBA (value in mmol gDW^-1 hr^-1)
+    - Decision rule: biomass flux > threshold => "growth"; biomass flux ≤ threshold => "no growth"
+    - Threshold: pending user confirmation (suggested default 1e-6 for numerical zero; alternative biologically meaningful threshold e.g., 0.01)
+  - Additional outputs to include in report (recommended):
+    - Full optimized flux vector (all reaction fluxes)
+    - Value of the biomass objective
+    - Reactions disabled by gene knockout (list)
+    - Any fluxes of interest (e.g., beta-alanine uptake, relevant pathway fluxes)
+    - FVA results for biomass and for key reactions (optional)
+- Status: Awaiting confirmation of model choice, beta-alanine availability, uptake bounds, and biomass reaction mapping.
+
+Notes / Next steps after user replies:
+- Once you confirm the alternative model (e.g., iMM904), beta-alanine presence/absence and uptake rate choice, glucose and oxygen uptake bounds, and whether to map the objective to the model biomass reaction, I will:
+  1) Produce a runnable COBRApy script that:
+     - downloads/loads the selected model
+     - maps/sets the biomass objective
+     - sets exchange reaction bounds (glucose, oxygen, beta-alanine)
+     - applies the YPL055C gene knockout (disable associated reactions)
+     - runs FBA to maximize biomass
+     - reports biomass flux and classifies growth phenotype per the chosen threshold
+     - (optionally) runs FVA and single_gene_deletion checks
+  2) Provide interpretation guidelines and expected outcomes, and a small troubleshooting checklist if the model lacks an explicit gene mapping for YPL055C.
+
+Please respond to questions 1–7 in Part 1 so I can finalize and present the full experimental plan and executable commands.

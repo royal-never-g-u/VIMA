@@ -1,0 +1,37 @@
+Short answer
+- Essentiality call for b0733 (simulated by constraining reaction CYTBDpp to zero): non-essential under the specified conditions (glucose-limited minimal medium, aerobic O2 uptake = 20 mmol·gDW⁻¹·h⁻¹, glucose uptake = 10 mmol·gDW⁻¹·h⁻¹), because growth is expected to remain ≥ the essentiality threshold (0.01 h⁻¹).
+
+Reasoning
+- The provided knockout method removes flux through CYTBDpp (cytochrome bd-type terminal oxidase).
+- Under aerobic conditions with ample O2, E. coli has alternative terminal oxidases (notably the cytochrome bo-type oxidase) that can carry out respiratory electron transfer to oxygen.
+- In genome-scale reconstructions such as iAF1260, blocking CYTBDpp typically reduces capacity of one branch of the terminal oxidases but does not abolish respiration entirely because CYTBO (or equivalent bo-type reactions) remain available. Therefore biomass production (the Ec_biomass_iAF1260_core_59p81M objective) is still feasible at rates above 0.01 h⁻¹.
+- The essentiality threshold specified in the plan is 0.01 h⁻¹: since the knockout is not expected to reduce growth below that, the gene is classified non-essential.
+
+Recommended reproducible steps (COBRApy)
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set uptakes:
+   model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+   model.reactions.get_by_id('EX_o2_e').lower_bound  = -20.0
+3. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'  (or confirm exact id in the model)
+4. Wild-type FBA:
+   wt = model.optimize()
+   wt_growth = wt.objective_value
+5. Knockout (reaction-constraining approach):
+   mod = model.copy()
+   r = mod.reactions.get_by_id('CYTBDpp')
+   r.lower_bound = 0.0; r.upper_bound = 0.0
+   ko = mod.optimize()
+   ko_growth = ko.objective_value
+6. Essentiality decision:
+   if ko_growth < 0.01: essential else non-essential
+
+Caveats and checks
+- Confirm the exact reaction IDs exist in your model (Ec_biomass_iAF1260_core_59p81M and CYTBDpp). If the model uses different IDs for the bo-type oxidase, verify those are present and unconstrained.
+- If other terminal oxidases (e.g., CYTBO3) are also constrained or absent, the result may change (CYTBDpp could become essential if it is the only active terminal oxidase).
+- For a quantitative report, run the steps above and report numeric wt_growth and ko_growth; compare ko_growth to 0.01 h⁻¹ to justify the call.
+- Optionally run FVA or single-reaction knockouts to see compensatory flux through alternative oxidases and quantify flux rerouting.
+
+Interpretation (linking to provided plan)
+- The plan used the reaction-constraining method and listed CYTBDpp as the affected reaction. Under the specified aerobic, glucose-limited minimal conditions, blocking this reaction is expected to be tolerated because the respiratory chain has redundant terminal oxidases. Thus the plan’s essentiality test should return “non-essential” for b0733 unless other model constraints remove the compensating oxidase(s).

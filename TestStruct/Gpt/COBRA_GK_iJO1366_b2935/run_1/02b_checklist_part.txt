@@ -1,0 +1,97 @@
+
+
+# Experimental Plan — Genome-scale Gene Knockout Analysis (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (selected): Identify essential genes for survival; analyze impact of gene knockout on metabolite synthesis; predict gene essentiality under given environmental conditions
+- Typical Outputs (planned): Essential gene call (essential / non-essential), wild-type and mutant growth rates, list of reactions disabled by the knockout, affected flux changes
+- Common Use Cases (context): Drug target identification, synthetic biology, functional genomics
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Selected model: iJO1366 (model name confirmed as present in the valid-model list)
+- User-provided objective reaction: "BIOMASS_Ec_iJO1366_core_53p95M - BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1" (note: this appears to reference the iJO1366_core biomass reaction).
+- Action required: Please confirm whether you want to run the analysis on:
+  - i) the full iJO1366 model using its standard biomass reaction, or
+  - ii) the iJO1366 model but using the core biomass reaction labeled BIOMASS_Ec_iJO1366_core_53p95M.
+- Advantages of using iJO1366:
+  - Well-curated, widely used E. coli K-12 MG1655 reconstruction with genome-scale coverage.
+  - Comprehensive GPR annotations enabling accurate single-gene deletion simulation.
+  - Compatible with standard constraint-based toolboxes (COBRApy, COBRA toolbox).
+  - Good community validation for essentiality predictions and metabolic flux studies.
+
+Section 3: Parameter Configuration (Optional — draft values; requires confirmation)
+- Organism: Escherichia coli K-12 MG1655 (user-specified)
+- Temperature: 37°C (informational; not directly used by FBA unless temperature-dependent constraints are applied)
+- Medium: Minimal medium, glucose as sole carbon source, aerobic conditions (user-specified)
+- Uptake constraints (user left unspecified; proposed defaults):
+  - EX_glc__D_e (glucose uptake): -10 mmol·gDW^-1·hr^-1 (default suggestion — please confirm or supply value)
+  - EX_o2_e (oxygen uptake): -20 mmol·gDW^-1·hr^-1 (default suggestion — please confirm or supply value)
+  - Other ions/minerals: allow as in standard minimal medium (no organic carbon sources)
+- Biomass / Objective:
+  - Objective: maximize biomass production
+  - User-specified objective function string: 1.0*BIOMASS_Ec_iJO1366_core_53p95M - 1.0*BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1 (please confirm intended biomass reaction and sign convention)
+- Maintenance parameters:
+  - GAM / NGAM: use model defaults embedded in iJO1366 unless you request custom values
+- Notes on gene identifier:
+  - Gene to knockout (user-provided): b2935
+  - Action required: confirm that "b2935" matches the gene ID in the model GPRs; if not, provide correct model gene ID.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — maximize biomass flux
+- Gene knockout implementation:
+  - Single-gene deletion via GPR evaluation: remove gene → for each reaction, evaluate GPR boolean; if reaction GPR becomes false, set flux bounds to zero.
+  - For reactions with multiple genes/isozymes (OR relationships), reaction may remain active if other genes cover it.
+- Analysis steps:
+  1. Load iJO1366 model into chosen toolbox (COBRApy / COBRA toolbox).
+  2. Set exchange bounds per Section 3 (confirm glucose/O2 uptake).
+  3. Set objective to the confirmed biomass reaction.
+  4. Solve WT FBA to obtain WT growth rate.
+  5. Implement single-gene knockout (b2935) via GPR logic; re-solve FBA to obtain mutant growth rate.
+  6. Compute relative growth = (mutant / WT) * 100%.
+  7. Classify essentiality per threshold (confirm choice in Section 3).
+  8. Optionally, perform FVA or flux comparison to highlight pathway changes.
+- Software suggestions:
+  - COBRApy (Python) + solver (recommended: glpk for open-source; gurobi/cplex if available for speed & robustness)
+  - Alternative: COBRA Toolbox (MATLAB)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - WT growth rate: FBA objective value (flux through biomass reaction) — numeric (hr^-1)
+  - Mutant growth rate: FBA objective value after knockout
+  - Relative growth (%): computed from the two rates
+  - Essentiality call: based on user-confirmed threshold (e.g., essential if mutant growth < 10% of WT or < absolute cutoff)
+  - Disabled reactions list: reactions whose bounds are set to zero as a result of GPR evaluation
+  - Flux change summary: selected fluxes (e.g., central carbon metabolism) and significant fold-changes between WT and mutant
+  - Log information: model version, solver, objective reaction name, exchange bounds used, and any warnings (e.g., gene not found)
+- Output file recommendations:
+  - CSV or TSV file with WT and mutant growth rates and essentiality call
+  - JSON with metadata (model, solver, bounds) and full flux vectors
+  - Optional figures: bar plot of WT vs mutant growth, pathway flux change heatmap
+
+Current inputs recorded (from user):
+- Task type: Gene Knockout Analysis
+- Model: iJO1366 (valid)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium: minimal
+- Temperature: 37°C
+- Gene knockouts: b2935
+- Uptake constraints: none specified by user (defaults proposed)
+- Computational parameters:
+  - Objective: maximize biomass production
+  - Objective function provided: 1.0*BIOMASS_Ec_iJO1366_core_53p95M - 1.0*BIOMASS_Ec_iJO1366_core_53p95M_reverse_5c8b1
+  - Optimization method: FBA
+- Expected result type: essentiality (determine essential or non-essential by comparing growth rate WT vs mutant)
+
+Open items (require your confirmation to finalize plan):
+- Confirm model variant (full iJO1366 vs core biomass reaction)
+- Confirm that "b2935" matches model gene ID
+- Confirm uptake bounds for glucose and oxygen (proposed: glucose = -10, O2 = -20 mmol/gDW/hr)
+- Confirm essentiality threshold (recommend either absolute zero or relative 10% of WT)
+- Confirm solver / software preference (optional)
+- Confirm desired outputs and file formats
+
+Once you confirm these items I will finalize the experimental plan (including explicit commands/psuedocode for COBRApy or COBRA Toolbox if you want), and mark the gene as essential or non-essential based on the chosen threshold.

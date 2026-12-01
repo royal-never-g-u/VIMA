@@ -1,0 +1,31 @@
+Short answer — Predicted phenotype: no growth (non‑growing) on LalaDgluMdap[e] as the sole carbon source under the stated minimal aerobic conditions using iJO1366 with objective BIOMASS_Ec_iJO1366_core_53p95M.
+
+Reasoning (concise)
+- For the model to grow on an extracellular compound it must (a) have an exchange reaction for that compound, (b) have a transport reaction to move it into the cytosol, and (c) have intracellular reactions that catabolize it into central metabolites that feed biomass precursors.
+- LalaDgluMdap[e] corresponds to a peptidic peptidoglycan fragment (L-Ala–D-Glu–meso-DAP) rather than a simple sugar. In iJO1366 the usual peptide/oligopeptide uptake and generic peptidase reactions are limited; in particular, there is no standard universal uptake+catabolism route for this specific tri‑peptide to fully supply carbon for biomass.
+- Therefore, with a minimal medium and no extra uptake constraints specified, the model will not be able to import and fully catabolize LalaDgluMdap to supply all biomass precursors, and flux through BIOMASS_Ec_iJO1366_core_53p95M will be zero.
+
+How you (or I) can reproduce the check in COBRA (commands summarized)
+1. Load the model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2. Set objective:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+3. Configure minimal aerobic medium:
+   - close all exchange reactions (set lower bounds = 0), then open standard minimal inorganic exchanges (water, H+, O2, NH4, Pi, SO4, Fe, K, Na etc.) as in the model default minimal medium. Ensure O2 exchange is negative (e.g. model.reactions.get_by_id('EX_o2_e').lower_bound = -20).
+4. Allow uptake of the carbon source:
+   - if an exchange exists named e.g. 'EX_lalaDgluMdap_e' set its lower_bound = -10. If no exchange reaction exists, the model cannot take it up without adding an exchange + transport reaction.
+5. Optimize:
+   - solution = model.optimize(); inspect solution.objective_value.
+
+Expected outcome
+- If the model already lacks EX_lalaDgluMdap_e or a transport reaction, the biomass flux will be 0 (no growth).
+- If the exchange exists but downstream catabolic reactions are missing or incomplete, the biomass flux will remain 0.
+- Growth would only be predicted if you (or the model) include: (i) an exchange reaction for LalaDgluMdap[e], (ii) a transport reaction into the cytosol, and (iii) intracellular peptidases and catabolic pathways that can convert the tri‑peptide into central carbon metabolites (or allow uptake of its constituent amino acids / DAP and pathways to metabolize them).
+
+Suggested interventions to enable growth (if you want a positive phenotype)
+- Add or enable an exchange and specific transport reaction for L-Ala–D-Glu–meso-DAP.
+- Add intracellular peptidase reactions to split the tri‑peptide into Ala, Glu and meso‑DAP.
+- Ensure the model contains catabolic pathways for Ala and Glu (usually present) and either a DAP catabolism route or allow meso‑DAP to be recycled into biomass precursors (or permit uptake of Ala and Glu directly).
+- After making these additions, re-run FBA and check BIOMASS_Ec_iJO1366_core_53p95M flux.
+
+If you would like, I can run the exact COBRA simulation on the provided iJO1366.mat, report the objective flux numeric value, and if growth is zero, list which required exchange/transport/catabolic reactions are missing. Which would you prefer?

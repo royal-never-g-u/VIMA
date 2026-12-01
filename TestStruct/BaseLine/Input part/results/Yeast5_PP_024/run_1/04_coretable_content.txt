@@ -1,0 +1,69 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category(ies): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - Key Applications: Analyze nutrient limitation effects, predict changes in metabolite production, model adaptation to carbon sources
+  - Typical Outputs: Growth phenotypes, metabolite profiles, condition-specific flux distributions
+- User-provided task summary: Phenotype prediction for S. cerevisiae BY4741 on minimal glucose aerobic medium lacking L-cysteine, knockout of YLL027W, maximize BIOMASS_SC5_notrace via FBA.
+- Confirmation needed: User must confirm model substitution and parameter details (see Part 1 questions).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Requested model: Yeast5
+  - Status: NOT AVAILABLE in validated internal model list.
+  - Action: Recommend alternative model from valid list: iMM904 (Saccharomyces cerevisiae genome-scale model available on BiGG).
+- Proposed model to use: iMM904 (awaiting user confirmation)
+- Rationale / Advantages of iMM904:
+  - Well-established, widely used S. cerevisiae model in BiGG and COBRApy workflows.
+  - Good annotation of genes and reactions; compatible with COBRApy loader (cobra.io.load_model('iMM904')).
+  - Suitable for phenotype prediction under nutrient and gene-knockout perturbations.
+- If user insists on Yeast5 despite unavailability: cannot proceed with unsupported model.
+
+Section 3: Parameter Configuration (Optional — to be filled after user confirmation)
+- Medium: Minimal medium (user-specified). Needs explicit exchange reaction bounds.
+- Carbon source: glucose; exchange reaction likely EX_glc__D_e (model-dependent).
+- Oxygen availability: aerobic; set oxygen exchange lower bound to allow uptake.
+- Temperature: 30°C (note: temperature not directly represented in FBA stoichiometric models; record as experimental metadata).
+- Uptake constraints specified by user:
+  - L-cysteine supplementation: absent => set EX_cys__L_e (or model-specific name) lower bound = 0.
+- Default uptake bounds proposed (to be confirmed by user):
+  - Glucose uptake: lb = -10 mmol/gDW/hr
+  - Oxygen uptake: lb = -20 mmol/gDW/hr
+  - Other essential ions/metabolites: leave default or set as minimal medium (e.g., ammonium, phosphate allowed)
+- Growth Associated Maintenance (GAM) / NGAM: leave model defaults unless user provides values.
+
+Section 4: The Experimental Algorithms (Optional — user-specified)
+- Optimization method: FBA (Flux Balance Analysis) — selected.
+- Objective: maximize biomass.
+- Objective reaction requested: BIOMASS_SC5_notrace (may not exist in iMM904); plan to locate closest biomass reaction automatically if using iMM904.
+- Additional analyses optional (ask user): Flux Variability Analysis (FVA) for robustness; single-gene essentiality scan; blocked reaction detection.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report items to include (recommended mapping):
+  - Growth phenotype (binary): derived from biomass objective value (thresholded; e.g., biomass_flux > 1e-6 => growth).
+  - Predicted growth rate: flux value of biomass reaction (units: 1/h or mmol/gDW/hr depending on model units).
+  - List of active/inactive reactions: obtained from flux vector (flux > small threshold).
+  - Gene knockout impact: compare wild-type vs knockout biomass flux -> compute relative growth.
+  - Diagnostic outputs: solver status, infeasibility messages, missing biomass reaction warnings.
+- Files to produce:
+  - Model file used (downloaded), run script (COBRApy Python script), result summary (CSV or JSON of fluxes and metrics), and a short interpretation paragraph.
+
+Planned high-level protocol (to be finalized after confirmations):
+1) Load model:
+   - cobra.io.load_model('iMM904')  # if user accepts iMM904
+2) Identify biomass reaction (if BIOMASS_SC5_notrace not present, get model.summary() or search for 'biomass' in IDs)
+3) Set objective to biomass reaction
+4) Configure medium:
+   - Set glucose and oxygen exchange bounds (user-specified or defaults).
+   - Set L-cysteine exchange lb = 0 to simulate absence.
+5) Run baseline FBA (wild-type) and record biomass flux.
+6) Create gene knockout for YLL027W (cobra.manipulation.delete_model_genes or model.genes.get_by_id)
+7) Re-run FBA on knockout model and record biomass flux and status.
+8) Interpret phenotype: if knockout biomass flux below threshold => no growth; else growth.
+9) Produce report mapping outputs to requested result type (growth_phenotype) and include caveats (biomass reaction mismatch, gene absence, alternative isoenzymes).
+
+Notes / Potential pitfalls to highlight:
+- Biomass reaction name mismatch between Yeast5 and iMM904 — will locate the correct biomass reaction in iMM904 before running FBA.
+- YLL027W might map to a different gene ID naming scheme in iMM904; if model lacks that gene, knockout will not change flux and must be reported.
+- Exchange reaction IDs differ across models (EX_cys__L_e vs EX_cys_L_e). I will search by metabolite name if exact ID not known.
+- Temperature is metadata only; FBA does not use it directly.
+
+Next step: please answer the confirmation questions (A–E) in Part 1 so I can finalize the detailed, COBRApy-ready experimental plan and the full interpretation logic for the phenotype prediction.

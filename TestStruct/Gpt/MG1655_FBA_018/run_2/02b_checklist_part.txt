@@ -1,0 +1,79 @@
+--
+
+# Experimental Plan — iAF1260 FBA (Regenerated, corrections applied)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions.
+  - Objective for this experiment: maximize biomass production.
+  - Typical outputs required: flux vector (flux distribution), growth_rate (objective value).
+  - Use cases: predict growth rate under defined minimal medium with EX_5dglcn_e carbon source and aerobic conditions.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Chosen model: iAF1260 (valid model)
+  - Validation: iAF1260 is present in the provided valid-model list.
+  - Advantages of iAF1260 for E. coli K-12 MG1655:
+    * Well-curated genome-scale reconstruction for E. coli used widely for FBA and engineering.
+    * Includes comprehensive reactions and transporters relevant to central carbon and peripheral pathways.
+    * Compatible with COBRApy and standard SBML formats.
+    * Commonly used biomass formulations and exchange reaction naming with underscore convention (EX_xxx_e).
+- Confirmed selection: iAF1260 chosen. (User must provide model file or loading mechanism.)
+
+Section 3: Parameter Configuration (Required per corrections)
+- Temperature: 37°C (informational; not directly used by FBA)
+- Medium: minimal
+- Carbon source: EX_5dglcn_e (explicit exchange ID confirmed or to be confirmed by user)
+- Oxygen: EX_o2_e (explicit exchange ID confirmed or to be confirmed by user)
+- Uptake convention: negative lower bound denotes uptake (UPTAKE_CONVENTION confirmed: negative LB)
+- Explicit numeric uptake bounds (as requested):
+  - CARBON_UPTAKE: EX_5dglcn_e lower bound = -10.0 mmol/gDW/h
+  - OXYGEN_UPTAKE: EX_o2_e lower bound = -20.0 mmol/gDW/h
+- INORGANIC_EXCHANGES: permissive uptake allowed with lower bounds = -1000 (suggested default list; user to confirm or provide custom list)
+  - Suggested INORGANIC_EXCHANGES (please confirm):
+    EX_h2o_e, EX_h_e, EX_co2_e, EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_cl_e, EX_ca2_e, EX_mg2_e, EX_mn2_e, EX_fe2_e, EX_fe3_e, EX_cu2_e, EX_zn2_e
+  - Bounds for these: lower bound = -1000, upper bound = 1000 (unless user specifies otherwise)
+- Other exchange reactions: set to 0 uptake (lower bound = 0) by default unless part of carbon/oxygen/inorganic list.
+- GAM/NGAM: not specified by user. Keep model defaults unless user provides specific GAM/NGAM values.
+
+Section 4: The Experimental Algorithms (Optional / Required here)
+- Optimization method: Flux Balance Analysis (FBA)
+- Solver: GLPK (as requested). Require GLPK installed and accessible to COBRApy (or user can substitute).
+- Objective function:
+  - Primary: Ec_biomass_iAF1260_core_59p81M
+  - Fallback: BIOMASS_reaction (if primary objective ID missing in the model)
+- Additional recommended analyses (optional): Flux Variability Analysis (FVA) or single-reaction/gene knockout tests (not requested, offered as follow-up).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional / Requested)
+- Expected report sections mapped to code outputs:
+  - Growth rate (growth_rate): solution.objective_value (scalar). Units: 1/hr (or mmol/gDW/h depending on model conventions). Will be presented as a single number in the output file growth_rate.txt and in the CSV summary.
+  - Flux distribution: solution.fluxes -> CSV table with columns [reaction_id, flux_value]. Units: mmol/gDW/h.
+  - Percent changes:
+    * For objective (growth rate): percent_change_objective = 100 * (growth_rate_current - growth_rate_WT)/growth_rate_WT
+    * For per-reaction fluxes (if requested): percent_change_flux_i = 100 * (flux_i_current - flux_i_WT)/max(|flux_i_WT|, small_eps) with consistent handling of zero denominators (we will annotate any fluxes with WT = 0).
+  - WT baseline: by default percent changes will be computed relative to a confirmed WT growth rate determined according to user choice (see Part 1 Q4). The WT growth rate must be explicitly provided or computed first with the same model and baseline conditions; percent-change calculations will reference that baseline consistently.
+- Export formats:
+  - growth_rate.txt (single number)
+  - fluxes_current.csv (reaction_id, flux_value)
+  - fluxes_WT.csv (reaction_id, flux_value) — if WT computed locally for comparisons
+  - percent_changes.csv (reaction_id, flux_current, flux_WT, percent_change_flux, growth_rate_current, growth_rate_WT, percent_change_growth_rate)
+  - solver_log.txt with solver status and objective value for reproducibility.
+
+Implementation notes / safety checks to avoid KeyError:
+- The script will check for presence of:
+  - Model file / load command success
+  - EX_5dglcn_e and EX_o2_e exchange reaction IDs
+  - INORGANIC_EXCHANGES reaction IDs
+  - Objective reaction ID Ec_biomass_iAF1260_core_59p81M (fallback to BIOMASS_reaction)
+- If any required reaction ID is missing the script will raise a clear error and list the closest matches (string matching) to guide fixes.
+
+Next actions (please confirm):
+- Confirm answers to Part 1 Q1–Q6 (especially exchange ID naming, INORGANIC_EXCHANGES list, presence of biomass reaction name, and whether WT baseline is provided).
+- After confirmation I will produce:
+  1) A complete, ready-to-run COBRApy script (with GLPK solver settings) that implements the exact bounds and outputs described above.
+  2) A recommended command sequence to run the script and interpret outputs.
+  3) The final Markdown experimental checklist (this document) frozen with the confirmed choices.
+
+Notes
+- I will not run the model in this chat. If you want me to simulate results, provide verified model outputs (flux table and solver status) and I can analyze them and compute percent-changes and summary statistics.
+- If you want me to assume default exchange names and default INORGANIC_EXCHANGES and produce the script immediately, reply "Proceed with defaults" and I will provide the script and final checklist.

@@ -1,0 +1,45 @@
+Short answer
+- Predicted growth phenotype: Viable — the model is predicted to grow (biomass can be produced) under aerobic minimal glucose medium lacking choline with YLL039C knocked out.
+- Confidence: moderate. This prediction assumes YLL039C is not essential for phosphatidylcholine (PC) synthesis via the methylation pathway; if YLL039C encodes an essential methyltransferase for PC synthesis (e.g., CHO2/OPI3) then the prediction would flip to non‑viable in the absence of choline.
+
+Reasoning and interpretation
+1. Biological context
+   - S. cerevisiae has two routes to make phosphatidylcholine (PC): (A) the Kennedy pathway that requires extracellular choline and (B) the PE methylation pathway (CHO2 then OPI3). If choline is absent, cells rely on PE methylation to supply PC. A knockout that disables the methylation route while choline is absent will block PC formation and typically prevents growth.
+   - Many single-gene knockouts are nonessential because of pathway redundancy. Thus whether the strain grows depends on whether YLL039C encodes a protein that is essential for the remaining active PC biosynthesis route (or another essential pathway under these conditions).
+
+2. Model-based logic (how the phenotype is determined in the model)
+   - Load Yeast5, set the objective to BIOMASS_SC5_notrace, set aerobic minimal medium with glucose as sole carbon source, enforce choline uptake = 0, and delete gene YLL039C (i.e., remove or deactivate reactions whose GPR evaluates to false).
+   - Run FBA to maximize biomass. If optimal biomass flux > 0 (above numerical tolerance), model predicts growth; if biomass flux ≈ 0, model predicts no growth.
+
+3. Why I predict growth
+   - Most locus deletions are non‑lethal in minimal glucose aerobic medium because redundant or alternative biosynthetic routes exist.
+   - If YLL039C is not one of the methyltransferases (CHO2 or OPI3) or another enzyme absolutely required under choline-free conditions, the PE → PC methylation pathway remains functional and the model can produce biomass. Therefore the expected result is growth.
+   - If, instead, YLL039C corresponds to CHO2 or OPI3 (or any gene whose knockout alone abolishes all routes to synthesize an essential biomass component when choline is absent), then FBA would predict no growth. Because I cannot definitively map YLL039C to a specific essential reaction without inspecting the Yeast5 model annotations, I report the above conditional conclusion.
+
+How you (or I) would verify exactly in Yeast5 (reproducible steps)
+1. Load the model (COBRApy):
+   - model = cobra.io.load_model('yeast5')  # or download static XML from BiGG and load
+
+2. Configure medium and constraints:
+   - allow glucose uptake and O2 uptake consistent with aerobic minimal medium
+   - set choline exchange uptake (EX_choline_e) to 0 (choline: False)
+   - set other minimal medium components as appropriate for BY4741
+
+3. Knock out gene:
+   - model.genes.get_by_id('YLL039C').knock_out()  # deactivates reactions per GPRs
+
+4. Set objective and optimize:
+   - model.objective = 'BIOMASS_SC5_notrace'
+   - solution = model.optimize()  # FBA
+
+5. Interpret:
+   - if solution.objective_value > 1e-6 → growth predicted
+   - else → no growth predicted
+   - inspect which reactions became blocked (model.summary() or flux_variability_analysis, or check model.reactions with zero flux).
+
+Recommended check to remove ambiguity
+- Inspect the model annotation for YLL039C (model.genes.YLL039C.notes or model.genes.YLL039C.annotation) or query SGD to map YLL039C → standard gene name and function. If that mapping shows YLL039C = CHO2 or OPI3 (the PE methyltransferases), then the expected phenotype is non‑viable in choline‑free medium; otherwise expect viability.
+
+Conclusion
+- Predicted outcome (most likely): growth (viable) under the described conditions with YLL039C knocked out and no choline.
+- Important caveat: If YLL039C encodes a required enzyme for PC synthesis under choline starvation (e.g., CHO2/OPI3), the prediction becomes no growth. To remove this ambiguity, run the short COBRApy procedure above or inspect the Yeast5 gene annotations to see which reaction(s) YLL039C controls. I can provide an exact model-run result if you want — I will load Yeast5 and run the FBA and report the numeric biomass flux and flux changes.

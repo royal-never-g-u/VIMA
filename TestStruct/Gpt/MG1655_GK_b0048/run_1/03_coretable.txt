@@ -1,0 +1,93 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockout(s) on E. coli K-12 MG1655 growth and metabolism
+- Key Applications (selected): identify essential genes; analyze impact on metabolite synthesis; predict alternative pathways
+- Typical Outputs (requested): essentiality call (essential / non-essential), growth rate comparison (WT vs KO)
+- User-provided goal: Determine essentiality of gene b0048 in iAF1260 under minimal, aerobic, glucose conditions. Essentiality threshold: 0.01 1/hr.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) specified: iAF1260
+  - Validated against internal list: YES (iAF1260 is in the valid models list).
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for using iAF1260 (advantages):
+  - Well-established, genome-scale E. coli model with balanced stoichiometry and curated reaction set.
+  - Widely used for gene essentiality and knockout studies; contains biomass formulation variants (user-specified biomass objective).
+  - Supports constraint-based analysis and is compatible with standard toolboxes (COBRApy, COBRA Toolbox).
+- Notes / To confirm from user:
+  - Confirm exact biomass objective id: Ec_biomass_iAF1260_core_59p81M (user-specified) — please confirm id matches model.
+  - Confirm reaction id(s) mapping for the knocked-out gene (user provided 'DHFR') — please confirm exact reaction id in model.
+
+Section 3: Parameter Configuration (Optional / Provided)
+- Environment / growth medium:
+  - Medium type: minimal (user)
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (informational; not used directly by FBA)
+- Uptake Constraints (provided):
+  - EX_glc_e (glucose): lower bound = -10.0 mmol/gDW/hr (uptake); upper bound = 1000 (default)
+  - EX_o2_e (oxygen): lower bound = -20.0 mmol/gDW/hr (uptake); upper bound = 1000 (default)
+- Other bounds: unspecified (default model bounds used)
+- Maintenance / energy parameters:
+  - GAM / NGAM: Not provided — plan will use model defaults unless user supplies values.
+- Gene knockout specification:
+  - gene_knockout: b0048 (user)
+  - affected_reactions (user-provided): ['DHFR']
+  - knockout method (user-specified): reactions associated with knocked out gene are constrained to zero flux
+    - Note: this method will zero the listed reaction(s) directly. If you want correct handling of isoenzymes/complexes according to GPR logic, consider gene-level deletion (GPR evaluation) instead.
+
+Section 4: The Experimental Algorithms (Optional / Provided)
+- Optimization method: FBA (user)
+- Objective: maximize biomass objective function (user)
+- Objective function: Ec_biomass_iAF1260_core_59p81M (user) — confirm id exists in model
+- Essentiality threshold: 0.01 1/hr (user) — growth rate below threshold considered essential
+- Additional optional algorithms (not requested but recommended as follow-ups):
+  - Flux Variability Analysis (FVA) to assess flexibility of fluxes after deletion
+  - MOMA or ROOM for non-optimal adjustment predictions
+  - SingleGeneDeletion or single reaction deletion sweep for cross-validation
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections mapped to code outputs:
+  - Wild-type (WT) growth rate: FBA solution.objective_value (scalar)
+  - Knockout (KO) growth rate: FBA solution.objective_value after constraining listed reaction(s) to 0
+  - Essentiality call: if KO_growth_rate < essentiality_threshold (0.01 1/hr) then "essential", else "non-essential"
+  - Reaction constraints applied: list of reaction ids set to zero in KO (['DHFR'] per user), with before/after fluxes
+  - Optional: flux vectors for WT and KO exported as CSV or table (flux per reaction)
+- Output file recommendations:
+  - wt_fluxes.csv (reaction_id, flux)
+  - ko_fluxes_b0048_DHFR_zero.csv
+  - essentiality_report_b0048.md (WT growth, KO growth, threshold, decision, notes)
+
+Computational protocol (step-by-step plan to run locally)
+1. Load iAF1260 model (SBML / MAT file / JSON) into your chosen toolbox (COBRApy recommended).
+2. Verify reaction and gene ids:
+   - Ensure objective reaction Ec_biomass_iAF1260_core_59p81M exists.
+   - Ensure reaction 'DHFR' exists; if not, find correct reaction id(s) associated with gene b0048 (use model.genes and model.reactions to find mapping).
+3. Set uptake bounds:
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0 (or exact id used in your model)
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+4. Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or set model.objective = model.reactions.get_by_id(...))
+5. Run WT FBA:
+   - wt_solution = model.optimize()
+   - record wt_growth = wt_solution.objective_value
+6. Implement knockout:
+   - Method A (your requested): For each reaction in affected_reactions (['DHFR']), set reaction.lower_bound = 0 and reaction.upper_bound = 0.
+   - Method B (recommended alternative): perform gene deletion using GPR rules so all reactions with GPR that depend on the gene become inactive.
+7. Run KO FBA:
+   - ko_solution = model.optimize()
+   - record ko_growth = ko_solution.objective_value
+8. Decide essentiality:
+   - If ko_growth < 0.01 then gene b0048 is essential under provided conditions; otherwise non-essential.
+9. Save results and fluxes to CSV/markdown as above.
+
+Notes / Outstanding confirmations required from user (must be resolved before execution)
+- Exact reaction id for 'DHFR' in the iAF1260 model (case-sensitive).
+- Exact biomass objective id (confirm exists).
+- Whether to use GPR-based gene deletion instead of direct reaction zeroing (recommended if you want correct biological mapping).
+- Solver preference and whether to change GAM/NGAM from model defaults.
+
+Would you like me to:
+- (A) produce a ready-to-run COBRApy script implementing the above (you run it locally and paste back the WT and KO growth rates), or
+- (B) proceed to assume the reaction and objective ids are correct and prepare the final plan and script anyway (I will include checks in the script that abort if ids are missing)?
+
+Please reply with confirmations for items 1–5 above and your preference for (A) or (B). Once you confirm I will update the checklist accordingly and provide the runnable script and final report template.

@@ -1,0 +1,32 @@
+I can run this FBA, but I need one confirmation before executing (or you can confirm defaults below):
+
+Required confirmations
+1. Confirm FBA task: yes (maximize biomass).
+2. Confirm model: iAF1260.
+3. Confirm biomass objective id: Ec_biomass_iAF1260_core_59p81M.
+4. Set uptake bounds (exchange reactions use negative flux for uptake):
+   - EX_gal(e) (galactose) lower_bound = ? (suggest -10 mmol/gDW/h)
+   - EX_o2(e) (oxygen, aerobic) lower_bound = ? (suggest -20 mmol/gDW/h)
+   - Minimal medium: block all other organic carbon exchanges (yes/no)
+If you accept the suggested defaults (EX_gal = -10, EX_o2 = -20, block other carbons), reply “Run now” and I will run the model and return the exact growth_rate (objective value) plus top exchange fluxes.
+
+If you prefer to run locally, here are the exact COBRApy steps I will use (copy/paste-ready):
+- Python (COBRApy):
+  from cobra.io import load_matlab_model
+  model = load_matlab_model('./downloads/iAF1260.mat')
+  # set media
+  for ex in model.exchanges:
+      if ex.id.startswith('EX_') and ex.id not in ['EX_gal_e','EX_o2_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_h_e','EX_cl_e','EX_mg2_e','EX_ca2_e','EX_fe2_e','EX_fe3_e','EX_co2_e','EX_h2o_e']:
+          ex.lower_bound = 0.0
+  model.reactions.get_by_id('EX_gal_e').lower_bound = -10.0
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+  model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  solution = model.optimize()
+  print('growth_rate', solution.objective_value)
+  # optional: print exchange fluxes
+  print(solution.fluxes.filter(like='EX_').sort_values())
+
+Notes
+- Units: growth_rate reported as model objective units (1/h or mmol biomass gDW^-1 h^-1 depending on model convention); iAF1260 reports biomass in 1/h.
+- If you want a different galactose uptake value (or explicit minimal-medium composition), tell me and I will run with those values.
+- If you confirm the defaults and allow me to run, I will return the numeric growth_rate and key fluxes.

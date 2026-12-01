@@ -1,0 +1,115 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Constraint-Based Analysis
+  - Core Purpose: Analyze metabolic networks under constraints (here oxygen availability) and determine effects on flux distribution and objective (biomass).
+  - Key Applications (relevant): 
+    - Consider environmental and physiological constraints (oxygen limitation).
+    - Optimize metabolic network performance under limitations.
+    - Analyze trade-offs between biomass production and alternative objectives (e.g., fermentative byproduct secretion).
+  - Typical Outputs (planned): 
+    - Biomass flux (objective value) for baseline and test conditions.
+    - Full flux vectors (baseline vs. oxygen-limited).
+    - Exchange fluxes for key metabolites (O2, glucose, acetate, formate, lactate).
+    - Flux variability ranges for selected reactions (optional).
+    - Quantitative metrics: percent change in biomass, ATP production, reaction-specific flux changes.
+  - Common Use Cases: Bioprocess optimization; predicting metabolic response to oxygen limitation.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iJO1366 (Escherichia coli K‑12 MG1655)
+  - Validation: iJO1366 is on the allowed models list.
+  - Local model file path suggested: ./downloads/iJO1366.mat
+  - Rationale for selection (user-specified organism = E. coli K‑12 MG1655):
+    - iJO1366 is a well-curated, genome-scale model for E. coli K‑12 MG1655 with comprehensive reaction/gene coverage and commonly used for aerobic vs anaerobic/oxygen-limitation studies.
+  - Advantages of iJO1366 for this experiment:
+    - Detailed representation of respiration, TCA, glycolysis, and fermentative pathways.
+    - Contains biomass objective functions consistent with E. coli physiology (BIOMASS_Ec_iJO1366_core_53p95M).
+    - Widely supported in COBRA tools (COBRApy/BiGG-compatible), enabling FBA, FVA, and other constraint-based methods.
+
+# Section 3: Parameter Configuration (Optional — pending user confirmation)
+
+Current proposal / defaults (please confirm or change):
+- Carbon source:
+  - Glucose uptake (EX_glc__D_e): lower bound = -10 mmol/gDW/hr (default). User to confirm or select alternate value.
+- Oxygen availability (constraint_parameter = oxygen_availability):
+  - Baseline condition (oxygen_unlimited): EX_o2_e lower bound = -1000 (effectively unlimited). Confirm?
+  - Test condition (oxygen_limited): EX_o2_e lower bound = -5 mmol/gDW/hr (moderate limitation). User may choose -10 (mild), -5 (moderate), or -2 (severe). Confirm desired numeric value(s).
+- Medium type: minimal medium (default M9-like). Proposed approach:
+  - Open essential inorganic exchange reactions (NH4, Pi, SO4, ions) to large negative bounds (-1000) unless the user requests a stricter minimal set.
+  - Keep other carbon sources closed (lower bound = 0).
+- Temperature: 37°C (not directly used in stoichiometric FBA; mention for experimental documentation).
+- Maintenance parameters:
+  - Use iJO1366-encoded GAM/NGAM defaults unless user specifies measured values.
+
+Notes: Fill Section 3 with precise numeric bounds once the user confirms defaults or provides alternatives. If the user wants a sweep of oxygen bounds, define the sweep range and step (e.g., -1000 to 0 in log or linear steps).
+
+# Section 4: The Experimental Algorithms (Optional — default plan)
+
+Planned primary algorithm:
+- Flux Balance Analysis (FBA) to maximize BIOMASS_Ec_iJO1366_core_53p95M.
+  - Implementation: COBRApy model.optimize() after setting objective and exchange bounds.
+
+Optional/additional algorithms (please confirm which to include):
+- Flux Variability Analysis (FVA) for selected reactions to determine alternative flux ranges.
+- Single reaction/gene deletion analysis for key respiratory/fermentative reactions (optional).
+- Oxygen uptake sensitivity sweep (compute biomass and selected fluxes over a range of EX_o2_e bounds).
+- Flux sampling (e.g., optGpSampler or gpSampler if available) to estimate distribution of feasible fluxes under constraints.
+- Shadow price / dual values analysis to identify limiting metabolites.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Proposed report sections and corresponding code outputs:
+- Methods:
+  - Code snippet: model loading, objective setting, exchange bound adjustments (COBRApy commands).
+- Baseline results (oxygen_unlimited):
+  - Output: objective value (model.objective.value), flux vector (model.solution.fluxes or solution.fluxes), key exchange fluxes.
+- Test results (oxygen_limited):
+  - Output: objective value, flux vector, exchange fluxes.
+- Constraint effect metrics:
+  - Percent change in biomass = (biomass_limited - biomass_unlimited) / biomass_unlimited * 100.
+  - Change in ATP production proxy: sum of ATP-producing fluxes / ATP-consuming fluxes or flux through ATP maintenance reaction.
+  - Identification of newly active/deactivated reactions (threshold-based).
+  - Changes in secretion (acetate, formate, lactate) to indicate shift to fermentation.
+- FVA and robustness:
+  - Output: min/max fluxes per reaction (FVA results) and reactions showing increased variability under oxygen limitation.
+- Sensitivity sweep/plots:
+  - Output: table or CSV of EX_o2_e bound vs biomass and selected fluxes; recommended plots: biomass vs oxygen uptake; acetate secretion vs oxygen uptake.
+- Biological interpretation:
+  - Expected qualitative outcomes (see below). Map specific outputs to narrative conclusions.
+
+Expected qualitative outcomes (will be verified by running the analysis):
+- Under oxygen_unlimited:
+  - High biomass flux (maximized); respiration dominant; high flux through TCA and oxidative phosphorylation; low fermentative byproduct secretion (acetate/formate minimal).
+- Under oxygen_limited:
+  - Biomass rate decreases (magnitude depends on oxygen bound).
+  - Shift from respiration to fermentative or anaerobic pathways: increased glycolytic flux, decreased TCA cycle flux, increased secretion of acetate and other reduced byproducts.
+  - Decreased ATP yield per glucose; model may route flux through substrate-level phosphorylation to maintain ATP.
+  - FVA may show increased flexibility in central metabolism reactions.
+- Quantitative constraint effect will be summarized as percent decrease in biomass and percent increase in specific exchange fluxes.
+
+Recommended COBRApy commands (to be run locally) — example workflow (replace bounds as confirmed):
+- Load model:
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+- Set objective (if needed):
+  - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+- Configure medium and uptake:
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -1000   # baseline
+  - model.optimize()  # baseline FBA
+  - record biomass and fluxes
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -5      # test
+  - model.optimize()  # test FBA
+  - record biomass and fluxes
+- Additional analyses:
+  - FVA: cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=1.0)
+  - Sweep: loop EX_o2_e lower_bound over desired range and store objective and selected fluxes.
+
+Next steps / what I need from you now
+- Confirm (or change) numeric choices for glucose uptake and oxygen bounds (items 1–3).
+- Indicate which optional analyses from Section 4 you want included.
+- Choose desired output format (CSV + short narrative, or full report with plots).
+
+Once you confirm, I will:
+- Produce the finalized, runnable script (COBRApy) and a precise sequence of commands to generate all outputs.
+- Provide a detailed expected-results section and interpretation template to paste actual numeric results into.
+- Optionally, provide a short shell of the analysis notebook (Python) you can run locally.

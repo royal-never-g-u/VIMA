@@ -1,0 +1,36 @@
+Summary (phenotype prediction)
+- Predicted phenotype: Growth (viable).
+- Rationale: Under aerobic minimal conditions with acetate as sole carbon source, iAF1260 can route acetate → acetyl‑CoA → TCA + glyoxylate shunt → gluconeogenesis to make C3/C6 precursors and generate ATP via respiration. This supports biomass production with the Ec_biomass_iAF1260_core_59p81M objective.
+- Predicted maximal growth rate (model expectation): on the order of 0.2–0.4 1/hr (>> growth_threshold 0.01 1/hr). Therefore the model is predicted to grow.
+
+Key mechanistic points that enable growth
+- Acetate uptake (EX_ac_e) → acetate activated to acetyl‑CoA (e.g. ACS) is required.
+- Glyoxylate shunt (isocitrate lyase aceA and malate synthase aceB) + TCA cycle provide carbon skeletons and enable gluconeogenesis.
+- Oxidative phosphorylation (with O2 uptake) supplies ATP and redox balance so biomass precursors and maintenance ATP can be satisfied.
+- If any of the above reactions (especially acetate activation or glyoxylate enzymes) are blocked, growth on acetate is typically abolished or strongly reduced.
+
+Reproducible steps to verify (COBRApy outline)
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Set uptake bounds for the experiment:
+   model.reactions.EX_ac_e.lower_bound = -1000.0   # unlimited acetate uptake
+   model.reactions.EX_o2_e.lower_bound = -1000.0   # aerobic (allow O2 uptake)
+   # ensure minimal medium inorganic nutrients (NH4, Pi, SO4, ions) are available (default model usually has these)
+4. Optimize:
+   sol = model.optimize()
+   growth_rate = sol.objective_value
+5. Classify phenotype:
+   viable = (growth_rate >= 0.01)
+
+Expected outcome when you run the above
+- sol.objective_value should be positive and substantially above 0.01 1/hr (typical iAF1260 solutions for acetate/aerobic yield ~0.2–0.4 1/hr). So viable = True (growth phenotype).
+
+Caveats and checks
+- Ensure the model’s exchange reactions for essential inorganic nutrients (NH4, PO4, SO4, trace ions) are open; otherwise the model may be constrained to non‑growth.
+- If you constrain oxygen uptake strongly (microaerobic/anaerobic) or block aceA/aceB or acs, the model will likely fail to grow on acetate.
+- For a precise numeric growth rate, run the model.optimize() locally with the file ./downloads/iAF1260.mat and the commands above; the exact rate depends on default maintenance ATP and any model-specific bounds.
+
+Interpretation mapping
+- The predicted “growth_phenotype” is: growth = True (growth rate > 0.01 1/hr), because the network can convert acetate into biomass precursors and ATP under aerobic minimal conditions using the glyoxylate shunt and respiration.

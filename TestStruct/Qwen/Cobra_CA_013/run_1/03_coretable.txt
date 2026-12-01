@@ -1,0 +1,127 @@
+# Constraint-Based Analysis Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models
+**Task Type:** Constraint-Based Analysis  
+**Core Purpose:** Analyze metabolic networks under defined environmental and physiological constraints to understand how limitations affect flux distribution and metabolic objectives.  
+**Key Applications in This Study:**
+- Evaluate the impact of oxygen availability on metabolic performance
+- Compare constrained flux solutions under varying aeration conditions
+- Analyze trade-offs between energy generation pathways (aerobic vs. fermentation)
+- Predict growth rates under oxygen-limited conditions
+
+**Justification for Task Selection:**  
+The primary goal is to assess how tightening an environmental constraint (oxygen uptake) affects the metabolic network's ability to support growth. This aligns directly with the definition of Constraint-Based Analysis, where external limitations are imposed to simulate real-world bioprocess conditions and study their systemic effects.
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages
+**Model Name:** `e_coli_core`  
+**Organism:** *Escherichia coli* K-12 MG1655  
+**Model Status:** ✅ Valid and supported model in internal database  
+
+**Advantages of Using e_coli_core:**
+- Well-curated, simplified representation of central carbon metabolism
+- Includes glycolysis, TCA cycle, pentose phosphate pathway, oxidative phosphorylation, and biomass synthesis
+- Widely used for teaching and benchmarking constraint-based methods
+- Computationally efficient for quick simulations and parameter sweeps
+- Contains a defined biomass reaction and ATP maintenance requirements
+- Ideal for studying metabolic shifts under varying oxygen and carbon conditions
+
+**Rationale for Model Selection:**  
+Given the focus on fundamental metabolic responses to oxygen availability, the `e_coli_core` model provides sufficient detail in energy metabolism while maintaining clarity and computational tractability. It is particularly suitable for comparing aerobic and microaerobic conditions.
+
+---
+
+## Section 3: Parameter Configuration
+**Growth Medium:** Minimal medium  
+**Carbon Source:** Glucose (default uptake set to -10 mmol/gDW/h)  
+**Oxygen Availability:**
+- Baseline Condition (`oxygen_moderate`): O₂ uptake constrained to -15 mmol/gDW/h
+- Test Condition (`oxygen_minimal`): O₂ uptake constrained to -2 mmol/gDW/h
+**Temperature:** 37°C (assumed standard; no explicit thermodynamic constraints applied)  
+**pH:** 7.0 (default, not explicitly varied)  
+**Growth-Associated Maintenance (GAM):** 59.81 mmol ATP/gDW  
+**Non-Growth-Associated Maintenance (NGAM):** 8.39 mmol ATP/gDW/h  
+
+**Objective Function:** `Biomass_Ecoli_core`  
+**Optimization Goal:** Maximize flux through the biomass reaction  
+
+**Constraints Applied:**
+- All exchange reactions set to minimal medium (only glucose, NH₄⁺, H₂O, H⁺, O₂, CO₂, Pi, and sulfate available)
+- No unconstrained nutrient imports
+- Reversible reactions handled according to thermodynamic directionality in the model
+
+---
+
+## Section 4: The Experimental Algorithms
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**  
+  - Purpose: Compute steady-state flux distribution that maximizes biomass under given constraints
+  - Implementation: Linear programming (LP) solver (e.g., CPLEX, Gurobi, or COBRApy default)
+
+**Comparative Analysis Method:**  
+- **Condition Comparison Workflow**  
+  - Step 1: Run FBA under `oxygen_moderate` (O₂ = -15)
+  - Step 2: Run FBA under `oxygen_minimal` (O₂ = -2)
+  - Step 3: Compare resulting growth rates, ATP yield, and key fluxes (e.g., TCA cycle, fermentation pathways)
+
+**Optional Follow-up Algorithms (not executed here):**
+- Flux Variability Analysis (FVA): To assess solution flexibility
+- Parsimonious FBA (pFBA): For more biologically realistic flux distributions
+- MOMA: For gene knockout integration (not applicable in this case)
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output
+| **Report Section** | **Code Output Source** | **Description** |
+|--------------------|------------------------|-----------------|
+| Predicted Growth Rate (μ) | `solution.objective_value` | Maximum specific growth rate (h⁻¹) under each oxygen condition |
+| ATP Production Rate | Sum of ATPM and biomass-linked ATP demand | Derived from flux through ATP maintenance reactions |
+| Carbon Yield (biomass per glucose) | μ / (-GLC uptake flux) | Efficiency of biomass production from glucose |
+| Oxygen Use Efficiency | μ / (-O₂ uptake flux) | Growth per unit oxygen consumed |
+| Flux Distribution Changes | `solution.fluxes` comparison | Key differences in TCA cycle, glycolysis, and fermentation (e.g., acetate production) |
+| Metabolic Mode Shift | Qualitative analysis of active pathways | Transition from respiratory to fermentative metabolism under low O₂ |
+
+**Expected Result Type:** `constraint_effect`  
+This refers to the **quantitative and qualitative change in metabolic behavior** due to tightening the oxygen uptake constraint. Expected outcomes include:
+- Reduced growth rate under `oxygen_minimal`
+- Decreased TCA cycle flux
+- Increased flux through fermentative pathways (e.g., acetate production via Pta-AckA)
+- Lower ATP yield per glucose
+- Shift from oxidative phosphorylation to substrate-level phosphorylation
+
+---
+
+**Next Steps (for implementation):**  
+Using a COBRA toolbox (e.g., COBRApy in Python), the following steps would be executed:
+
+```python
+import cobra
+from cobra.io import load_json_model
+
+# Load model
+model = cobra.io.load_json_model("e_coli_core.json")
+
+# Ensure minimal medium with glucose
+cobra.medium.minimal_medium(model, glucose=10)
+
+# Set oxygen constraints and run simulations
+def run_condition(o2_bound, label):
+    with model:
+        model.reactions.EX_o2_e.bounds = (-o2_bound, 0)  # e.g., 15 or 2
+        solution = model.optimize()
+        print(f"{label}: Growth = {solution.objective_value:.4f} 1/h")
+        return solution
+
+# Baseline: moderate oxygen
+sol_moderate = run_condition(15, "Moderate O2")
+
+# Test: minimal oxygen
+sol_minimal = run_condition(2, "Minimal O2")
+
+# Compare fluxes (example)
+flux_comparison = sol_minimal.fluxes["ACALD"] - sol_moderate.fluxes["ACALD"]
+```
+
+**Conclusion:**  
+This constraint-based analysis enables prediction of metabolic reprogramming under oxygen limitation, providing insights relevant to bioreactor design, metabolic engineering, and understanding bacterial physiology. The `e_coli_core` model is well-suited for this purpose, and the results will clearly illustrate the trade-offs between energy efficiency and redox balance under constrained respiration.

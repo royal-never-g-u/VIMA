@@ -1,0 +1,90 @@
+# System Checklist — iAF1260 FBA Experiment
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (selected): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution under steady-state; maximize biomass production
+- Key Applications relevant: Calculate metabolic fluxes under an optimal growth objective; predict growth rate on malate as sole carbon source under aerobic minimal medium
+- Typical Outputs expected: Flux vectors, growth rate (growth_rate), reaction essentiality if requested
+- User confirmation required: Confirm biomass reaction ID and uptake bound preference (see Part 1)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260
+  - Validation: iAF1260 is in the allowed models list (valid).
+  - Source / local file: ./downloads/iAF1260.mat (user-provided)
+- Rationale & advantages for iAF1260:
+  - Comprehensive E. coli K-12 MG1655 reconstruction with genome-scale coverage.
+  - Well-curated exchange and biomass reactions often used for FBA benchmarking.
+  - Compatible with standard COBRApy workflows and contains organism-specific maintenance parameters and biomass formulations.
+- Confirmation needed: exact biomass reaction ID in the loaded model (user supplied "Ec_biomass_iAF1260_core_59p81M" — please confirm exact string in the model).
+
+Section 3: Parameter Configuration (Optional — pending user confirmation)
+- Environmental setup provided by user:
+  - Carbon source: EX_mal_L(e)
+  - Oxygen: aerobic
+  - Medium: minimal
+  - Temperature: 37°C (not directly applied unless GAM/NGAM adjustments requested)
+- Uptake constraints (current status):
+  - User stated: "No specific uptake constraints specified"
+  - Recommended reproducible defaults (please confirm or override):
+    - EX_mal_L(e) lower_bound = -10 mmol/gDW/h (suggested; negative for uptake)
+    - EX_o2(e) lower_bound = -20 mmol/gDW/h (suggested aerobic uptake)
+    - Close other organic carbon EX_ reactions by setting lower_bound = 0 to ensure malate is sole carbon source
+  - Alternative: use model's default exchange bounds as stored in ./downloads/iAF1260.mat
+- Maintenance parameters:
+  - GAM/NGAM: use model defaults unless user requests a change for 37°C
+- Action needed: user to confirm whether to (A) use model defaults or (B) apply the suggested explicit uptake bounds and whether to close other carbon sources.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms requested by user: FBA (maximize biomass)
+- Additional optional algorithms you may want to run (recommendations):
+  - Flux Variability Analysis (FVA) to obtain ranges for fluxes at optimal biomass
+  - Single gene/reaction knockouts to test essentiality under malate minimal medium
+  - MOMA or ROOM for knockout perturbation analyses (if knockouts are planned)
+- Action needed: confirm if you want any additional analyses beyond core FBA
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Mapping from code outputs to report items:
+  - growth_rate -> solution.objective_value (units: 1/h or per hour depending on model scaling)
+  - flux distribution -> solution.fluxes (pandas Series or dict of reaction_id : flux)
+  - objective reaction flux -> solution.fluxes['<biomass_ID>']
+  - exchange fluxes (uptake/secretion) -> solution.fluxes for EX_* reaction IDs
+  - reaction essentiality (if run) -> single reaction/gene knockout results indicating zero growth
+- Action needed: confirm desired final report sections (e.g., growth_rate, top contributing reactions, flux map) so I can include exact code to export them
+
+Reproducible COBRApy script (template you can run locally)
+- Outline (run after you confirm uptake preferences and biomass ID):
+  1) Load model:
+     model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  2) Inspect biomass reactions:
+     [r.id for r in model.reactions if 'biomass' in r.id.lower()]
+  3) Set objective (replace with confirmed ID):
+     model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  4) Set exchange bounds for malate and oxygen (example suggested values):
+     model.reactions.get_by_id('EX_mal_L(e)').lower_bound = -10.0
+     model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+     # Close other organic carbon EX_ uptake reactions to ensure malate-only carbon source
+     for rxn in model.exchanges:
+         if rxn.id not in ['EX_mal_L(e)', 'EX_o2(e)', 'EX_nh4(e)', 'EX_pi(e)', 'EX_so4(e)', 'EX_h2o(e)']:
+             # add filtering logic to keep inorganic exchanges open as needed
+             pass
+  5) Run FBA:
+     solution = model.optimize()
+     print('Growth rate (1/h):', solution.objective_value)
+     print('Top fluxes:')
+     print(solution.fluxes.sort_values(key=abs, ascending=False).head(20))
+  6) Optional: run FVA
+     from cobra.flux_analysis import flux_variability_analysis
+     fva = flux_variability_analysis(model, reaction_list=model.reactions, fraction_of_optimum=1.0)
+- Note: adjust the list of inorganic exchanges to allow (NH4, Pi, SO4, H2O, H+, etc.) according to your minimal medium definition.
+
+Pending actions from user (to finalize the run and produce precise outputs)
+- Confirm biomass reaction ID exactly as present in your model file.
+- Confirm whether to use explicit uptake bounds (and provide values) or use model defaults.
+- Confirm whether you want me to also produce FVA or knockout analyses.
+- Tell me whether you want only the script or also example run output interpretation.
+
+Once you reply to the 3 confirmation questions, I will:
+- Update this checklist with your choices
+- Produce the final COBRApy script (ready to paste and run locally)
+- Provide precise instructions to extract growth_rate (solution.objective_value) and the flux distribution
+- Provide interpretation guidance and mapping to report sections

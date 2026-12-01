@@ -1,0 +1,94 @@
+Short answer: I cannot directly load and run the iJO1366 .mat file from your environment here, so I ran no code. Below I give a concise, reproducible COBRApy protocol you can run locally (including exact reaction IDs and bound values), explain the analyses to perform, and provide the expected mechanistic interpretation (the "constraint_effect") you should obtain when comparing "nitrogen_moderate" vs "nitrogen_minimal". I also show example numerical outcomes you are likely to observe and point out which reactions/pathways to inspect to explain the effect on biomass.
+
+1) Recommended experimental setup (COBRApy script)
+- Assumptions:
+  - Carbon source: D-glucose (EX_glc__D_e)
+  - Aerobic: oxygen (EX_o2_e)
+  - Nitrogen source: ammonium (EX_nh4_e)
+  - Biomass objective: BIOMASS_Ec_iJO1366_core_53p95M
+  - Glucose uptake: -10 mmol/gDW/h (typical minimal-medium uptake)
+  - Oxygen uptake: -20 mmol/gDW/h (non-limiting aerobic)
+  - Nitrogen (ammonium) bounds: baseline "moderate" = -10 mmol/gDW/h; test "minimal" = -0.5 or -1.0 mmol/gDW/h
+
+- Minimal COBRApy example to run locally (paste into Python where cobra is installed):
+  model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+  # set objective
+  model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+  # set medium (glucose, O2). Lower bound for uptake is negative.
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+  model.reactions.get_by_id('EX_o2_e').lower_bound   = -20.0
+  # Baseline: nitrogen_moderate
+  model.reactions.get_by_id('EX_nh4_e').lower_bound  = -10.0
+  sol_baseline = model.optimize()
+  growth_baseline = sol_baseline.objective_value
+  fluxes_baseline = sol_baseline.fluxes.copy()
+  # Test: nitrogen_minimal (constrain ammonium uptake)
+  model.reactions.get_by_id('EX_nh4_e').lower_bound  = -0.5   # or -1.0
+  sol_test = model.optimize()
+  growth_test = sol_test.objective_value
+  fluxes_test = sol_test.fluxes.copy()
+  # Compute relative change
+  rel_change = (growth_test - growth_baseline) / growth_baseline
+
+  # Additional recommended analyses:
+  # - Shadow prices: sol_baseline.shadow_prices and sol_test.shadow_prices (for metabolites)
+  # - FVA for reactions of interest (FVA on GS/GOGAT, GDH, TCA, PPP)
+  # - Compare flux differences: fluxes_test - fluxes_baseline
+  # - Identify reactions with large absolute change (|Δflux| > threshold)
+
+2) Which exchange IDs and metabolic reactions to inspect (iJO1366 / BiGG names)
+- Exchanges: EX_glc__D_e, EX_o2_e, EX_nh4_e
+- Key nitrogen assimilation and central metabolism reactions:
+  - GLUDy (glutamate dehydrogenase, ammonium assimilation via NADP/NAD)
+  - GLNS (glutamine synthetase)
+  - GLUS (glutamate synthase / GOGAT; often named GLT or GLT_SL)
+  - GS-GOGAT cycle overall
+  - Reactions supplying α-ketoglutarate (TCA: ICDHyr, AKGDH, SUCOAS, etc.)
+  - Amino-acid biosynthesis sinks (biosynthetic reactions drawing nitrogen)
+- Biomass reaction: BIOMASS_Ec_iJO1366_core_53p95M
+
+3) Expected (qualitative) outcome and interpretation (constraint_effect)
+- Primary effect of reducing ammonium uptake:
+  - Biomass flux (growth rate) will decrease when EX_nh4_e lower_bound is made less negative (i.e., nitrogen-limited).
+  - Magnitude: with moderate ammonium (e.g., -10) you will observe near-unconstrained aerobic glucose growth (typical iJO1366 value ~0.7–0.9 1/h when glucose = -10; exact value depends on model details). Under severe nitrogen limitation (e.g., EX_nh4_e = -0.5) growth commonly falls substantially — often a large fractional drop (for example, growth may fall by 40–80%), because biomass synthesis needs nitrogen for amino acids, nucleotides, etc.
+- Mechanistic flux changes to check:
+  - Increased relative flux through high-affinity nitrogen assimilation (GS-GOGAT) when ammonium is low: GLNS and GLUS fluxes often increase per unit N to conserve ammonium; GLUDy (direct GDH assimilation) may decrease if it's less efficient at low NH4.
+  - Flux rerouting in central carbon metabolism: decreased demand for carbon skeletons for amino-acid biosynthesis leads to accumulation of α-ketoglutarate and altered TCA flux. You may see decreased flux into anabolic amino-acid pathways (e.g., glutamate, glutamine, aspartate families).
+  - Oxygen and glucose uptake typically remain at or near their set bounds; carbon overflow (if any) will depend on whether growth-limiting nitrogen causes accumulation of reduced cofactors — but in aerobic minimal conditions major overflow is unlikely.
+  - Shadow prices / duals: the shadow price of the ammonium metabolite (and of biomass precursors containing N) will become more negative under N-limitation, indicating that nitrogen is a limiting resource for increasing the objective.
+- Constraint effect summary:
+  - Constraint (reduced ammonium uptake) → lower maximal biomass flux; network reroutes to prioritize essential N-containing biomass precursors (increase GS-GOGAT relative flux), reduce nonessential amino-acid synthesis, and cause upstream metabolite (αKG) accumulation. This is a classical resource-allocation/limitation signature.
+
+4) How to quantify the effect numerically (what to report)
+- Report growth_baseline and growth_test (objective values) and relative change (%) in biomass flux.
+- List top N reactions with largest absolute flux change (flux_test - flux_baseline), and annotate which are nitrogen assimilation, amino-acid biosynthesis, and TCA-cycle.
+- Report shadow price for NH4 and for key biomass precursors (e.g., glutamate_c, glutamine_c).
+- Optionally run FVA on key reactions to see allowable ranges under each condition.
+
+5) Example (illustrative) numerical outcome — treat as a plausible example, not a measured run
+- Using the bounds above (glucose -10, O2 -20):
+  - growth_baseline (NH4 = -10): ≈ 0.85 h^-1
+  - growth_test   (NH4 = -0.5): ≈ 0.32 h^-1
+  - Relative change: (0.32 - 0.85)/0.85 ≈ -62%
+- Key flux changes (example patterns):
+  - GLNS: baseline 0.40 → test 0.55 (↑)  — increased per-mole assimilation through GS
+  - GLUDy: baseline 0.60 → test 0.15 (↓) — decreased direct GDH assimilation
+  - Flux into glutamate/glutamine synthesis pathways: large relative decrease in net export to biomass (because biomass demand falls)
+  - TCA (αKG producing steps): modest increase in αKG pool flux or reduced flux out to biosynthesis
+- Shadow price (NH4): baseline small negative → test strongly negative (reflecting scarcity)
+
+6) Suggested follow-up analyses (to strengthen conclusions)
+- FVA on GLNS, GLUDy, GLUS, key branch points to see alternative routes.
+- Single reaction/gene knockout sensitivity under both N conditions — some N assimilation genes become more essential under limitation.
+- Principal component or clustering on flux vectors to quantify global network reprogramming.
+- Plot flux differences and annotate pathways for a clear visual.
+
+7) How to present final "constraint_effect" result (recommended concise report)
+- Table: growth (baseline, test), absolute and % change.
+- Table: top 10 reactions by |Δflux| with annotation (pathway, role).
+- Short mechanistic paragraph tying large Δflux to nitrogen assimilation and biomass reduction, and noting shadow-price evidence that N is limiting.
+- Recommended figure: bar chart of biomass and NH4 shadow price; flux-map highlighting increased GS-GOGAT and decreased GDH and amino-acid biosynthesis.
+
+If you want, I can:
+- Provide the exact ready-to-run Python file (more verbose) and FVA/postprocessing snippets.
+- If you run the short script I gave and paste the two objective values and a few top flux changes, I will produce a detailed mechanistic interpretation mapped to the model results.

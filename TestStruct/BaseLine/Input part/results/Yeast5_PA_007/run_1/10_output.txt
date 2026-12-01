@@ -1,0 +1,71 @@
+Short answer / plan summary
+- Yeast5 is not available in the workflow; I propose to run the pathway analysis on the curated S. cerevisiae reconstruction iMM904 (widely used, contains the biomass and central carbon pathways needed). Please confirm or supply an alternative model file.
+- I will run FBA (maximize biomass) for aerobic growth on glucose minimal medium, then quantify TCA_Cycle activity by aggregating flux through canonical TCA reactions and compare that score to other central pathways (glycolysis, pentose phosphate, respiratory chain).
+- I can produce numerical results (flux vector, pathway activity scores, FVA ranges, essentiality hits) once you confirm the model substitution and the uptake bounds below. If you prefer I can proceed with the defaults I propose.
+
+Required confirmations / assumptions before running
+1. Model: use iMM904 in place of "Yeast5"? (recommended: yes)
+2. Carbon and O2 uptake bounds: you said “no specific uptake constraints”. Two common options — please pick:
+   - Option A (moderate uptake): glucose = 10 mmol·gDW−1·h−1, O2 = 20 mmol·gDW−1·h−1 (favours respiration)
+   - Option B (high glucose): glucose = 20 mmol·gDW−1·h−1, O2 = 20 mmol·gDW−1·h−1 (may trigger Crabtree effect → mixed fermentation + respiration)
+   If you don’t choose, I will run Option A first and optionally run Option B for comparison.
+3. Objective reaction mapping: you requested BIOMASS_SC5_notrace — if that ID is not present in iMM904, shall I use the model’s default biomass reaction? (recommended: use the model default if ID missing)
+4. Additional analyses to include (yes/no):
+   - Flux Variability Analysis (FVA) at 90% of optimum (recommended)
+   - Pathway knockout (reaction/gene) essentiality screen for TCA components (recommended)
+
+How I will quantify "TCA_Cycle" activity
+- Identify the set of model reactions that belong to the TCA cycle (mitochondrial citrate synthase, aconitase, isocitrate dehydrogenase, α-ketoglutarate dehydrogenase, succinyl-CoA synthetase, succinate dehydrogenase, fumarase, malate dehydrogenase; plus pyruvate dehydrogenase/pyruvate carboxylase links as appropriate).
+- Compute:
+  - pathway_flux_sum = sum(|v_i|) across TCA reactions
+  - normalized_TCA_activity = pathway_flux_sum / v_biomass (absolute flux units per unit biomass flux)
+  - report per-reaction fluxes, and percent contribution of TCA to total central-carbon flux (e.g., compare to glycolysis and respiratory-chain sums)
+- Classify the pathway as "active" if normalized_TCA_activity exceeds a low threshold (typical sensitivity threshold ~0.01 mmol/gDW/h per unit biomass) — threshold can be adjusted.
+
+Expected qualitative outcomes (what I will look for and likely interpretations)
+- Under aerobic glucose-limited conditions (moderate glucose uptake):
+  - Glycolysis will carry carbon to pyruvate; pyruvate dehydrogenase will feed acetyl-CoA into the mitochondrial TCA.
+  - TCA cycle flux will be substantial and coupled to oxidative phosphorylation; the respiratory chain reactions will show high flux to consume NADH and produce ATP.
+  - Ethanol/fermentation pathways will be low or near-zero.
+  - Conclusion: TCA_Cycle is an active, central contributor to ATP/NADH generation and precursor supply for biosynthesis; pathway activity score will be high relative to fermentation.
+- Under high-glucose aerobic conditions (Crabtree regime):
+  - Even with oxygen present, S. cerevisiae often uses fermentative metabolism; glycolytic flux increases and some carbon is diverted to ethanol.
+  - Observed pattern: high glycolytic flux, moderate to reduced TCA flux (compared to limited-glucose case), and both fermentation and respiration coexisting.
+  - Conclusion: TCA activity will be lower relative to glycolysis, but still important for biosynthetic precursors; normalized_TCA_activity will be reduced versus the glucose-limited scenario.
+- Sensitivity/essentiality:
+  - Core TCA enzymes (citrate synthase, α-ketoglutarate dehydrogenase, succinate dehydrogenase, fumarase, malate dehydrogenase) are expected to be important for respiratory growth; single knockouts will strongly reduce biomass when respiration is the main ATP source. If fermentation dominates, some TCA knockouts may have milder growth effects.
+- FVA:
+  - FVA on TCA reactions (at e.g. 90% of optimal growth) will reveal which TCA steps have flexible flux vs. tightly constrained flux; respiratory chain reactions often show constrained flux under respiratory conditions.
+
+Concrete outputs I will produce (if you confirm)
+1. FBA solution:
+   - Optimal biomass growth rate (value)
+   - Flux table (reaction IDs, flux values) for whole model and spotlight on TCA reactions
+2. TCA pathway report:
+   - Reaction list (with names), fluxes, absolute flux sum, normalized_TCA_activity
+   - Classification: Active / Marginal / Inactive (with thresholds noted)
+3. Comparative pathway activity:
+   - Pathway activity scores for glycolysis, pentose phosphate pathway, TCA, respiratory chain, fermentation (sorted list)
+4. FVA results for TCA reactions (min/max flux at chosen fraction of optimum)
+5. Essentiality summary:
+   - Reaction/gene deletions within TCA that reduce growth below thresholds (lethal / severe / mild)
+6. Short interpretation tying results back to the experimental context (aerobic glucose minimal, BY4741) and to the processed-plan mapping (which outputs correspond to which report sections).
+
+Example COBRApy workflow (what I will run)
+- Load model (cobra.io.load_model('iMM904') or load saved SBML)
+- Set exchange bounds: close other carbons, set EX_glc__D_e and EX_o2_e bounds per your choice
+- Set objective to the biomass reaction (BIOMASS_SC5_notrace if found, otherwise model default)
+- Optimize (model.optimize())
+- Compute pathway flux sums and normalized scores
+- Run FVA (cobra.flux_analysis.flux_variability_analysis) and reaction/gene deletions as requested
+
+Next steps — what I need from you
+- Confirm model substitution (iMM904) — yes/no
+- Choose uptake option (Option A moderate or Option B high glucose), or give alternative bounds
+- Confirm using model default biomass if BIOMASS_SC5_notrace is absent
+- Confirm whether to include FVA and knockout analysis
+
+If you confirm, I will run the simulation and return:
+- Numerical FBA results, TCA pathway activity score, ranked pathway activities, FVA ranges for TCA reactions, and an essentiality summary — plus concise interpretation tied to the provided experimental interpretation plan.
+
+If you prefer, I can first run both glucose uptake scenarios (moderate and high) and present a side-by-side comparison (recommended).

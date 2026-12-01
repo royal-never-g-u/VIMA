@@ -1,0 +1,38 @@
+Short answer
+- Predicted essentiality: b0025 is essential for growth on minimal glucose (aerobic) in iAF1260. Removing FMNAT and RBFK (both activities of the bifunctional RibF enzyme) will prevent FMN/FAD biosynthesis and should abolish growth (KO growth << 0.01 1/hr).
+
+Rationale (concise)
+- FMNAT (FMN adenylyltransferase) and RBFK (riboflavin kinase) produce FMN and FAD from riboflavin. FMN/FAD are required cofactors for many flavoprotein reactions (central metabolism, respiration).
+- In minimal glucose aerobic medium the model must synthesize FMN/FAD internally (no extracellular flavin source is normally open). Constraining both FMNAT and RBFK to zero removes the only biosynthetic route in the model, so many flavin-dependent reactions cannot carry flux and biomass formation is blocked.
+- By the experiment definition, growth < 0.01 1/hr → essential. KO is expected to be ≈ 0, therefore essential.
+
+How to reproduce (ready-to-run CobraPy snippet)
+- Load iAF1260, set objective and exchange bounds, run WT FBA, then set FMNAT and RBFK bounds to zero and re-run. Example:
+
+  import cobra
+  model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  # set medium
+  model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+  model.reactions.get_by_id('EX_o2_e').lower_bound  = -20.0
+  # WT
+  sol_wt = model.optimize()
+  print('WT growth (1/hr):', sol_wt.objective_value)
+  # Knockout: set affected reactions to zero
+  for rid in ['FMNAT','RBFK']:
+      r = model.reactions.get_by_id(rid)
+      r.lower_bound = 0.0
+      r.upper_bound = 0.0
+  sol_ko = model.optimize()
+  print('KO growth (1/hr):', sol_ko.objective_value)
+  # verify knocked-out fluxes
+  print('FMNAT flux:', sol_ko.fluxes['FMNAT'])
+  print('RBFK flux:', sol_ko.fluxes['RBFK'])
+
+Interpretation checklist to record with results
+- Report numeric WT and KO growth rates from the runs above.
+- Confirm sol_ko.fluxes['FMNAT'] == 0 and sol_ko.fluxes['RBFK'] == 0.
+- Call essential if KO growth < 0.01 1/hr (expected here).
+- Brief biological interpretation: knockout abolishes FMN/FAD biosynthesis → widespread loss of flavoprotein activity (respiration, dehydrogenases) → no biomass formation unless exogenous FMN/FAD or a flavin uptake route is opened.
+
+If you want, I can (1) run these commands for you and return the numeric WT/KO growth rates and model solution details, or (2) provide a short FVA or reaction-level flux comparison to show which pathways fail after the knockout. Which would you prefer?

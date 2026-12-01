@@ -1,0 +1,89 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (user-provided): Gene Knockout Analysis
+- Core Purpose:
+  - Simulate the effect of gene knockouts on cell growth and metabolism (single-gene deletion).
+- Key Applications:
+  - Identify essential gene(s) for survival under aerobic minimal glucose.
+  - Determine whether YDR037W is essential (KO growth ≤ 0.05 * WT growth → essential).
+- Typical Outputs:
+  - WT growth rate (flux through biomass objective)
+  - KO growth rate for YDR037W
+  - Essentiality call (essential / non-essential)
+- Classification confirmed: Gene Knockout Analysis
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Requested model: Yeast5 (Saccharomyces cerevisiae)
+  - Status: UNAVAILABLE (Yeast5 is not in the valid model list)
+  - Action required: choose a supported alternative below.
+
+- Suggested supported alternative models for Saccharomyces cerevisiae:
+  - Recommended: iMM904
+    - Rationale/advantages: Curated genome-scale model for S. cerevisiae; widely used in gene essentiality studies; suitable for FBA and single-gene deletion analyses.
+  - Alternate: iND750
+    - Rationale/advantages: Smaller, older yeast model for quicker analyses and prototyping.
+
+- Note about objective reaction:
+  - You specified objective function: BIOMASS_SC5_notrace (this name is model-specific and likely belongs to Yeast5).
+  - If switching to iMM904 (or iND750), the biomass reaction name will likely differ (e.g., biomass_iMM904). Confirm whether to map BIOMASS_SC5_notrace to the biomass reaction present in the selected alternative model (recommended), or to keep the original name (warning: may not be present).
+
+- User must confirm model choice before proceeding. If user insists on Yeast5 despite being unsupported, the system cannot proceed.
+
+# Section 3: Parameter Configuration (Optional / Provided)
+
+- Organism: Saccharomyces cerevisiae BY4741
+- Temperature: 30°C (not directly used by FBA; recorded for experimental context)
+- Medium: Minimal, aerobic glucose
+- Specified exchange bounds (as per review corrections):
+  - EX_glc__D_e lower bound = -10 (glucose uptake rate)
+  - EX_o2_e lower bound = -20 (aerobic oxygen uptake)
+  - All other exchanges: default/unconstrained unless you provide specifics
+- Uptake constraints: No additional uptake constraints specified
+- Growth-Associated Maintenance (GAM) / Non-Growth Associated Maintenance (NGAM):
+  - Not specified by user (will use model defaults). If you want explicit values, provide them.
+- Gene knockout list:
+  - GENE_KNOCKOUT_LIST = ['YDR037W'] (yeast gene nomenclature — verified)
+- Essentiality threshold:
+  - ESSENTIALITY_THRESHOLD = 0.05 (KO growth ≤ 0.05 * WT growth ⇒ gene classified as essential)
+
+# Section 4: The Experimental Algorithms (Optional / Provided)
+
+- Optimization method: Flux Balance Analysis (FBA)
+- Gene deletion method:
+  - GPR-aware single-gene deletion (COBRApy single_gene_deletion or gene_reaction_rule-aware deletion)
+  - Compute WT growth by maximizing biomass objective
+  - For each gene KO:
+    - Apply GPR to remove affected reactions (set flux bounds to zero where GPR indicates)
+    - Re-run FBA to obtain KO growth rate
+  - Compare KO growth to threshold to classify essentiality
+- Solver: (to be specified by user — default COBRApy solver will be used if not specified)
+- Output files: results CSV with columns including gene_id, wt_growth, ko_growth, ko_fraction_of_wt, essential_call
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional / Provided)
+
+Planned report sections and corresponding code outputs:
+- WT growth rate
+  - Source: FBA solution objective_value on model with specified exchange bounds
+- KO growth rate for YDR037W
+  - Source: FBA solution objective_value after GPR-aware deletion of YDR037W
+- KO fraction of WT
+  - Computed: ko_growth / wt_growth
+- Essentiality call
+  - Logic: if ko_growth <= ESSENTIALITY_THRESHOLD * wt_growth then "essential" else "non-essential"
+- Gene ID verification
+  - Verify gene ID in output exactly matches yeast naming (YDR037W)
+- Saved outputs
+  - CSV saved to user-specified output directory
+  - Optionally save detailed FBA flux vectors for WT and KO (if requested)
+
+# Required user confirmations / outstanding items before finalizing
+1. Choose supported model: iMM904 (recommended) or iND750 (alternate). (Yeast5 is unsupported.)
+2. Confirm mapping of objective reaction:
+   - Map BIOMASS_SC5_notrace → model biomass reaction (recommended), or
+   - Keep BIOMASS_SC5_notrace as-is (user must ensure this reaction exists in the chosen model).
+3. Provide output directory name to save results (e.g., ./iMM904_YDR037W_results).
+4. Provide solver preference (GLPK / CPLEX / Gurobi / default).
+5. Confirm whether you want the COBRApy code snippet included in the final checklist.
+
+Once you confirm items 1–5, I will produce a final, runnable checklist + COBRApy command sequence and the filled experimental plan reflecting your choices.

@@ -1,0 +1,143 @@
+# Experimental Plan (Filled Form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- User-stated objective: Perform Flux Balance Analysis (FBA) on iAF1260 for E. coli K-12 MG1655 and report growth_rate.
+- Classification: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in steady state and maximize biomass.
+  - Key Applications (relevant): Calculate metabolic fluxes under optimal growth; predict maximum theoretical yield; optimize for bioproduction (here: estimate growth on thymidine).
+  - Typical Outputs: Flux vector, growth rate (objective value), reaction activity.
+- Status: Confirmed. User requested FBA with objective maximize biomass (Ec_biomass_iAF1260_core_59p81M).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Chosen model: iAF1260 (Escherichia coli K-12 MG1655).
+  - Valid model: Yes — iAF1260 is in the supported model list.
+- Rationale (user-provided): model for E. coli K-12 MG1655.
+- Advantages of iAF1260:
+  - Well-curated genome-scale model for E. coli K-12 with gene–protein–reaction (GPR) associations.
+  - Widely used and validated in literature for FBA and gene knockout studies.
+  - Compatible with COBRA frameworks (COBRApy, COBRA Toolbox).
+  - Contains biomass reactions suitable for growth prediction (including Ec_biomass_iAF1260_core_59p81M).
+- Confirmations pending from user: confirm biomass reaction name exists in their model file (Ec_biomass_iAF1260_core_59p81M).
+
+Section 3: Parameter Configuration (Optional — pending user confirmation)
+- User-specified parameters (from initial request):
+  - Organism: Escherichia coli K-12 MG1655
+  - Carbon source: EX_tym(e)
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (note: temperature not used in stoichiometric FBA)
+  - Uptake constraints: none specified (user left unspecified)
+  - Objective: maximize biomass objective function
+  - Objective function: Ec_biomass_iAF1260_core_59p81M
+  - Optimization method: FBA
+  - Expected result type: growth_rate
+
+- Suggested default parameter values (please confirm or provide alternatives):
+  - EX_tym(e) (thymidine) uptake lower bound: -10 mmol·gDW^-1·h^-1 (default uptake)
+  - EX_o2(e) (oxygen) uptake lower bound: -20 mmol·gDW^-1·h^-1 (aerobic)
+  - Other essential inorganic exchanges (allow): EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_h(e), EX_h2o(e), EX_co2(e) — set to non-limiting bounds (e.g., -1000 to 1000 or at least -100).
+  - All other carbon source exchangers: closed (0 lower bound) unless explicitly required.
+- Missing inputs required to run the analysis:
+  - Confirm meaning of EX_tym(e) (thymidine vs thymine).
+  - Confirm uptake flux(es) numeric bounds or accept defaults above.
+  - Confirm minimal medium composition (standard M9 minimal medium or custom).
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms to be used:
+  - Primary: Flux Balance Analysis (FBA), objective = maximize Ec_biomass_iAF1260_core_59p81M.
+  - Optional (if requested later): Flux Variability Analysis (FVA) to get alternative flux ranges, reaction essentiality analysis, or knockout simulations.
+- Optimization solver: recommend use of a linear programming solver supported by COBRApy (e.g., glpk, gurobi, cplex). User should ensure solver installed.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and corresponding code outputs:
+  - Predicted growth_rate -> FBA objective value (printed as single numeric value).
+  - Flux distribution -> flux vector (dictionary, CSV or TSV) with reaction IDs and fluxes.
+  - Reaction essentiality (optional) -> single-gene knockout viability or change in objective.
+  - Notes on how to reproduce: include model file path, solver, and the exact bounds used.
+
+Reproducible COBRApy example (run locally)
+- Prerequisites:
+  - Python 3.8+ with cobra installed (pip install cobra).
+  - iAF1260 model file (SBML or MAT). Example: iAF1260.mat or iAF1260.xml loaded from your local file or BiGG.
+  - LP solver installed (e.g., glpk or optlang-compatible solver).
+
+- Example script (COBRApy). Edit file path and confirm biomass reaction name:
+
+```python
+from cobra import io, Model
+from cobra.io import load_matlab_model, read_sbml_model
+import cobra
+
+# Load model: replace with your file path and loader as appropriate
+# For .mat (MATLAB) format:
+# model = load_matlab_model('iAF1260.mat')
+# For SBML:
+model = read_sbml_model('iAF1260.xml')  # or replace with your model filename
+
+# Verify biomass reaction exists
+biomass_rxn_id = 'Ec_biomass_iAF1260_core_59p81M'
+if biomass_rxn_id not in [r.id for r in model.reactions]:
+    raise ValueError(f'Biomass reaction {biomass_rxn_id} not found in model. Available biomass reactions: {[r.id for r in model.reactions if "biomass" in r.id.lower()]}')
+
+# Set objective
+model.objective = biomass_rxn_id
+
+# Clear all exchange bounds to defaults (optional)
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0  # close all by default
+
+# Set minimal medium (example: M9-like inorganic availability)
+def allow_exchange(model, ex_id, lb=-1000.0):
+    try:
+        rxn = model.reactions.get_by_id(ex_id)
+        rxn.lower_bound = lb
+    except KeyError:
+        print(f'Warning: exchange {ex_id} not found in model.')
+
+# Allow essential inorganic ions (names may differ in your model)
+allow_exchange(model, 'EX_nh4(e)', -1000.0)
+allow_exchange(model, 'EX_pi(e)', -1000.0)
+allow_exchange(model, 'EX_so4(e)', -1000.0)
+allow_exchange(model, 'EX_k(e)', -1000.0)
+allow_exchange(model, 'EX_na1(e)', -1000.0)
+allow_exchange(model, 'EX_h2o(e)', -1000.0)
+allow_exchange(model, 'EX_co2(e)', -1000.0)
+allow_exchange(model, 'EX_h(e)', -1000.0)
+
+# Set carbon source: EX_tym(e) as thymidine uptake (confirm ID in your model)
+carbon_ex = 'EX_tym(e)'
+if carbon_ex not in [r.id for r in model.reactions]:
+    raise ValueError(f'Carbon exchange {carbon_ex} not found in model. Please confirm ID.')
+# Set uptake rate (default suggestion)
+model.reactions.get_by_id(carbon_ex).lower_bound = -10.0  # mmol/gDW/h
+
+# Set oxygen uptake for aerobic conditions
+if 'EX_o2(e)' in [r.id for r in model.reactions]:
+    model.reactions.get_by_id('EX_o2(e)').lower_bound = -20.0
+else:
+    print('Warning: EX_o2(e) not found in model.')
+
+# Run FBA
+solution = model.optimize()
+
+# Output the growth rate in expected format (single numeric)
+growth_rate = solution.objective_value
+print(growth_rate)
+
+# Optionally, save flux distribution to CSV
+fluxes = solution.fluxes
+fluxes.to_csv('fba_fluxes.csv')
+```
+
+Notes for MATLAB / COBRA Toolbox users
+- Load iAF1260 model (load('iAF1260.mat')), set the objective with changeObjective, set bounds in model.lb/model.ub for exchangers, run optimizeCbModel(model,'max'), and read solution.f.
+
+How you'll get growth_rate
+- After running the script above, the single printed numeric value is the predicted growth_rate (units: 1/h). That is the "growth_rate" output you requested.
+
+Next action requested from you (choose one)
+- A) Confirm the three items asked in Part 1 (EX_tym identity, confirm uptake bounds or provide numbers, confirm minimal medium = M9) so I can finalize the plan and parameters.
+- B) If you want, provide explicit uptake flux values for EX_tym(e) and O2, and I will update the script and checklist accordingly.
+- C) If you want me to include additional analyses (FVA, gene knockout essentiality), tell me which ones and I will add to the plan and scripts.
+
+If you confirm the defaults (EX_tym(e) = thymidine, EX_tym lb = -10, EX_o2 lb = -20, minimal = M9), I will finalize the checklist and produce the exact command and expected output format (already shown) and you can run it locally to get the numeric growth_rate.

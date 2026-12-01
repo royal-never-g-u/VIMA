@@ -1,0 +1,100 @@
+Short answer (conclusion)
+- Under the specified scenario (iAF1260, glucose minimal aerobic medium, objective = Ec_biomass_iAF1260_core_59p81M), imposing nitrogen limitation (constraining EX_nh4_e) will reduce the optimal biomass flux compared with a nitrogen-excess baseline. The NH4 exchange flux will be at or near its imposed upper limit under the nitrogen-limited condition (indicating the constraint is active). Secondary network effects to inspect: decreased flux through ammonia assimilation (GLNS/GLUDy/GLUTR-like reactions), a re-routing of carbon flux (possible increase in overflow secretion such as acetate), and altered respiration/ATP production as growth slows. See below for the exact analysis steps, commands to run locally, and the interpretations you should extract from the results.
+
+What to run locally (exact COBRApy steps)
+1) Load model and set objective
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+2) Set medium / uptake rates (recommended defaults for a minimal aerobic glucose condition)
+- model.reactions.EX_glc__D_e.lower_bound = -10.0   # glucose uptake (mmol/gDW/h)
+- model.reactions.EX_o2_e.lower_bound   = -20.0   # oxygen uptake (aerobic)
+- Block other carbon sources if desired (set their lower_bounds = 0)
+
+3) Baseline (nitrogen_excess)
+- model.reactions.EX_nh4_e.lower_bound = -1000.0  # leave effectively unbounded (or model default)
+- baseline = model.optimize()
+- Record: baseline.objective_value and baseline.fluxes[['EX_nh4_e','EX_glc__D_e','EX_o2_e','EX_ac_e']]
+
+4) Test (nitrogen_limited)
+- model.reactions.EX_nh4_e.lower_bound = -1.0  # example nitrogen-limited uptake
+- test = model.optimize()
+- Record: test.objective_value and test.fluxes[['EX_nh4_e','EX_glc__D_e','EX_o2_e','EX_ac_e']]
+
+5) Evaluate constraint activity
+- If test.fluxes['EX_nh4_e'] == -1.0 (the bound) then NH4 is limiting growth.
+- Compute % change in biomass: (test_obj / baseline_obj) * 100%
+
+6) Optional complementary analyses
+- Flux Variability Analysis (FVA) for baseline and test to quantify alternative pathways:
+  - from cobra.flux_analysis import flux_variability_analysis
+  - fva_baseline = flux_variability_analysis(baseline_model, model.reactions, fraction_of_optimum=1.0)
+  - fva_test = flux_variability_analysis(test_model, model.reactions, fraction_of_optimum=1.0)
+- Shadow prices / duals: examine solution.shadow_prices (or solver duals) for NH4 and biomass precursors to identify limiting metabolites.
+- Sensitivity sweep: vary EX_nh4_e lower_bound from 0 to ~10 and plot biomass vs NH4 uptake to locate the region where growth is nitrogen-limited.
+
+Key outputs to report (what to extract and why)
+- Baseline biomass flux (objective_value) and Test biomass flux: primary metric of the effect.
+- Flux through EX_nh4_e in both solutions: to confirm the constraint is active in test condition.
+- Glucose uptake (EX_glc__D_e) and oxygen uptake (EX_o2_e): confirm they remain as expected and whether per-cell respiration changes.
+- Carbon byproduct secretion (e.g., EX_ac_e acetate): nitrogen limitation often causes excess carbon to be secreted — check whether acetate secretion increases.
+- Flux changes in nitrogen assimilation reactions (e.g., glnA / glnL / gltBD equivalents, GLNS, GLUDy): show how nitrogen assimilation capacity changes.
+- FVA ranges for biomass-essential reactions: to determine how constrained flux routing becomes under N-limitation.
+- Shadow price of NH4 (if available): a high magnitude negative shadow price for NH4 indicates biomass strongly benefits from extra ammonia (i.e., it is limiting).
+
+Interpreting typical results (what to expect)
+- Directional effect: biomass decreases when EX_nh4_e is limited — this is the expected and biologically plausible outcome because ammonium supplies nitrogen for biomass building blocks.
+- Constraint activity: in a nitrogen-limited run with EX_nh4_e set to a small uptake (e.g., -1 mmol/gDW/h), the solver will usually use the full allowed NH4 uptake (flux equals the bound).
+- Magnitude & shape:
+  - For small reductions in NH4 availability biomass typically decreases roughly proportionally until other limitations or alternative nitrogen sources take effect.
+  - At very low NH4 uptake the model can reach a growth floor (zero growth) when nitrogen is insufficient to synthesize biomass precursors.
+- Network response:
+  - Reduced flux into amino-acid biosynthesis, lowered anabolic demand for ATP/NAD(P)H, and possible increases in carbon overflow (acetate secretion) because carbon cannot be incorporated into biomass.
+  - Depending on constraints and model content, alternative nitrogen assimilation routes (e.g., from amino acids, if exchange allowed) may appear or be exhausted.
+- FVA / alternate optima:
+  - Under nitrogen excess, more alternative routes may be available (wider FVA ranges); under nitrogen limitation the solution space for biomass-related fluxes typically shrinks.
+
+Suggested numerical parameters (recommended defaults to reproduce the analysis)
+- EX_glc__D_e lower_bound = -10.0 mmol/gDW/h (glucose-limited capacity typical)
+- EX_o2_e lower_bound = -20.0 mmol/gDW/h (aerobic)
+- Baseline EX_nh4_e lower_bound = -1000.0 (effectively unbounded)
+- Test EX_nh4_e lower_bound = -1.0 (nitrogen-limited example)
+Note: you can adjust the test bound (e.g., sweep 0 — 10 mmol/gDW/h) to see the biomass response curve.
+
+Example short COBRApy snippet (put together)
+- import cobra
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- model.reactions.EX_glc__D_e.lower_bound = -10
+- model.reactions.EX_o2_e.lower_bound = -20
+- # baseline
+- model.reactions.EX_nh4_e.lower_bound = -1000
+- baseline = model.optimize()
+- # test
+- model.reactions.EX_nh4_e.lower_bound = -1.0
+- test = model.optimize()
+- print('baseline biomass', baseline.objective_value)
+- print('test biomass', test.objective_value)
+- print('baseline NH4 flux', baseline.fluxes['EX_nh4_e'])
+- print('test NH4 flux', test.fluxes['EX_nh4_e'])
+- # run FVA per condition on a cloned model when needed
+
+How to interpret specific outcomes you will observe
+- If test.objective_value is substantially lower than baseline.objective_value: nitrogen is growth-limiting.
+- If test.fluxes['EX_nh4_e'] is equal to the imposed lower bound: the imposed nitrogen uptake constraint is active (limiting).
+- If acetate secretion (EX_ac_e) increases in the test solution: carbon overflow occurs because carbon cannot be assimilated into biomass due to N shortage.
+- Shadow price (if available) for NH4_e strongly negative: adding more NH4 would increase biomass — this quantifies the marginal value of nitrogen.
+- FVA will show reduced flexibility in pathways supplying biomass precursors under nitrogen limitation; reactions directly tied to amino-acid biosynthesis often show the largest range reductions.
+
+Recommended next steps / deeper analyses
+- Run an NH4 uptake sensitivity sweep (e.g., 0 to 10 mmol/gDW/h) to map the biomass response curve and identify the breakpoint where nitrogen stops being limiting.
+- Perform FVA at fraction_of_optimum = 0.99 and 1.0 to see the robustness of key fluxes.
+- Inspect reaction-by-reaction delta (test_flux − baseline_flux), rank most-changed reactions; focus on nitrogen assimilation, amino-acid biosynthesis, TCA and overflow pathways.
+- If you want a quantitative ranking of essential reactions under N-limitation, perform single reaction (or gene) knockouts under both conditions and compare essential sets.
+- If experimental data is available (growth rates under N-limitation), use it to refine maintenance parameters or NH4 bounds.
+
+If you want, I can:
+- Produce a ready-to-run Python script with plotting of biomass vs NH4 uptake and CSV outputs of flux distributions for baseline and test conditions.
+- Interpret actual numeric outputs if you run the commands above and paste the baseline/test objective values and key fluxes here.
+
+Would you like the runnable script and the plotting code saved as a file, or shall I produce and run a sensitivity sweep plan for you to run locally?

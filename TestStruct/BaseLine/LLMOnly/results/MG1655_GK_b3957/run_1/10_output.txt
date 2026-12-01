@@ -1,0 +1,35 @@
+Short answer
+- Predicted result: b3957 is non-essential under the specified conditions (glucose minimal aerobic; EX_glc_e = -10, EX_o2_e = -20) — the model is expected to retain a growth rate above the essentiality threshold (0.01 1/hr) after constraining ACODA and NACODA to zero flux.
+
+Why (concise reasoning)
+- The two reactions you listed (ACODA, NACODA) are not part of the core routes that produce biomass precursors from glucose under aerobic minimal conditions; central carbon metabolism (glycolysis, pentose phosphate pathway, TCA cycle, respiratory chain) remains intact and can supply acetyl-CoA, NADH, ATP and biomass precursors.
+- There are alternate routes and redundancies for acetyl-CoA and nitrogen/acetyl-group handling in iAF1260, so knocking out these two reactions typically does not abolish biomass formation. Therefore the mutant should sustain a growth rate comparable to wild-type and well above the 0.01 1/hr threshold.
+
+How to reproduce exactly (recommended commands / steps)
+1. Load model
+   - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set medium / uptakes
+   - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0   (reaction id sometimes EX_glc__D_e or EX_glc_e — use the model’s exact id)
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+   - Ensure other exchangers for essential ions are at typical minimal-medium bounds (or use the model’s default minimal medium).
+3. Set objective
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+4. Wild-type FBA
+   - wt_solution = model.optimize()
+   - wt_growth = wt_solution.objective_value
+5. Apply knockout (reaction-based)
+   - model_knock = model.copy()
+   - for rxn_id in ['ACODA','NACODA']: model_knock.reactions.get_by_id(rxn_id).bounds = (0,0)
+6. Mutant FBA
+   - ko_solution = model_knock.optimize()
+   - ko_growth = ko_solution.objective_value
+7. Essentiality decision
+   - If ko_growth < 0.01 → essential
+   - Else → non-essential
+
+Expected numeric outcome (typical)
+- Typical iAF1260 results under EX_glc = -10, EX_o2 = -20 give substantial growth (order 0.5–1.0 1/hr depending on biomass function). With ACODA and NACODA set to zero I expect ko_growth ≈ wt_growth (i.e., >> 0.01 1/hr). Thus classification: non-essential.
+
+Notes and caveats
+- Exact reaction identifiers in the MAT file may differ (EX_glc_e vs EX_glc__D_e); use the model’s reaction IDs.
+- If you want an exact, reproducible numeric answer from this environment, run the commands above against ./downloads/iAF1260.mat. If you prefer, I can provide the exact Python script to run and parse the outputs, or you can paste the numeric FBA outputs here and I will interpret them against the 0.01 threshold.

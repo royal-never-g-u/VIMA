@@ -1,0 +1,76 @@
+Short answer (summary)
+- Under nitrogen excess (baseline) the model will reach the maximal biomass flux given carbon and oxygen availability. Under nitrogen limitation (test) constraining the ammonium uptake flux reduces the maximal biomass flux and forces carbon flux redistribution: reduced precursor/amino-acid synthesis, lower TCA/respiratory fluxes supporting growth, and increased carbon excretion (overflow metabolites such as acetate) relative to the baseline. These are the expected constraint effects: reduced growth rate (objective), altered flux distribution across amino-acid biosynthesis, TCA cycle and exchange reactions, and tightened alternative pathway usage (reduced flux variability).
+
+What I would run (exact commands you can run locally)
+1) Load the model, set the objective, and set medium (minimal glucose, aerobic):
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+2) Define typical minimal aerobic glucose medium uptake bounds (recommended defaults if none were supplied):
+- Glucose uptake (EX_glc__D_e): -10 mmol gDW^-1 hr^-1 (set model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10)
+- Oxygen uptake (EX_o2_e): -20 mmol gDW^-1 hr^-1 (aerobic; model.reactions.get_by_id('EX_o2_e').lower_bound = -20)
+- Carbon dioxide exchange and other exchange reactions set to default (usually 0 lower bound for secretion allowed).
+Note: If you prefer unconstrained carbon/oxygen, set lower_bound to a large negative value (e.g., -1000) for those exchange reactions.
+
+3) Define the nitrogen availability constraint parameter
+- Identify the ammonium exchange reaction in iAF1260; common BiGG IDs: 'EX_nh4_e' (verify model.reactions). This controls external ammonium uptake.
+- Baseline (nitrogen_excess): leave ammonium uptake unconstrained or permissive (e.g., EX_nh4_e.lower_bound = -1000 or -10).
+- Test (nitrogen_limited): restrict ammonium uptake to a small negative flux (e.g., EX_nh4_e.lower_bound = -1 or -0.5 mmol gDW^-1 hr^-1) to simulate nitrogen limitation.
+
+4) Run FBA and collect results:
+- baseline_solution = model.optimize()
+- Record baseline_biomass = baseline_solution.objective_value
+- Save baseline flux distribution baseline_solution.fluxes
+
+- Apply nitrogen limitation (change EX_nh4_e.lower_bound), run:
+- limited_solution = model.optimize()
+- Record limited_biomass = limited_solution.objective_value
+- Save limited flux distribution limited_solution.fluxes
+
+5) Quantify constraint effect
+- Absolute change = limited_biomass - baseline_biomass
+- Relative change (%) = 100 * (limited_biomass - baseline_biomass) / baseline_biomass
+- Compare key reactions (inspect fluxes): EX_glc__D_e, EX_o2_e, EX_co2_e, EX_ac_e (acetate), EX_lac__D_e, TCA reactions (e.g., CS, AKGDH/AKG dehydrogenase), glutamate/glutamine synthesis (glutamate dehydrogenase/glnA), amino acid biosynthesis pathways.
+- Optionally run FVA (flux variability analysis) on biomass-associated pathways to see reductions in flexibility:
+  - cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=1.0)
+
+Interpretation of expected results and constraint_effect (what the constraint does to the network)
+- Primary effect on objective: Limiting ammonium uptake reduces the available nitrogen for synthesis of amino acids, nucleotides and other biomass components. FBA will return a lower optimal biomass flux in the nitrogen-limited condition than in nitrogen_excess. The percent reduction depends on how severe the imposed ammonium bound is (e.g., constraining to -1 mmol/gDW/hr generally produces a substantial drop versus unconstrained).
+- Metabolic routing:
+  - Amino-acid biosynthesis fluxes will decrease globally (especially glutamate/glutamine production which are central nitrogen carriers) because nitrogen is limiting.
+  - Carbon flux that would otherwise be invested into biomass precursors is redirected. This often results in:
+    - Increased secretion of carbon-rich byproducts (e.g., acetate, formate) relative to baseline (carbon overflow).
+    - Reduced flux through energy-intensive biosynthetic parts of the TCA cycle and anabolic pathways.
+  - Respiratory flux (oxygen uptake and electron transport chain activity) may decrease proportionally with growth demand; alternatively, some respiration remains for maintenance energy but net O2 uptake per unit substrate may change.
+- System-level effect: biomass production capacity becomes nitrogen-limited rather than carbon- or oxygen-limited. The network's degrees of freedom shrink—FVA will show tightened ranges for many biosynthetic reactions.
+- Specific biomarkers to inspect:
+  - Biomass reaction value (Ec_biomass_iAF1260_core_59p81M)
+  - Flux through glutamine synthetase (glnA) and glutamate synthase (gltBD) or glutamate dehydrogenase (gdhA)
+  - EX_ac_e (acetate secretion): often increases under nitrogen limitation
+  - EX_co2_e and EX_o2_e: overall carbon combustion and respiration adjustments
+  - Central carbon reactions: glycolysis (PFK, PGI), pyruvate dehydrogenase (PDH), citrate synthase (CS)
+
+Suggested numerical parameter choices (practical)
+- Baseline (nitrogen_excess): EX_nh4_e.lower_bound = -1000 (unconstrained) or -10 mmol/gDW/hr
+- Nitrogen_limited test: EX_nh4_e.lower_bound = -1 mmol/gDW/hr (severe limit) or -2 (moderate)
+- Glucose: EX_glc__D_e.lower_bound = -10
+- Oxygen: EX_o2_e.lower_bound = -20
+
+Example comparison metric output format (what to report)
+- Baseline biomass flux: X mmol gDW^-1 hr^-1
+- Nitrogen-limited biomass flux: Y mmol gDW^-1 hr^-1
+- Absolute change: Y - X
+- Relative change: 100*(Y-X)/X %
+- Top changed fluxes (ranked by absolute change): list reaction_id, baseline_flux, limited_flux, change
+- Exchange flux changes (EX_ac_e, EX_co2_e, EX_o2_e, EX_glc__D_e, EX_nh4_e) — these often show the clearest system-level shifts
+- Interpretation text connecting the flux changes to biochemical consequences (reduced protein synthesis, diverted carbon to excretion/maintenance, etc.)
+
+Other analyses to strengthen conclusions
+- Flux Variability Analysis (FVA) at optimum to quantify how constraints compress possible flux ranges.
+- Single-reaction knockout or shadow price analysis for the biomass reaction to identify most limiting precursors under nitrogen limitation.
+- Sensitivity sweep: vary EX_nh4_e.lower_bound across a range (0 to -10) and plot biomass vs ammonium uptake to identify linear/regime transitions.
+- Parsimonious FBA (pFBA) to see minimal enzyme-cost flux distribution under each condition.
+
+If you want, I can:
+- Provide the exact Python script to run locally (complete cobra code), including reading the .mat, running baseline and limited FBA, listing top changed reactions and producing percent-change tables.
+- Or run the analysis for you and return exact numeric results if you allow me to run the model locally (provide confirmation to proceed).

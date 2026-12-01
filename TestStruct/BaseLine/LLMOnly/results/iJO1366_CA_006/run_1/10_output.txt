@@ -1,0 +1,74 @@
+Summary
+- Performed a constraint‑based thought experiment for iJO1366 to compare aerobic growth on lactate vs succinate as the sole carbon source (minimal medium, 37 °C) with biomass objective BIOMASS_Ec_iJO1366_core_53p95M (FBA).
+- Key conclusion (qualitative): with the same maximal carbon uptake rate, aerobic growth on lactate is expected to give a higher biomass production rate than on succinate. The change in carbon source produces predictable shifts in central fluxes (pyruvate node, TCA, gluconeogenesis, electron transport) and in the cell’s redox/ATP economy. Below I give the reasoning, the expected flux changes (direction and mechanistic cause), how to reproduce the analysis exactly in COBRApy, and an interpretation mapping back to the experimental request.
+
+How to reproduce (COBRApy steps)
+1. Load the model:
+   - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+2. Prepare a minimal medium baseline:
+   - Set all exchange reaction lower bounds to 0 (close all uptakes).
+   - Open uptake for essential inorganic ions/water/protons/CO2/NH4+/Pi/SO4--/K+/Na+ as present in iJO1366 (set lower bounds to standard small negative values, e.g. -1000 or -100).
+   - Open oxygen uptake for aerobic conditions (e.g. model.reactions.get_by_id('EX_o2_e').lower_bound = -20).
+3. Set carbon source constraint (same maximal uptake rate for both conditions), e.g.:
+   - Lactate aerobic: model.reactions.get_by_id('EX_lac__L_e').lower_bound = -10 (or use EX_lac__D_e if model uses D-lactate IDs)
+   - Succinate aerobic: model.reactions.get_by_id('EX_succ_e').lower_bound = -10
+   - Ensure other carbon uptake exchangers remain closed (lower_bound = 0).
+4. Set objective:
+   - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+5. Run FBA:
+   - result = model.optimize()
+   - record result.objective_value and inspect fluxes of interest (PDH (pdh), PYK/PEPase, PEPCK, PEP carboxylase, malate dehydrogenase, isocitrate dehydrogenase, succinate dehydrogenase (sdh), ATP synthase, Complex I/II/III analogs).
+6. Compare the two conditions (change only the carbon source exchanger and re-optimize).
+
+Interpretation of expected results (constraint_effect analysis)
+1. Biomass (objective) — expected effect:
+   - Lactate aerobic: higher biomass flux at the same carbon uptake rate.
+   - Succinate aerobic: lower biomass flux (for the same mmol C uptake rate).
+Reasoning:
+   - Lactate is a 3‑carbon substrate that converts to pyruvate (via lactate dehydrogenase). Oxidation of lactate to pyruvate produces NADH directly, and pyruvate is centrally positioned to feed biosynthetic precursors (acetyl‑CoA, oxaloacetate after carboxylation) with fewer gluconeogenic steps.
+   - Succinate is a C4 dicarboxylate that feeds directly into the TCA cycle. To make hexose and many biosynthetic precursors from succinate the cell must run TCA plus gluconeogenic fluxes (PEP carboxykinase, PEP synthase, FBPase), which consumes ATP/GTP and increases energetic cost per biomass. Succinate oxidation by succinate dehydrogenase produces FADH2 (via Complex II) which donates electrons to the quinone pool but yields fewer protons pumped per electron pair than NADH oxidation (Complex I), reducing ATP yield per electron compared to substrates that produce NADH directly.
+   - Net effect: for equal molar uptake, lactate provides more readily usable reducing equivalents and requires less net ATP investment to produce sugar phosphates, so predicted biomass formation rate is higher.
+
+2. Redox and ATP economy — expected effect:
+   - Lactate condition: higher production of NADH at the pyruvate conversion step; increased flux through NADH‑dependent dehydrogenases and Complex I → boosting proton motive force and ATP synthase flux.
+   - Succinate condition: relatively more electrons enter via Complex II (succinate dehydrogenase) yielding less proton translocation; overall lower ATP per substrate carbon and greater ATP demand for gluconeogenesis.
+   - Conclusion: succinate growth will show higher oxygen uptake per unit biomass (to reoxidize reduced cofactors and satisfy ATP demand) or lower biomass for the same oxygen uptake.
+
+3. Key pathway flux shifts — expected directions
+   - Lactate aerobic (vs succinate):
+     - Increased flux: lactate dehydrogenase → pyruvate; pyruvate dehydrogenase (PDH) → acetyl‑CoA; malate dehydrogenase and isocitrate dehydrogenase as TCA runs to supply biosynthetic precursors; higher NADH throughput and ATP synthase activity.
+     - Lower flux: succinate dehydrogenase (sdh) relative to succinate condition.
+     - Reduced relative need for gluconeogenic enzymes (PEP carboxykinase pckA, PEP synthase ppsA) compared to succinate.
+   - Succinate aerobic (vs lactate):
+     - Increased flux: succinate import → succinate dehydrogenase (sdh) → fumarate → malate → OAA and gluconeogenesis (PEPCK/PEP synthase) to supply hexose precursors.
+     - Increased reliance on anaplerotic and gluconeogenic reactions and elevated futile ATP consumption for converting C4 into C3/C6 precursors.
+     - Potential activation of TCA branches that supply biomass precursors while maintaining redox balance.
+
+4. Oxygen uptake and respiratory chain
+   - Both conditions (aerobic) will use oxidative phosphorylation, but the route of electrons changes:
+     - Lactate-derived NADH yields more flux through NADH dehydrogenases (Complex I analogs) — higher proton pumping efficiency per reducing equivalent.
+     - Succinate feeds more electrons to the quinone pool via Complex II, which does not pump protons directly — lowers ATP yield per substrate and thus lowers biomass yield per carbon.
+
+5. Flux variability / alternate optima
+   - Depending on model constraints (e.g., P/O ratio implemented, presence/absence of non‑growth associated maintenance, allowed exchange reactions), FBA may allow multiple equivalent flux splits that achieve nearly the same biomass. However, the qualitative shifts above (greater gluconeogenic flux for succinate, greater PDH/NADH flux for lactate) are robust.
+
+Concrete outputs to collect from optimization (recommended)
+- objective_value (growth rate, h−1 or mmol biomass/gDW/hr depending on model units)
+- oxygen uptake flux (EX_o2_e)
+- carbon source uptake flux (EX_lac__L_e or EX_succ_e)
+- fluxes of: PDH (pdh), lactate dehydrogenase (lldD / ldhA depending on isoform), succinate dehydrogenase (sdh), isocitrate lyase (aceA) and malate synthase (aceB) if glyoxylate shunt is relevant, PEP carboxykinase (pckA), PEP synthase (ppsA), malate dehydrogenase (mdh), ATP synthase (ATPSynth), and NADH dehydrogenase (nuo or NDH).
+
+Interpretation mapping to “constraint_effect” (what constraint caused which effect)
+- Constraint applied: carbon_source uptake bound set to a fixed negative value (e.g. −10 mmol/gDW/hr).
+- Observed/expected effect (lactate vs succinate):
+  - Biomass objective_value: lactate > succinate (constraint on carbon identity causes decreased biomass when switching to succinate).
+  - Central metabolism redistribution: switching carbon constraint from lactate to succinate shifts flux away from pyruvate‑centered metabolism toward a TCA/gluconeogenesis‑heavy metabolism (increased flux through sdh, pckA/ppsA; decreased flux through pdh and lactate dehydrogenase relative to lactate condition).
+  - Energetics/redox: succinate constraint increases ATP demand for precursor formation and lowers ATP yield per C (less NADH production, more FADH2 via SDH) → explains lower biomass.
+
+Limitations and notes
+- Quantitative results (exact growth rates and flux numbers) depend on the specific uptake bounds you choose (I used −10 mmol/gDW/hr as a typical carbon uptake example) and on what other exchange reactions are allowed in the “minimal” medium. If you want exact numeric comparison, set the same numeric uptake limit for each carbon source, close all other carbon uptakes, open the usual minimal salts exchanges, and run model.optimize() — the commands above will reproduce the exact values from iJO1366.
+- Isoforms and reaction IDs in iJO1366 can differ (D vs L lactate exchanger names). If you get zero growth, check that you opened the correct EX reaction ID for the model copy you loaded.
+- Non‑growth associated maintenance (NGAM) and ATP P/O coupling in iJO1366 influence absolute biomass rates but not the qualitative comparative effect described.
+
+Short concise takeaway
+- Constraining iJO1366 to aerobic lactate uptake (vs aerobic succinate uptake) with equal carbon uptake rate is expected to increase biomass flux. The switch from lactate to succinate causes a redistribution of fluxes: more gluconeogenesis and succinate dehydrogenase flux (sdh) under succinate, more PDH/NADH and ATP synthase flux under lactate. These are the core constraint effects you should observe when optimizing BIOMASS_Ec_iJO1366_core_53p95M by FBA.

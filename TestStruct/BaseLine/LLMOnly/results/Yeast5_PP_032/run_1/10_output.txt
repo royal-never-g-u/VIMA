@@ -1,0 +1,76 @@
+Short answer (summary)
+- I cannot run the model here, but I can give a fully reproducible COBRApy workflow and the concrete decision rule you should use to determine the phenotype. I also explain how to interpret the result and what biological conclusions follow (including the role of alternate isozymes and glutamate uptake). If you run the commands below you will get the definitive growth vs. no-growth prediction.
+
+What you should run (COBRApy / Python)
+1) Install cobra if needed:
+- pip install cobra
+
+2) Load the Yeast5 model (BiGG static XML):
+- url = "https://bigg.ucsd.edu/static/models/yeast5.xml"
+- model = cobra.io.read_sbml_model("yeast5.xml")
+  (or cobra.io.load_model('yeast5') if your cobra can fetch BiGG directly)
+
+3) Configure medium (minimal + glucose, aerobic) and block L‑glutamate uptake:
+- Set all exchange bounds to 0 (or to the minimal medium baseline you use) then allow glucose and O2 uptake at physiologically relevant rates. Example:
+  - for rxn in model.exchanges: rxn.lower_bound = 0
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10  # allow glucose uptake (mmol/gDW/hr)
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20      # aerobic O2 uptake
+  - model.reactions.get_by_id('EX_h2o_e').lower_bound = -1000   # if needed
+  - # Ensure other essential ions/metabolites required in the minimal medium are allowed (NH4, Pi, SO4 etc.)
+- Disable L‑glutamate uptake:
+  - model.reactions.get_by_id('EX_glu__L_e').lower_bound = 0
+
+Note: reaction IDs can differ; use model.exchanges and print IDs to identify glucose (glc__D), O2 (o2), and glutamate (glu__L) exchange IDs in Yeast5.
+
+4) Set objective and run FBA:
+- model.objective = 'BIOMASS_SC5_notrace'
+- solution = model.optimize()
+- biomass_flux = solution.objective_value
+
+5) Implement the gene knockout (single gene deletion):
+- If the model has gene objects and GPR rules, you can use cobra.manipulation.delete_model_genes:
+  - with model as m: cobra.manipulation.delete_model_genes(m, ['YBR107C'])
+  - sol_ko = m.optimize()
+  - biomass_flux_ko = sol_ko.objective_value
+- Alternatively, disable reactions associated with YBR107C:
+  - gene = model.genes.get_by_id('YBR107C')  # if present
+  - list_reactions = [r.id for r in gene.reactions]
+  - for rxn_id in list_reactions: model.reactions.get_by_id(rxn_id).knock_out()
+  - sol_ko = model.optimize()
+
+Decision rule (growth phenotype)
+- If biomass_flux_ko > 1e-6 (or any practical cutoff; often > 1e-3), predict "growth (viable)".
+- If biomass_flux_ko ≤ 1e-6 (effectively zero), predict "no growth (non-viable / lethal)".
+
+Checks to run before interpreting
+- Confirm the gene exists in the model: print([g.id for g in model.genes]) or try model.genes.get_by_id('YBR107C').
+  - If YBR107C is not present in the model, the model cannot simulate its knockout; you must map to the model gene ID or use reaction knockouts.
+- Inspect the gene–reaction associations (GPR) for reactions linked to YBR107C:
+  - print(gene.reactions) and print(r.gene_reaction_rule) to see whether YBR107C is alone or has paralogs/isozymes.
+  - If GPR uses "or" with other genes, the isozyme can compensate for the knockout.
+- Verify that the exchange reaction ID for L‑glutamate matches your modification: EX_glu__L_e (naming variants possible).
+
+Biological interpretation guidance (how to relate result to the experiment)
+- If biomass_flux_ko ≈ 0:
+  - Interpretation: In the Yeast5 network under minimal glucose aerobic medium without external L‑glutamate, YBR107C encodes an enzyme/reaction essential for producing one or more biomass precursors that cannot be produced by alternative pathways or isozymes. The lack of extracellular glutamate removes supplementation and prevents rescue by uptake. Conclusion: predicted non‑growth (lethal) under the specified conditions.
+- If biomass_flux_ko > 0:
+  - Interpretation: The model indicates that biomass precursors can still be synthesized without YBR107C activity (compensation by alternative pathways or isoenzymes, or glutamate can be synthesized de novo from other nitrogen sources). Conclusion: predicted growth (viable) under the specified conditions.
+
+Common biologically plausible cases for YBR107C (what to look for)
+- If YBR107C encodes a glutamate biosynthesis enzyme (e.g., glutamate synthase or glutamate dehydrogenase), knockout + no external glutamate often causes inability to make glutamate and so blocks formation of many amino acids; model prediction would likely be no growth unless an alternative enzyme exists.
+- If YBR107C encodes a nonessential aminotransferase with paralogs, the network often retains growth because of redundancy.
+
+Example of how to print a short summary after you run:
+- print("WT biomass:", model.optimize().objective_value)
+- print("KO biomass:", biomass_flux_ko)
+- if biomass_flux_ko <= 1e-6: print("Predicted phenotype: no growth")
+  else: print("Predicted phenotype: growth")
+
+If you want, I can:
+- Provide the exact runnable Python script (complete with exchange IDs detected automatically and robust handling of missing gene IDs).
+- Interpret the numeric output you obtain if you paste the model.optimize() and knockout results here.
+
+Summary / final recommendation
+- I cannot execute the model here, so I cannot give the numeric biomass flux and a final yes/no for growth from Yeast5.
+- Run the provided COBRApy steps; the decision rule described (biomass flux threshold) will give the phenotype.
+- If you paste the biomass flux values returned for WT and the YBR107C KO, I will interpret them and relate the result to whether L‑glutamate absence plausibly causes the phenotype and why (redundancy, essential biosynthetic step, etc.).

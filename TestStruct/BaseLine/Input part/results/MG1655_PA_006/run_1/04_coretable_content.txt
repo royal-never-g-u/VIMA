@@ -1,0 +1,185 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task category (selected): Pathway Analysis
+
+- Core Purpose:
+  Identify and analyze key metabolic pathways and their contributions, with a focus on Glycolysis (glucose → pyruvate conversion).
+
+- Key Applications (relevant to this experiment):
+  * Identify importance and activity of glycolysis under minimal aerobic glucose conditions.
+  * Analyze pathway redundancy and alternative routes (e.g., Entner–Doudoroff, Pentose Phosphate Pathway).
+  * Evaluate contribution of glycolysis to biomass production.
+  * Detect bottlenecks and high-flux reactions within glycolysis.
+
+- Typical Outputs to produce:
+  * Pathway-specific flux distributions (fluxes for glycolysis reactions).
+  * Summed/normalized pathway activity metric (e.g., sum of forward flux magnitudes).
+  * Flux Variability Analysis (FVA) ranges per glycolysis reaction (optional).
+  * Identification of top contributing reactions and alternative pathways.
+  * Reaction/gene essentiality for pathway activity (optional).
+
+- Common Use Cases:
+  Systems biology, metabolic engineering, pathway-targeted strain design.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model requested by user: iAF1260
+- Validated against internal list: iAF1260 is in the approved model list.
+
+- Model source / load path recommended:
+  - Local file: ./downloads/iAF1260.mat
+  - CobraPy load example: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  - (Alternative: model = cobra.io.load_model('iAF1260') if using BiGG download)
+
+- Objective function specified by user:
+  - Ec_biomass_iAF1260_core_59p81M (user-specified). Confirm presence in model upon load; plan assumes this objective exists or will be set as objective.
+
+- Rationale / Advantages of iAF1260 for this task:
+  * iAF1260 is a curated genome-scale reconstruction of Escherichia coli K-12 metabolism with extensive reaction and gene coverage, appropriate for E. coli K-12 MG1655 pathway analysis.
+  * Well-suited for glycolysis/central carbon metabolism studies due to curated stoichiometries and biomass objective definitions.
+  * Compatible with CobraPy and standard constraint-based tools (FBA, FVA, knockout analyses).
+  * Large community use — results are comparable to literature benchmarks.
+
+# Section 3: Parameter Configuration (Optional — requires confirmation)
+
+User-provided experiment setup:
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C
+- Uptake Constraints: No specific uptake constraints specified (user note)
+
+Suggested default parameters to make the experiment reproducible (please confirm or modify):
+- Units: mmol gDW^-1 hr^-1
+- Exchange uptake bounds (recommended defaults):
+  - EX_glc__D_e (glucose): lower bound = -10, upper bound = 1000 (i.e., uptake max 10)
+  - EX_o2_e (oxygen): lower bound = -20, upper bound = 1000 (aerobic)
+  - EX_nh4_e (ammonium): lower bound = -1000 (unconstrained in minimal medium)
+  - EX_pi_e (phosphate), EX_so4_e, EX_h2o_e, EX_h_e: typically left unconstrained for minimal medium (or set to -1000)
+- Maintenance ATP (if present in model):
+  - Check model NGAM / GAM values. If unspecified, keep model defaults (do not change).
+- Objective: maximize biomass (Ec_biomass_iAF1260_core_59p81M)
+- Temperature: Not a direct model parameter in FBA; record as experimental metadata (37°C).
+
+Notes:
+- If you prefer specific glucose uptake (e.g., -8 or -18), or if you want to set a bounded oxygen uptake to simulate microaerobic conditions, indicate the desired numbers.
+- If the user leaves uptake unconstrained, the model may take unrealistically high uptake fluxes; explicit bounds are recommended.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms selected (user requested):
+- FBA (Flux Balance Analysis) — primary optimization: maximize biomass (Ec_biomass_iAF1260_core_59p81M)
+
+Recommended optional additions (please confirm which to include):
+- Flux Variability Analysis (FVA) for glycolysis reactions — to measure flux ranges at optimal objective value (or within a tolerance).
+- Parsimonious FBA (pFBA) — to identify minimal-flux solutions and reduce alternative pathway flux noise.
+- Single-gene or single-reaction knockouts within glycolysis — to identify essential reactions or bottlenecks for pathway activity.
+- Pathway flux sum and normalization: compute total glycolytic flux (e.g., flux through upper glycolysis enzyme like PGI or flux through GAPD) and normalize by biomass or by maximum glucose uptake.
+
+Suggested analysis pipeline:
+1. Load model and confirm biomass reaction ID.
+2. Set exchange bounds for glucose and oxygen.
+3. Set objective to Ec_biomass_iAF1260_core_59p81M.
+4. Run FBA: solution = model.optimize().
+5. Extract fluxes for glycolysis reaction list (see recommended reaction IDs below).
+6. Compute pathway activity metrics: sum, mean, and normalized fluxes.
+7. Optionally run FVA for those reactions and/or pFBA and knockout scans.
+8. Identify alternative routes (ED pathway, PPP) by checking flux through their hallmark reactions.
+
+Suggested glycolysis reaction IDs (common names; verify in loaded model and map to model reaction IDs):
+- EX_glc__D_e (glucose exchange)
+- GLK (glucokinase) or HEX1/GLCpts (check model specifics)
+- PGI (phosphoglucose isomerase)
+- PFK (phosphofructokinase)
+- FBA (aldolase)
+- TPI (triosephosphate isomerase)
+- GAPD (glyceraldehyde-3-phosphate dehydrogenase)
+- PGK (phosphoglycerate kinase)
+- PGM (phosphoglyceromutase)
+- ENO (enolase)
+- PYK (pyruvate kinase)
+- PYR export or PYRt2 (pyruvate exchange) as appropriate
+
+Note: Exact reaction IDs/names should be confirmed after loading iAF1260.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding computational outputs:
+
+1. Methods
+   - Code: model loading (cobra.io.load_matlab_model), objective setting, exchange bound settings.
+   - Output: script text and configuration log.
+
+2. Global FBA solution summary
+   - Code: solution = model.optimize()
+   - Output: Objective value (predicted growth rate), status, and key exchange fluxes (glucose uptake, O2 consumption).
+   - Report mapping: Predicted growth rate (hr^-1) and resource uptake.
+
+3. Glycolysis pathway flux table
+   - Code: Extract fluxes for identified glycolysis reactions (solution.fluxes[reaction_list]).
+   - Output: Table with reaction ID, name, flux value, units.
+   - Report mapping: Direct evidence of activity in glucose→pyruvate conversion; highlight net direction and magnitude.
+
+4. Pathway activity metric
+   - Code: sum_flux = sum(abs(fluxes[reaction_list])) or net flux through reference reaction (e.g., PGK or PYK).
+   - Output: Numeric pathway activity (mmol gDW^-1 hr^-1), and normalized metric (per glucose uptake or per unit biomass).
+   - Report mapping: Quantitative activity score for Glycolysis; compare to other pathways if desired.
+
+5. Flux Variability / Robustness (if FVA requested)
+   - Code: cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=0.999)
+   - Output: Min/max flux for each reaction at near-optimal growth.
+   - Report mapping: Reaction flexibility, identifiying rigid vs flexible steps in glycolysis.
+
+6. Alternative pathways and flux partitioning
+   - Code: Extract fluxes for hallmark ED (e.g., edd/eda) and PPP reactions.
+   - Output: Fluxes showing whether carbon is routed through ED/PPP under the given conditions.
+   - Report mapping: Presence/absence and quantitative partitioning of glucose catabolism among pathways.
+
+7. Bottleneck/essentiality analysis (if knockouts requested)
+   - Code: model.reactions.get_by_id(rx).knock_out() or cobra.flux_analysis.single_reaction_deletion()
+   - Output: Growth impact (relative growth rate) and change in pathway flux.
+   - Report mapping: Reactions whose deletion substantially reduces glycolysis activity or biomass—potential engineering or drug targets.
+
+8. Visualizations and interpretation
+   - Code: export flux map (escher or matplotlib), barplots of fluxes/FVA ranges, Sankey diagrams for carbon partitioning.
+   - Output: Figures showing flux through glycolysis and alternative branches.
+   - Report mapping: Visual support for conclusions about pathway activity and bottlenecks.
+
+9. Conclusions
+   - Synthesize: Which glycolysis reactions carry highest flux? Is glycolysis the dominant route to pyruvate under aerobic minimal glucose? Are alternative routes (PPP or ED) significant? Are there reactions with tight FVA ranges (bottlenecks) indicating control points?
+
+Example CobraPy code snippets to include in Methods (to be run locally):
+- Loading model:
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Inspect objective reactions:
+  - print(model.objective) or find by id
+- Set exchange bounds:
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+- Set objective:
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- Run FBA:
+  - solution = model.optimize()
+  - print(solution.objective_value)
+- Extract glycolysis fluxes:
+  - reaction_list = ['HEX1','PGI','PFK','FBA','TPI','GAPD','PGK','PGM','ENO','PYK']  # map to actual IDs in model
+  - fluxes = solution.fluxes[reaction_list]
+- FVA (optional):
+  - from cobra.flux_analysis import flux_variability_analysis
+  - fva_result = flux_variability_analysis(model, reaction_list, fraction_of_optimum=0.999)
+
+Experimental notes and warnings:
+- Confirm the exact reaction IDs present in iAF1260. Some models use different IDs for hexokinase vs PTS systems (e.g., GLCpts). Map model-specific IDs before extracting fluxes.
+- Temperature is metadata only; FBA does not use temperature directly.
+- If exchange bounds are left unconstrained, model may predict unbounded uptake and unrealistic fluxes.
+- If the specified biomass reaction ID is missing, I will either suggest the correct biomass ID from the model or use the model's default objective.
+
+Next steps for me:
+- Please confirm:
+  1) That I should use the local model path ./downloads/iAF1260.mat.
+  2) That Ec_biomass_iAF1260_core_59p81M exists in your model, or instruct me to find/replace the biomass reaction.
+  3) Which uptake bounds to use for glucose and O2 (accept defaults: glucose -10, O2 -20, or provide values).
+  4) Whether to include FVA and knockout scans in the analysis (FBA only or FBA+FVA/knockouts).
+
+After you confirm these items I will finalize the plan and provide a runnable CobraPy script and a detailed interpretation template mapping back to "Glycolysis: glucose → pyruvate".

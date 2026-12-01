@@ -1,0 +1,129 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Gene Knockout Analysis
+
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Applications:
+    * Identify essential and non-essential genes for survival
+    * Analyze impact of gene knockouts on metabolite synthesis
+    * Predict synthetic lethality and gene interactions
+    * Design minimal genomes for specific functions
+  - Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+  - Use Case for this experiment: Determine whether gene b0025 is essential for growth of E. coli K-12 MG1655 on minimal glucose aerobic conditions.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iAF1260 (confirmed present in supported models list)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for selection:
+  - iAF1260 is a well-established, genome-scale reconstruction for E. coli K‑12 MG1655 with curated gene-reaction associations and a history of use for gene essentiality studies.
+  - Compatible with COBRA frameworks (COBRApy, COBRA Toolbox).
+  - Provides sufficient pathway detail for assessing FMN/FMNAT/RBFK-associated reactions.
+
+- Advantages of iAF1260 for this task:
+  - Good gene-protein-reaction (GPR) annotations to map gene deletions to reactions.
+  - Curated biomass reactions appropriate for growth-rate predictions.
+  - Wide community support and example scripts available.
+
+# Section 3: Parameter Configuration (Optional — filled with provided details)
+
+- Experimental conditions:
+  - Carbon source: glucose
+  - Medium type: minimal
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (metadata; not an explicit FBA parameter)
+- Uptake constraints (exchange bounds):
+  - EX_glc_e = -10.0 mmol/gDW/hr (glucose uptake)
+  - EX_o2_e = -20.0 mmol/gDW/hr (oxygen uptake)
+- Biomass objective reaction:
+  - Ec_biomass_iAF1260_core_59p81M (please confirm this exact ID is present in your model file)
+- Maintenance parameters:
+  - GAM / NGAM: not provided (use model defaults unless user specifies values)
+- Knockout implementation:
+  - gene_knockout: b0025
+  - affected_reactions: ['FMNAT', 'RBFK']
+  - method: reactions associated with knocked out gene are constrained to zero flux (set both reaction lower and upper bounds = 0)
+- Essentiality threshold:
+  - 0.01 1/hr (growth rate under threshold => gene considered essential)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: Flux Balance Analysis (FBA)
+- Objective: maximize biomass objective function (Ec_biomass_iAF1260_core_59p81M)
+- Knockout simulation procedure:
+  1. Run WT FBA, record WT growth rate (mu_WT)
+  2. Constrain reactions FMNAT and RBFK to zero flux (lower = upper = 0)
+     - Alternatively: delete gene b0025 using model gene rules and re-evaluate mapped reactions (if user prefers gene-level deletion)
+  3. Run knockout FBA, record KO growth rate (mu_KO)
+  4. Essentiality decision: if mu_KO < 0.01 1/hr then label gene b0025 as "essential"; else "non-essential".
+- Optional additional analyses (if requested):
+  - Flux Variability Analysis (FVA) on WT and KO to quantify alternative pathways
+  - Single Reaction Deletion analysis to determine which of the affected reactions drives essentiality
+  - MOMA or ROOM for non-optimal post-knockout predicted states
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and corresponding code outputs:
+  - WT summary:
+    * Output: mu_WT (scalar growth rate) — from FBA solution.objective_value
+    * Output: WT flux vector (reaction flux list) — solution.fluxes
+  - Knockout summary:
+    * Output: mu_KO (scalar growth rate)
+    * Output: KO flux vector (reaction flux list)
+  - Essentiality decision:
+    * Output: Comparison mu_KO vs threshold => label (essential / non-essential)
+  - Reaction-level details:
+    * Output: Fluxes for FMNAT and RBFK in WT and KO (should be zero in KO)
+    * Output: Any compensatory flux changes in related pathways (from flux vectors or FVA)
+  - Files produced by script:
+    * simple text/CSV report with mu_WT, mu_KO, essentiality label
+    * flux vectors as CSV
+    * optional FVA table (if requested)
+
+# Step-by-step executable plan (high-level; I will produce a ready-to-run script upon your confirmation)
+
+1) Preliminaries
+   - Obtain iAF1260 model file in SBML or MATLAB format and ensure its reaction and gene IDs match the IDs you provided:
+     * Confirm presence of Ec_biomass_iAF1260_core_59p81M
+     * Confirm presence of reactions FMNAT and RBFK (or provide correct IDs)
+     * Confirm gene b0025 exists and maps to expected reactions
+
+2) Environment
+   - Recommended: Python 3.8+ with COBRApy (0.22+) and a solver (e.g., glpk or gurobi). Alternatively, MATLAB + COBRA Toolbox if you prefer.
+
+3) Script workflow (COBRApy-style)
+   - Load model
+   - Set exchange bounds:
+     model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+     model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+   - Set objective reaction:
+     model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+   - WT FBA:
+     solution_WT = model.optimize()
+     mu_WT = solution_WT.objective_value
+   - Apply knockout (reaction constraint method):
+     for rxn_id in ['FMNAT', 'RBFK']:
+         rxn = model.reactions.get_by_id(rxn_id)
+         rxn.lower_bound = 0.0
+         rxn.upper_bound = 0.0
+   - KO FBA:
+     solution_KO = model.optimize()
+     mu_KO = solution_KO.objective_value
+   - Essentiality decision:
+     if mu_KO < 0.01: essential = True else False
+   - Save outputs and prepare report
+
+4) Interpretation
+   - If mu_WT is near zero: check medium and model consistency before interpreting essentiality.
+   - If mu_WT > 0 and mu_KO < 0.01: b0025 is essential under the specified conditions.
+   - If mu_KO >= 0.01: b0025 is non-essential under these conditions; consider further analyses (FVA, synthetic lethality scans).
+
+Notes and caveats
+- The model’s gene-reaction rules may map a single gene to multiple reactions or use complex boolean rules. Constraining reactions FMNAT and RBFK to zero is equivalent to knocking out all reactions manually — but if you want a gene-level deletion (so GPR rules remove activity of reactions only when the GPR indicates the gene is necessary), request the gene-deletion method and I will prepare that variant of the script.
+- Temperature is metadata; if you want temperature-dependent kinetics you will need a different modeling approach (not covered by constraint-based FBA).
+- I cannot run the simulation from here. Once you confirm the clarifications (especially biomass and reaction IDs and whether to use reaction-based vs gene-based deletion), I will produce:
+  - a final Markdown experimental plan (updated with any clarifications),
+  - a ready-to-run COBRApy script (or MATLAB script) that performs the analysis and saves outputs,
+  - explicit instructions to run it and interpret the resulting files.
+
+Please reply to confirm items 1–7 and indicate whether you want COBRApy, MATLAB, or both.

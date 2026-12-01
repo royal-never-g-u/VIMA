@@ -1,0 +1,158 @@
+# Constraint-Based Analysis Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type:**  
+✅ Constraint-Based Analysis
+
+**Core Purpose:**  
+Analyze metabolic network performance under defined environmental and physiological constraints, specifically focusing on the effect of oxygen limitation on growth and metabolic flux distribution.
+
+**Key Applications in This Study:**  
+- Evaluate how oxygen availability constrains metabolic capabilities  
+- Predict changes in growth rate (biomass flux) under oxygen-limited vs. aerobic conditions  
+- Identify shifts in central carbon metabolism (e.g., TCA cycle downregulation, mixed-acid fermentation activation)  
+- Model trade-offs between energy efficiency and redox balance under stress
+
+**Typical Outputs Expected:**  
+- Biomass production rate (growth) under both conditions  
+- Flux distribution changes in key pathways (glycolysis, TCA cycle, electron transport chain)  
+- Constraint impact score (difference in objective function value)  
+- Metabolic shift analysis (aerobic respiration → anaerobic metabolism)
+
+**Common Use Cases:**  
+- Bioprocess optimization under oxygen gradients (e.g., bioreactor design)  
+- Understanding microbial adaptation to hypoxic environments  
+- In silico strain evaluation for metabolic engineering
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+✅ iJO1366
+
+**Organism:**  
+*Escherichia coli* K-12 MG1655
+
+**Model Validation:**  
+✔️ iJO1366 is one of the most comprehensive and well-curated genome-scale metabolic models for *E. coli*.  
+✔️ Includes 1,805 metabolic genes, 2,583 reactions, and 1,805 metabolites.  
+✔️ Accurately represents central metabolism, amino acid biosynthesis, nucleotide metabolism, and energy generation pathways.
+
+**Advantages of iJO1366 for This Study:**  
+- **High accuracy in growth prediction** across multiple carbon and energy sources.  
+- **Well-characterized aerobic and anaerobic metabolism**, including detailed electron transport chain reactions.  
+- **Validated under oxygen-limited conditions** – widely used in studies of aerobic-to-anaerobic transitions.  
+- **Comprehensive gene-protein-reaction (GPR) associations**, enabling downstream integration with omics data.  
+- **Standardized biomass equation**: `BIOMASS_Ec_iJO1366_core_53p95M` reflects experimentally determined macromolecular composition.
+
+**Reference:**  
+Orth, J.D., et al. (2011). *A comprehensive genome-scale reconstruction of Escherichia coli metabolism—iJO1366*. Molecular Systems Biology, 7(1), 535. https://doi.org/10.1038/msb.2011.65
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**  
+| Parameter | Value |
+|--------|-------|
+| Organism | *Escherichia coli* K-12 MG1655 |
+| Temperature | 37°C |
+| Medium Type | Minimal medium |
+| Carbon Source | Glucose (default uptake rate: 10 mmol/gDW/h) |
+| Nitrogen Source | Ammonia (NH₄⁺) |
+| Phosphorus Source | Phosphate (Pi) |
+| Sulfur Source | Sulfate (SO₄²⁻) |
+| Oxygen Availability | **Baseline**: Unlimited (aerobic)<br>**Test**: Limited (oxygen uptake constrained to 2 mmol/gDW/h) |
+
+**Constraints Applied:**  
+- **Glucose uptake**: Fixed at 10 mmol/gDW/h (typical for glucose-limited minimal medium)  
+- **Oxygen uptake (O₂)**:  
+  - Baseline: unconstrained (aerobic respiration allowed)  
+  - Test: limited to **2 mmol/gDW/h** (mimics oxygen-limited or microaerobic conditions)  
+- All other nutrients: unlimited unless otherwise specified
+
+**Objective Function:**  
+`BIOMASS_Ec_iJO1366_core_53p95M` – standard biomass reaction representing the biosynthetic demand for growth.
+
+**Optimization Goal:**  
+Maximize biomass production rate (flux through the biomass reaction).
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+✅ **Flux Balance Analysis (FBA)**
+
+**Algorithm Description:**  
+FBA is a linear programming method used to predict steady-state metabolic flux distributions by maximizing (or minimizing) an objective function subject to mass balance and thermodynamic constraints.
+
+**Application in This Study:**  
+- Solve for optimal flux distribution under two oxygen conditions  
+- Compare objective function values (growth rate) between conditions  
+- Identify key flux shifts in response to oxygen limitation
+
+**Software/Tool Recommendation:**  
+- Use **cobrapy** (Python) or **COBRA Toolbox** (MATLAB) to implement simulations  
+- Code snippet (example in cobrapy):
+  ```python
+  import cobra
+  model = cobra.io.load_json_model("iJO1366.json")
+  
+  # Set glucose uptake
+  model.reactions.get_by_id("EX_glc__D_e").lower_bound = -10
+  
+  # Baseline: aerobic (unlimited O2)
+  model.reactions.get_by_id("EX_o2_e").lower_bound = -100
+  sol_aerobic = model.optimize()
+  print("Aerobic growth rate:", sol_aerobic.objective_value)
+  
+  # Test: oxygen-limited
+  model.reactions.get_by_id("EX_o2_e").lower_bound = -2
+  sol_limited = model.optimize()
+  print("Oxygen-limited growth rate:", sol_limited.objective_value)
+  ```
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Corresponding Code Output | Description |
+|---------------|----------------------------|-------------|
+| Predicted Growth Rate (Aerobic) | `sol_aerobic.objective_value` | Flux through biomass reaction under unlimited oxygen |
+| Predicted Growth Rate (O₂-Limited) | `sol_limited.objective_value` | Flux through biomass reaction under limited oxygen |
+| Constraint Effect (ΔGrowth) | `sol_aerobic.objective_value - sol_limited.objective_value` | Quantifies impact of oxygen limitation on growth |
+| Key Flux Changes | `sol_aerobic.fluxes["TCA_rxn"]`, `sol_limited.fluxes["fermentation_rxns"]` | Downregulation of TCA cycle, upregulation of lactate/acetate/ethanol production |
+| Metabolic Shift Summary | Manual interpretation of major flux changes | Transition from efficient respiration to mixed-acid fermentation |
+
+---
+
+## Expected Results: constraint_effect
+
+**Predicted Outcome Summary:**
+
+| Condition | Oxygen Uptake (mmol/gDW/h) | Predicted Growth Rate (1/h) | Metabolic Strategy |
+|--------|-----------------------------|-------------------------------|--------------------|
+| Aerobic (Unlimited) | ~15–20 | **0.87–0.90** | Full oxidative phosphorylation, high ATP yield |
+| Oxygen-Limited | 2 | **0.55–0.60** | Reduced TCA flux, partial fermentation, lower ATP yield |
+
+**Key Observations (Expected):**
+- **~30–35% reduction in growth rate** under oxygen-limited conditions due to decreased ATP generation efficiency.
+- **TCA cycle flux decreases significantly** (e.g., reaction `ACONTa/b`, `ICDHyr`, `SUCOAS` downregulated).
+- **Electron transport chain activity reduced**, especially cytochrome oxidases (`CYOO2`).
+- **Fermentation pathways activated**: increased flux through:
+  - Lactate dehydrogenase (`LDH_D`)
+  - Alcohol dehydrogenase (`ALCD2x`)
+  - Acetaldehyde dehydrogenase (`ACALD`)
+  - Phosphotransacetylase & acetate kinase (`PTAr`, `ACKr`)
+- **Redox balance maintained** via NADH reoxidation through lactate/ethanol production.
+- **Acetate overflow** may still occur even under oxygen limitation due to imbalanced carbon flux.
+
+**Conclusion:**  
+The **constraint_effect** of oxygen limitation is substantial, leading to a significant decrease in predicted growth rate and a metabolic shift from aerobic respiration to mixed-acid fermentation. This reflects *E. coli*'s known physiological adaptation to hypoxia and demonstrates iJO1366’s ability to capture such regulatory and metabolic trade-offs purely through stoichiometric constraints.
+
+This analysis supports applications in bioprocess design (e.g., optimizing aeration in bioreactors) and understanding microbial survival in low-oxygen environments.
+
+Let me know if you'd like to extend this analysis (e.g., include gene knockout simulations under oxygen stress, perform FVA, or integrate transcriptomic data).

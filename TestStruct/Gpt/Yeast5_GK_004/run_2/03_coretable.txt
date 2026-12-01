@@ -1,0 +1,118 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant): Identify essential genes; predict knockout impact on metabolite synthesis; analyze synthetic lethality potential
+- Typical Outputs (expected): WT growth rate, KO growth rate, essential gene list (essential/non-essential), flux distributions for WT and KO, reaction/gene-level impact
+- Confirmation required from user: None (user specified Gene Knockout Analysis)
+
+Notes: The requested analysis procedure: compare FBA-optimized biomass flux for WT vs single-gene KO (YBR002C); declare gene essential if KO_growth <= 0.05 * WT_growth.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Requested model (user): Yeast5 (Saccharomyces cerevisiae)
+- Model availability check: Yeast5 is NOT in the validated model list available to this agent.
+- Supported substitute recommended: iMM904 (Saccharomyces cerevisiae genome-scale model)
+  - Rationale for suggestion: iMM904 is a widely used S. cerevisiae GSM; contains locus-based gene IDs (e.g., YBR002C), curated metabolic reactions for yeast, and is present in the validated model list.
+  - Advantages of iMM904:
+    * Genome-scale coverage for S. cerevisiae metabolic network
+    * Gene-protein-reaction (GPR) associations using yeast locus names
+    * Suitable for FBA and gene knockout simulations
+    * Well-documented and commonly used in literature, facilitating reproducibility
+- If user insists on Yeast5: Not supported in this environment; the workflow cannot proceed with Yeast5 unless the user provides the model externally and accepts that I cannot directly verify or run it here. If insistence continues, the agent must refuse to proceed.
+
+- Confirmation required from user:
+  1) Approve using iMM904 instead of Yeast5 (Yes / No)
+  2) If No, provide instructions about how to proceed (supply model externally or abort)
+
+# Section 3: Parameter Configuration (Optional — populated per user corrections)
+
+- Organism: Saccharomyces cerevisiae BY4741
+- Medium: Minimal, aerobic
+- Temperature: 30°C (note: FBA models do not usually take temperature as a direct parameter; include as metadata)
+- Uptake constraints (explicit per user corrections):
+  - EX_glc__D_e = -10 mmol/gDW/h
+  - EX_o2_e    = -10 mmol/gDW/h
+  - Essential inorganic exchanges: allow (default minimal set). User confirmation needed to accept standard set:
+    * Suggested minimal inorganic exchanges to allow (example standard list): EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_cl_e, EX_h_e, EX_h2o_e, EX_co2_e
+  - Other exchanges: default model bounds unless otherwise specified by user
+- Maintenance parameters: None specified (GAM/NGAM not provided). If required, user must supply GAM/NGAM values to override model defaults.
+- Objective: maximize biomass production
+- Objective function (user-specified): BIOMASS_SC5_notrace
+  - Note: BIOMASS_SC5_notrace may not exist in iMM904. Proposed action: use the model-native biomass reaction (ID to be reported after loading iMM904), or user to provide exact biomass reaction to use.
+- Gene knockout specification:
+  - gene_knockout list: ['YBR002C'] (yeast locus name)
+  - GPR evaluation: Evaluate gene deletion via model GPRs; if multiple gene-protein rules exist, perform deletion per standard rules (set corresponding genes to deleted and re-evaluate allowable reactions)
+- Essentiality threshold:
+  - KO growth <= 0.05 * WT growth → essential
+
+- Verification steps (to run prior to deletion):
+  1) Verify loaded model is for S. cerevisiae (iMM904) and not an E. coli model.
+  2) Confirm the biomass reaction ID in the loaded model (if not BIOMASS_SC5_notrace, report the actual ID and confirm use).
+  3) Confirm GPR mapping that YBR002C exists in the model gene list.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: Flux Balance Analysis (FBA) — maximize biomass objective
+- Knockout simulation method: delete gene(s) via GPR mapping (standard gene deletion: set gene to inactive, update affected reactions; if reactions become blocked, remove or constrain them accordingly) and re-run FBA
+- Comparative metric: growth rate (objective value) for WT vs KO
+- Essentiality decision rule: KO_growth <= 0.05 * WT_growth → essential
+- Optional additional analyses (not requested but recommended for robustness):
+  - Flux Variability Analysis (FVA) for WT and KO to examine alternative solutions
+  - Single-reaction deletions for reactions associated with the gene to check reaction-level essentiality
+  - MOMA (Minimization of Metabolic Adjustment) to estimate suboptimal adaptation if desired
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Final report sections and corresponding code outputs:
+  1) Model verification
+     - Output: model metadata (organism, number of reactions/metabolites/genes), model ID (iMM904), biomass reaction ID
+  2) WT growth simulation
+     - Output: WT flux vector, WT biomass flux value (mmol/gDW/h)
+  3) KO simulation (YBR002C deletion)
+     - Output: KO flux vector, KO biomass flux value (mmol/gDW/h)
+  4) Essentiality call
+     - Calculation: essential = (KO_growth <= 0.05 * WT_growth)
+     - Output: Boolean (Essential / Non-essential), numeric growth comparison (WT_growth, KO_growth, KO/WT fraction)
+  5) Additional outputs (recommended)
+     - Flux changes for top affected pathways/reactions
+     - List of reactions disabled by GPR evaluation
+     - FVA ranges for key reactions (optional)
+- Expected deliverables to generate from code:
+  - A CSV/TSV with WT and KO growth rates
+  - A table mapping gene -> essentiality status
+  - Flux vectors (WT and KO) saved as files for downstream inspection
+  - A small methods section documenting model name, objective used, uptake bounds, and threshold
+
+# Execution checklist (what must be run in practice)
+1. Load model file for iMM904 (verify organism and gene IDs).
+2. Check that gene 'YBR002C' exists in model.genes; if not, map alternative identifiers.
+3. Set exchange bounds:
+   - EX_glc__D_e.bounds = [-10, 1000] (or -10 lower bound, 1000 upper bound)
+   - EX_o2_e.bounds    = [-10, 1000]
+   - Ensure inorganic exchange lower bounds allow nutrient uptake (set negative lower bounds as needed).
+4. Set objective to biomass reaction (model-native or user-provided).
+5. Compute WT FBA (maximize biomass) → WT_growth.
+6. Simulate gene deletion: knock out 'YBR002C' via GPR update → compute KO FBA → KO_growth.
+7. Compute KO_fraction = KO_growth / WT_growth; essential if KO_fraction <= 0.05.
+8. Save outputs (fluxes and summary table).
+
+# Items pending user confirmation before finalizing and proceeding with plan
+- Confirm switch to iMM904 (Yes / No)
+- Confirm use of model-native biomass reaction or supply BIOMASS_SC5_notrace mapping
+- Confirm mineral/inorganic exchanges set (accept standard list or provide specific list)
+- Confirm you want the plan as-is knowing I cannot execute the run here (I will produce the precise commands/scripts to run locally)
+
+# Notes and limitations
+- Yeast5 is not supported in this environment; iMM904 is the recommended substitute.
+- I cannot run the simulations here; I will produce a complete, runnable protocol (including code snippets in COBRApy or MATLAB cobratoolbox) that you can run locally or on a cluster.
+- If you supply the Yeast5 model file and insist on Yeast5, I must inform you that it is not in the validated model list and I cannot verify its integrity here; proceeding would be outside the supported scope.
+
+--- End of checklist ---
+
+Please reply with confirmations for:
+- Use iMM904 instead of Yeast5 (Yes/No)
+- Use model-native biomass reaction or provide mapping for BIOMASS_SC5_notrace
+- Accept standard inorganic exchanges or provide a specific list
+
+Once you confirm, I will finalize the checklist and produce the detailed runnable commands/parameters for performing the WT vs KO FBA and interpreting the essentiality result.

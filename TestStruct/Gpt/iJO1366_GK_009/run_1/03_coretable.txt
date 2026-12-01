@@ -1,0 +1,96 @@
+--
+
+# Experimental Plan — Gene Knockout Analysis (Draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on E. coli metabolism to determine whether the knocked-out gene(s) are essential for growth under specified conditions.
+- Key Applications (selected): identify essential genes for survival; analyze impact of knockout on metabolite synthesis.
+- Typical Outputs to be produced: essential / non-essential call for b0756 (based on growth comparison), WT and mutant growth rates, optionally flux changes and affected reactions.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Selected model: iJO1366 (confirmed valid)
+- Rationale for selection: iJO1366 is a well-curated, genome-scale reconstruction for E. coli K-12 MG1655 widely used for gene knockout and FBA studies; it contains detailed gene-protein-reaction (GPR) associations enabling gene-level knockouts, and includes biomass objective formulations compatible with experimental growth predictions.
+- Advantages of iJO1366 for this task:
+  - Comprehensive GPRs for gene→reaction mapping (enables accurate impact propagation)
+  - Established biomass objective (BIOMASS_Ec_iJO1366_core_53p95M) available
+  - Broad community support and prior benchmarking for E. coli K-12 models
+
+Section 3: Parameter Configuration (Optional — awaiting confirmation)
+- Provided experimental conditions:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium: minimal (M9-like implied)
+  - Temperature: 37°C (note: temperature used only for experimental context; typical constraint-based models do not require explicit temperature unless kinetic or thermodynamic constraints are added)
+- Uptake constraints: none specified by user. Proposed default configuration (please confirm or provide alternatives):
+  - Glucose exchange (EX_glc__D_e): lower bound = -10 mmol gDW^-1 h^-1 (uptake)
+  - Oxygen exchange (EX_o2_e): lower bound = -20 mmol gDW^-1 h^-1 (uptake)
+  - Other essential ions/metabolites (NH4, Pi, SO4, etc.): allowed with large bounds (e.g., -1000 to 1000) to mimic minimal salts unless you specify exact concentrations
+  - All other external carbon sources: 0 (no uptake)
+- Maintenance parameters:
+  - Use model defaults for GAM and NGAM unless you request overrides.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA)
+  - Objective: maximize biomass production
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+- Knockout implementation:
+  - Apply gene knockout using model GPR rules: remove gene b0756; propagate to disable reactions per GPR logic (if a reaction requires only b0756 and no isoenzymes, the reaction flux bounds are set to 0).
+- Optional additional analyses (if requested):
+  - Flux Variability Analysis (FVA) to test alternative flux distributions
+  - Single Reaction Deletion analysis to identify reactions whose removal matches the gene effect
+  - Double-knockout or synthetic lethality screens (not requested currently)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Planned report sections and corresponding code outputs:
+  1) Wild-type simulation
+     - Code output: optimal objective value (WT growth rate, units: 1/h), flux vector for WT
+  2) Gene knockout simulation (b0756)
+     - Code output: optimal objective value (mutant growth rate), flux vector for mutant
+  3) Essentiality call
+     - Decision rule (default proposed): Mutant growth rate <= 10% of WT growth rate → essential. Alternatively, absolute mutant growth <= 1e-6 → essential.
+     - Code output used: numeric WT and mutant growth rates; compute relative ratio = mutant / WT
+  4) Affected reactions
+     - Code output: list of reactions with altered flux bounds or zeroed flux due to GPR removal
+  5) Optional expanded outputs (if requested): FVA ranges, flux difference maps
+
+Procedure (executable plan)
+1. Load iJO1366 model into your COBRA toolbox / cobrapy environment.
+2. Confirm objective function is set to BIOMASS_Ec_iJO1366_core_53p95M.
+3. Configure exchange bounds per Section 3 (confirm defaults or apply user-specified bounds).
+4. Run FBA to obtain WT growth rate (v_WT).
+5. Apply gene knockout:
+   - Remove gene b0756 via GPR: adjust reaction bounds accordingly.
+6. Run FBA on mutant to get mutant growth rate (v_mutant).
+7. Compute essentiality:
+   - If v_mutant <= threshold (see Section 5 decision rule), label gene as "essential"; else "non-essential".
+8. Report: WT and mutant growth rates, relative growth percentage, essentiality call, and list of disabled reactions.
+
+Inputs required from user to finalize and run plan
+- Confirm using GPR-based gene knockout (yes/no)
+- Confirm or supply numeric uptake bounds for glucose and oxygen (default: glucose = -10, O2 = -20)
+- Choose essentiality threshold: absolute (<= 1e-6) or relative (<= X% of WT), and specify X (default = 10%)
+- Confirm that b0756 is the correct locus tag to knockout (yes/no)
+
+Notes and caveats
+- If b0756 is not present in the model’s GPRs, the knockout cannot be applied; I will report that and ask for the correct gene identifier.
+- Output numerical values will depend on the uptake constraints; different uptake rates can change whether a gene is essential.
+- This plan describes the computational steps; I cannot execute the simulations here. Once you confirm the missing parameters, I will produce a final plan with explicit commands for cobrapy and/or COBRA Toolbox (MATLAB) you can run, and I will show the exact essentiality decision rule to use.
+
+Current filled fields (from your input)
+- Task Type: Gene Knockout Analysis
+- Model: iJO1366 (valid)
+- Organism: Escherichia coli K-12 MG1655
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium: minimal
+- Temperature: 37°C
+- Gene knockouts: b0756
+- Objective: maximize biomass production
+- Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+- Optimization method: FBA
+- Uptake constraints: none specified (defaults proposed)
+- Expected result type: essentiality determination (compare WT vs knockout growth)
+
+Please reply with confirmations or the few missing choices (1–6 in the questions above), or reply “Use defaults (threshold 10%)” and I will finalize the plan and produce runnable command lines for your chosen framework.

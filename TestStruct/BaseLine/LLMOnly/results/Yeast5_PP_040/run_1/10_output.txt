@@ -1,0 +1,48 @@
+Summary prediction
+- Most likely phenotype: non-growth (histidine auxotrophy). Rationale: in a minimal medium lacking L-histidine, the cell must synthesize histidine de novo. If the knocked-out gene YGL234W encodes an enzyme that is essential for the histidine biosynthesis pathway (no isoenzymes or alternative routes in Yeast5), biomass production will drop to zero under FBA with BIOMASS_SC5_notrace as objective. If YGL234W is not part of histidine biosynthesis (or there are alternative reactions/isoenzymes in the model that bypass its function), growth may be retained.
+
+Detailed reasoning and how the prediction is made
+1. Biological logic
+   - Minimal medium without L-histidine means histidine must be synthesized by the cell.
+   - Histidine biosynthesis in S. cerevisiae is a dedicated pathway; knockout of an essential enzyme in that pathway typically causes a histidine auxotrophy (no growth unless histidine is supplemented).
+   - Therefore, whether the strain grows depends on whether YGL234W encodes an enzyme required for histidine biosynthesis and whether the model contains any alternative reactions or isoenzymes that compensate.
+
+2. Computational test (what is performed conceptually)
+   - Load Yeast5 model (BiGG or repository) into COBRApy.
+   - Set medium uptake: allow glucose uptake and oxygen uptake consistent with aerobic minimal medium; ensure all other non-minimal supplements are closed.
+   - Remove (close) the histidine uptake exchange reaction (EX_his_L_e) so L-histidine is unavailable.
+   - Knock out gene YGL234W in the model (set its associated reactions inactive according to gene-reaction rules).
+   - Run FBA maximizing BIOMASS_SC5_notrace.
+   - Examine the objective value (biomass flux). Use a small threshold (e.g., >1e-6) to call "growth".
+
+3. Expected FBA outcome mapping to interpretation
+   - If biomass flux ≈ 0 → predicted phenotype: no growth (histidine auxotroph). Interpretation: the knocked-out gene is essential for histidine biosynthesis in the model, and no external histidine is available.
+   - If biomass flux > threshold → predicted phenotype: growth. Interpretation: the model contains a bypass (alternative enzyme, isozyme, or import route) that allows histidine synthesis or uptake despite the knockout and closed EX_his_L_e.
+
+Practical notes and checks to resolve uncertainty
+- Identify the model annotation for YGL234W:
+  - Check model.genes['YGL234W'].notes or the gene-reaction rules to see which reactions are associated and whether they belong to the histidine biosynthetic pathway (reactions typically named HIS* or annotated as histidine biosynthesis).
+- Check for isoenzymes / alternative paths:
+  - If reactions associated to histidine biosynthesis have OR rules (other gene IDs), knockout of YGL234W might be compensated.
+- If FBA predicts no growth but experimental evidence shows growth, consider:
+  - Missing transporters or alternative pathways in Yeast5,
+  - Incorrect medium specification (histidine might be available in yeast extract or another component),
+  - Non-metabolic backup (regulatory or unknown enzyme activity) not in the stoichiometric model.
+
+Suggested COBRApy workflow to reproduce/confirm the prediction
+1. Load model:
+   - model = cobra.io.load_model('yeast5') or load from BiGG/Yeast5 SBML file.
+2. Set medium (example):
+   - Close all uptake exchanges, then open glucose and oxygen exchanges with appropriate lower bounds (e.g., EX_glc__D_e lb = -10, EX_o2_e lb = -20).
+   - Ensure EX_his_L_e.lb = 0 (no histidine uptake).
+3. Knock out gene:
+   - model.genes.get_by_id('YGL234W').knock_out()
+4. Optimize:
+   - solution = model.optimize(objective_sense='maximize')
+   - growth = solution.objective_value
+5. Interpret:
+   - If growth <= 1e-6 → no growth predicted (auxotroph).
+   - If growth > 1e-6 → growth predicted.
+
+Final statement (prediction)
+- Without executing the model here I cannot give the numeric biomass flux. Based on biological and modelling reasoning, if YGL234W encodes an essential histidine-biosynthetic enzyme in Yeast5 (i.e., it is required for formation of histidine and not redundant), the predicted phenotype is: no growth (histidine auxotrophy) under minimal aerobic glucose medium lacking L-histidine. If YGL234W is not involved in histidine biosynthesis or there are compensatory isozymes/reactions in the model, the prediction would instead be growth. To resolve this definitively, run the described COBRApy procedure and inspect the gene→reaction assignments for YGL234W in the Yeast5 model.

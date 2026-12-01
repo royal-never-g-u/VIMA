@@ -1,0 +1,100 @@
+I cannot run COBRApy here to execute the FBA on the local .mat file, but I will give you the exact, ready-to-run instructions and a short reasoning summary so you can run the experiment locally and obtain the growth_rate and flux distribution. After you run it and paste the numeric growth_rate (or the solver output), I will interpret the result and relate it back to the plan.
+
+Summary of the experimental setup and reasoning
+- Model: iAF1260 (load from ./downloads/iAF1260.mat).
+- Objective: maximize biomass; set objective reaction to Ec_biomass_iAF1260_core_59p81M (verify exists in the loaded model).
+- Medium: minimal, carbon source = mannitol (exchange reaction in BiGG conventions usually EX_mnl_e but sometimes EX_mnl(e) — verify exact ID in the model).
+- Aerobic: allow oxygen uptake.
+- Recommended uptake bounds (typical defaults for this kind of run):
+  - EX_mnl (mannitol) lower_bound = -10 mmol/gDW/h (allow uptake), upper_bound = +1000
+  - EX_o2 (oxygen) lower_bound = -20 mmol/gDW/h (aerobic), upper_bound = +1000
+  - Allow inorganic ions (NH4, PO4, SO4, etc.) — set to model defaults or open to -1000 if closed.
+- Run FBA (linear programming) and read solution.objective_value as growth_rate (units: 1/h).
+
+Exact COBRApy script (copy/paste and run locally)
+- Save this as run_fba_mannitol.py and run with a Python environment that has cobra and a solver installed.
+
+from cobra import io
+import cobra
+
+# Load model (MAT-file provided locally)
+model = io.load_matlab_model('./downloads/iAF1260.mat')
+
+# Confirm or list biomass/objective and exchange IDs if needed
+biomass_id = 'Ec_biomass_iAF1260_core_59p81M'
+if biomass_id not in {r.id for r in model.reactions}:
+    print("WARNING: Objective", biomass_id, "not found in model. Available biomass-like reactions (sample):")
+    for r in model.reactions:
+        if 'biomass' in r.id.lower() or 'BIOMASS' in r.id:
+            print("  ", r.id)
+    # do not set objective automatically; inspect and choose manually
+else:
+    model.objective = biomass_id
+    print("Objective set to", biomass_id)
+
+# Helper to find exchange reaction for mannitol and oxygen if names differ
+def find_rxn_by_keyword(model, keyword):
+    return [r for r in model.reactions if keyword.lower() in r.id.lower()]
+
+print("Searching for candidate exchange reactions for mannitol and oxygen...")
+print("Mannitol candidates:", [r.id for r in find_rxn_by_keyword(model, 'mnl')])
+print("Oxygen candidates:", [r.id for r in find_rxn_by_keyword(model, 'o2')])
+
+# Replace these IDs with the exact ones printed above if they differ
+ex_mnl_id = 'EX_mnl_e'   # change if your model uses a different ID like 'EX_mnl(e)'
+ex_o2_id  = 'EX_o2_e'    # change if necessary
+
+# Safety: check that exchange reactions exist
+for ex_id in [ex_mnl_id, ex_o2_id]:
+    if ex_id not in {r.id for r in model.reactions}:
+        raise KeyError(f"Exchange reaction {ex_id} not found in model. Use the printed candidates to pick the correct ID.")
+
+# Set uptake bounds (allow uptake = negative lower_bound)
+model.reactions.get_by_id(ex_mnl_id).lower_bound = -10.0
+model.reactions.get_by_id(ex_mnl_id).upper_bound = 1000.0
+
+model.reactions.get_by_id(ex_o2_id).lower_bound = -20.0
+model.reactions.get_by_id(ex_o2_id).upper_bound = 1000.0
+
+# Ensure essential inorganic exchanges are open (adjust IDs to match model)
+for ex_id in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_h2o_e','EX_co2_e']:
+    if ex_id in {r.id for r in model.reactions}:
+        model.reactions.get_by_id(ex_id).lower_bound = -1000.0
+        model.reactions.get_by_id(ex_id).upper_bound = 1000.0
+
+# Run FBA
+solution = model.optimize()
+
+# Report
+print("Status:", solution.status)
+print("Growth rate (1/h):", solution.objective_value)
+# Save fluxes to CSV if desired
+fluxes = solution.fluxes
+fluxes.to_csv('fluxes_EX_mnl_aerobic.csv')
+print("Fluxes saved to fluxes_EX_mnl_aerobic.csv")
+
+# Optional: show top nonzero fluxes
+top = fluxes[fluxes.abs() > 1e-6].abs().sort_values(ascending=False).head(20)
+print("Top 20 nonzero flux magnitudes:")
+print(top)
+
+What to check after running
+- solution.status should be 'optimal' (or 'optimal' string depending on solver).
+- growth_rate = solution.objective_value (units 1/h). Report that single number as the requested growth_rate.
+- If objective not found, select the biomass reaction from the printed list (common alternatives include variants with "biomass" or BiGG ids).
+- If model exchange IDs differ (e.g., use parentheses EX_mnl(e)), replace ex_mnl_id/ex_o2_id accordingly or use the printed candidate list.
+
+Optional additional analyses you can run (if you want ranges and robustness)
+- Flux Variability Analysis (FVA) for reactions of interest: from cobra.flux_analysis import flux_variability_analysis
+- Parsimonious FBA (pFBA): from cobra.flux_analysis import pfba
+- Single gene deletions: from cobra.flux_analysis import single_gene_deletion
+
+If you want, I can also:
+- Provide a variant script that blocks all other carbon sources (only mannitol allowed).
+- Provide a smaller script if your model uses different exchange naming (EX_mnl(e)).
+- Explain and interpret the growth_rate you obtain (e.g., whether respiration is active, which pathways carry flux).
+
+Next step for me to finish the experiment
+- Run the above script locally (it will produce the numeric growth_rate).
+- Paste the numeric growth_rate (and optionally the solver status) here.
+I will then analyze the flux distribution, relate it to the interpretation provided in your plan (e.g., which pathways are active on mannitol under aerobic conditions), and summarize key fluxes and likely limiting steps.

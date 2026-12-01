@@ -1,0 +1,59 @@
+Summary conclusion
+- Under anaerobic minimal-glucose growth in the E_coli_core model, the glyoxylate shunt (aceA: isocitrate lyase; aceB: malate synthase) is expected to be effectively inactive (flux ≈ 0) when biomass is maximized.  
+- The most active pathways will be: glycolysis (high flux from glucose uptake), fermentation branches (to reoxidize NADH and excrete byproducts such as acetate, formate, ethanol, succinate depending on model constraints), and the partial TCA/redox-coupled branches used for biosynthesis.  
+- Therefore, the model prediction aligns with the standard physiological interpretation: the glyoxylate shunt is primarily induced for growth on two‑carbon substrates (e.g., acetate) and is not needed during anaerobic growth on glucose.
+
+Mechanistic rationale
+- The glyoxylate shunt bypasses TCA decarboxylation steps to conserve carbon when cells grow on acetyl‑CoA–only substrates. With glucose available, carbon conservation via the shunt is not required for biomass precursors.  
+- Under anaerobic conditions, central metabolism favors fermentation to reoxidize NADH; the full oxidative TCA cycle is downregulated or operates in branched/reductive modes. The glyoxylate shunt is typically not used under these conditions and is transcriptionally regulated (induced on acetate, repressed on glucose/anaerobiosis in many contexts).
+
+Specific predictions for pathway-level metrics (what you will observe by running FBA/FVA/pFBA)
+- FBA (maximize Biomass_Ecoli_core)
+  - aceA and aceB fluxes will be essentially zero in the optimal biomass solution.  
+  - Glycolytic reactions (e.g., upper and lower glycolysis) will carry flux approximately equal to the glucose uptake (i.e., the main carbon throughput).  
+  - Fermentation reactions (formate lyase, acetate kinase/phosphotransacetylase, alcohol dehydrogenase, lactate dehydrogenase, succinate pathways depending on model content) will carry the excess carbon/NADH fluxes and be active.
+- pFBA
+  - A parsimonious solution will set glyoxylate reactions to zero as they are not needed to achieve maximal biomass; central fermentation and glycolytic fluxes will remain.  
+- FVA (at optimum or near-optimum)
+  - aceA and aceB min and max fluxes will both be ~0 (narrow range), indicating no alternative optimum that requires the glyoxylate shunt under these constraints.  
+  - Some TCA reactions may show variability (partial fluxes for anaplerosis vs biosynthesis) but glyoxylate reactions will show no feasible positive flux consistent with optimal biomass.
+- Knockout analysis (single-gene/reaction deletions)
+  - aceA or aceB knockout will have negligible effect on maximal growth rate under anaerobic glucose minimal conditions (non-essential).  
+  - In contrast, aceA/aceB knockouts would strongly impair growth on acetate as sole carbon source (not part of the current scenario).
+
+Recommended concrete checks to run on the model (what to extract)
+1. Confirm medium and bounds
+   - Set glucose exchange to desired uptake rate and set O2 uptake to 0 (anaerobic). Ensure minimal inorganics are available for growth.
+2. Run FBA (objective = Biomass_Ecoli_core). Record objective value and flux vector.
+3. Extract fluxes for:
+   - aceA (isocitrate lyase), aceB (malate synthase)
+   - isocitrate dehydrogenase (icd), citrate synthase (gltA), aconitase (acon)
+   - key glycolysis reactions (e.g., PGI, PFK, PYK)
+   - fermentation branches (pfl, pta, ack, ldh, adh)
+   - exchanges for acetate, formate, ethanol, succinate
+4. Compute pathway activity metrics (examples):
+   - Pathway flux sum = sum(|flux|) over pathway reactions (glycolysis, TCA, glyoxylate, fermentation).  
+   - Normalize pathway flux sums by glucose uptake to compare relative usage.
+5. Run pFBA and compare: expect aceA/aceB flux = 0 in pFBA.
+6. Run FVA on aceA and aceB at 100% (or 90%) of optimum: expect narrow range ≈ 0.
+7. Perform single reaction/gene knockouts for aceA and aceB and re-optimize biomass: expect no drop in growth for anaerobic glucose.
+
+Possible exceptions and model caveats
+- If the model allows uptake of secreted acetate (e.g., loops permitting re-assimilation) or contains nonphysiological pathways, a minor glyoxylate flux could appear in alternative optima. pFBA/FVA should resolve whether that flux is required or optional.  
+- Some core models include simplified fermentation stoichiometries; exact distribution of byproducts can vary with solver/tie‑breaking. The qualitative result (glyoxylate off) is robust across realistic parameter choices.
+- Regulation (transcriptional control, inducer presence) is not explicitly modelled in stoichiometric FBA; the predicted inactivity is a stoichiometric/economical consequence but also matches known regulation.
+
+Short actionable summary you can run locally
+- Set EX_glc bound (negative uptake) and EX_o2 = 0. Run:
+  - FBA → inspect aceA, aceB fluxes and exchange fluxes.
+  - pFBA → check aceA/aceB remain zero.
+  - FVA on aceA/aceB → expect [0,0] (or very tight around 0).
+  - Knockouts aceA/aceB → re-run FBA, expect no biomass change.
+- Compare pathway flux sums: glycolysis >> fermentation ≥ partial TCA >> glyoxylate (≈0).
+
+Relation to the provided interpretation
+- The processed plan already anticipated that “under anaerobic glucose minimal conditions the glyoxylate shunt is usually inactive (flux ≈ 0) because its canonical role is carbon-conserving growth on acetate; results will confirm or refute this.” My analysis concurs: stoichiometry- and economy-based FBA predictions for E_coli_core should confirm negligible glyoxylate-shunt activity and identify glycolysis and fermentation as the dominant active pathways.
+
+If you want, I can:
+- Provide a ready-to-run CobraPy code snippet to execute the exact analyses (FBA, pFBA, FVA, knockouts and pathway flux-sum computations) on ./downloads/e_coli_core.mat, or
+- Run through a hypothetical numeric example and show how to compute normalized pathway activity metrics step-by-step.

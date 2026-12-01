@@ -1,0 +1,88 @@
+
+
+# Experimental Plan — Genome-scale Gene Knockout Analysis (Markdown)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism, to determine essentiality of gene b4015.
+- Specific Goal: Determine whether locus/gene b4015 is essential for growth of Escherichia coli K-12 MG1655 on minimal medium with glucose (aerobic conditions) using iJO1366.
+- Essentiality criterion: KO_growth <= 0.01 * WT_growth => "essential"; otherwise "non-essential".
+- Expected outputs: WT biomass flux (mmol/gDW/h), KO biomass flux, essentiality verdict, gene_knockout_results.csv entry for b4015 (or mapped model gene ID).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iJO1366 (confirmed valid)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for selection:
+  - iJO1366 is a well-curated, widely used genome-scale metabolic reconstruction for E. coli K-12 MG1655 that includes comprehensive GPR associations, exchange reactions, and biomass formulations suitable for gene essentiality testing.
+  - Advantage: Good coverage of central metabolism and standardized reaction/gene identifiers make it appropriate for GPR-based knockout simulations and comparison with published essentiality datasets.
+- Model file: (awaiting MODEL_FILE_PATH or upload from user)
+- Validation step: Verify that objective reaction 'BIOMASS_Ec_iJO1366_core_53p95M' exists in the provided model file prior to optimization. If not found, list available biomass reactions and request selection.
+
+Section 3: Parameter Configuration (Required per your corrections)
+- Growth medium and conditions:
+  - Medium type: minimal
+  - Carbon source: D-glucose
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (not directly used in FBA constraints but recorded)
+- Uptake constraints (explicit):
+  - EX_glc__D_e = -10 mmol/gDW/h (glucose uptake)
+  - EX_o2_e = -20 mmol/gDW/h (oxygen uptake)
+- Minimal inorganic exchanges (to be opened) — proposed standard list (confirm or edit):
+  - EX_h_e, EX_h2o_e, EX_co2_e, EX_nh4_e, EX_pi_e (EX_pi_e is sometimes EX_pi_e or EX_pi_e name depends on model), EX_so4_e, EX_k_e, EX_na1_e, EX_cl_e, EX_ca2_e, EX_mg2_e, EX_mn2_e, EX_fe2_e, EX_fe3_e, EX_cu2_e, EX_zn2_e
+  - Default bounds to open these exchanges: set lower bound = -1000 mmol/gDW/h (allow uptake), upper bound = +1000 (allow secretion) — or respect model defaults if preferred.
+- Other model parameters:
+  - GAM/NGAM: not specified by user — use model defaults from iJO1366 file.
+  - Reaction bounds: All reactions retain model-specified default bounds except those explicitly set above.
+- Objective:
+  - Maximize biomass production.
+  - Objective reaction name: BIOMASS_Ec_iJO1366_core_53p95M (verify exists).
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — optimization method to maximize BIOMASS_Ec_iJO1366_core_53p95M.
+- Gene knockout simulation: GPR-based deletion (use model GPRs to set reactions catalyzed only by knocked-out gene(s) to zero or use COBRApy's single_gene_deletion functionality).
+- No additional algorithms requested (FVA, MOMA, ROOM) — these can be added later if desired.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections and mapping to code outputs:
+  - WT_growth: objective value from FBA on WT model.
+  - KO_growth (b4015): objective value from FBA after GPR-based deletion of gene b4015.
+  - Essentiality verdict: computed as above (KO_growth <= 0.01 * WT_growth => essential; else non-essential).
+  - gene_knockout_results.csv: CSV with at minimum columns [gene_id, mapped_gene_id_if_any, WT_growth, KO_growth, essentiality_verdict]; ensure entry for b4015 (or mapped model gene identifier) is present.
+  - Additional logs: record whether objective reaction was found, any mapping performed for locus tag b4015 -> model gene ID(s), and a copy of the bounds set for EX_glc__D_e, EX_o2_e, and minimal inorganic exchanges.
+
+Execution steps that will be performed (detailed checklist for reproducibility)
+1. Load iJO1366 model from MODEL_FILE_PATH (SBML/MAT/JSON) into COBRA-compatible environment (COBRApy recommended).
+2. Verify presence of objective reaction 'BIOMASS_Ec_iJO1366_core_53p95M'. If not found, list biomass reactions and request selection.
+3. Set exchange bounds:
+   - EX_glc__D_e.lower_bound = -10
+   - EX_o2_e.lower_bound = -20
+   - For each minimal inorganic exchange confirmed: set lower_bound = -1000 (or model defaults if preferred).
+4. Run WT FBA (maximize objective) and record WT_growth (objective_value).
+5. Check model.genes for 'b4015':
+   - If found, proceed to GPR-based knockout of that model gene ID.
+   - If not found, attempt to map locus tag 'b4015' to model gene ID(s) using model gene annotation fields (locus_tag, synonyms). If mapping ambiguous, list candidate gene IDs and ask user to pick.
+6. Perform gene knockout:
+   - Implement GPR-based deletion (remove gene from model or set affected reactions to zero according to GPR logic).
+   - Rerun FBA and record KO_growth.
+7. Evaluate essentiality:
+   - If KO_growth <= 0.01 * WT_growth => label 'essential'; else 'non-essential'.
+8. Produce report with:
+   - WT_growth numeric value
+   - KO_growth numeric value
+   - Essentiality verdict for b4015
+   - Note of any gene ID mapping if applicable
+9. Save gene_knockout_results.csv containing the entry for b4015 (or mapped ID) and save the report file (format as requested).
+10. Return outputs (report, CSV, and optionally the script/log) to user.
+
+Notes and contingencies
+- If the objective reaction is absent or named differently in the provided model, analysis will not proceed until a biomass reaction is confirmed.
+- If the model file lacks locus_tag annotations, mapping b4015 to a model gene ID may require manual input from user or use of external gene annotation mapping resources.
+- Temperature is recorded but does not change the FBA stepping unless kinetic or temperature-dependent parameters are introduced (not requested).
+
+Pending user inputs (required to proceed)
+- Provide MODEL_FILE_PATH or upload the iJO1366 model file (SBML/MAT).
+- Confirm or edit the minimal inorganic exchange list and whether to set bounds to -1000.
+- Choose execution mode: A (I provide runnable script), B (I prepare and run if you upload file), or C (plan only).
+- Confirm output locations (path for gene_knockout_results.csv) or state that returning results here is acceptable.
+
+--- End of checklist ---

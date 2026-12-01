@@ -1,0 +1,152 @@
+Part 1 — User-facing dialogue (questions + guidance)
+
+Hello — I will draft a precise experimental plan for your pathway analysis. I have recorded your inputs and prepared a recommended analysis workflow, but I need a few confirmations to finalize the experimental plan and parameter settings.
+
+Summary of what I have so far (please confirm):
+- Task type: Pathway Analysis (you specified this)
+- Model: e_coli_core (I will use the valid model E_coli_Core from the available list)
+- Organism: Escherichia coli K‑12 MG1655
+- Medium: minimal, carbon source glucose, aerobic, 37°C
+- Uptake constraints: none explicitly provided
+- Objective: maximize biomass (objective function: Biomass_Ecoli_core)
+- Optimization method: FBA
+- Target pathway to analyze: Glycolysis (description: glucose → pyruvate)
+- Expected result type: pathway_activity (i.e., pathway activity scores and ranked pathway list)
+
+A few quick clarifying questions and options so I can complete the plan precisely:
+
+1) Model confirmation
+- I will use E_coli_Core (valid model name in the system). Please confirm this is OK.
+
+2) Exchange uptake flux bounds (required to run FBA)
+- You did not specify numeric uptake rates. Common defaults for E. coli minimal aerobic growth are:
+  - Glucose uptake (EX_glc__D_e): −10 mmol·gDW−1·h−1
+  - Oxygen uptake (EX_o2_e): −20 mmol·gDW−1·h−1
+- Would you like to use these defaults, or provide different uptake rates (glucose and/or oxygen)? If you prefer the model’s internal defaults, say “use model defaults”.
+
+3) Maintenance / thermodynamic settings
+- Do you want to override GAM/NGAM (if present in E_coli_Core)? If not specified, I will use the model defaults. If you want values, common NGAM ≈ 1 mmol·gDW−1·h−1 (varies by model) — tell me if you want to set them.
+
+4) Scope of pathway analysis
+- Do you want:
+  a) Focused analysis of Glycolysis only (report fluxes of glycolytic reactions + pathway activity score)?
+  b) Global pathway-ranking (compute activity scores for all pathway subsystems in the model and report the most active pathways, including glycolysis)?
+- Your message says both “pathway activity” and “identify the most active pathways” — which option do you prefer? I can do both (global ranking, and a deeper dive on glycolysis).
+
+5) Additional analyses (recommended for robustness)
+- I recommend adding one or more of:
+  - Flux Variability Analysis (FVA) to compute min/max flux ranges for reactions (gives robustness).
+  - Parsimonious FBA (pFBA) to prefer minimal total flux solutions (reduces alternative flux artifacts).
+  - Flux sampling (e.g., ACHR or optGpSampler) to estimate the distribution of feasible fluxes.
+- Which of these would you like to include? (Yes/No for FVA, pFBA, sampling)
+
+6) Pathway activity metric and mapping
+- I will map fluxes to pathways using the model’s subsystem annotations. For pathway activity scores I propose:
+  - Sum of absolute fluxes across pathway reactions, normalized by pathway size (reactions), and optionally normalized to biomass flux.
+  - Or, flux per reaction averaged over the pathway (choose one).
+- Which scoring formula do you prefer? If unsure, I recommend the normalized sum of absolute fluxes (robust and intuitive).
+
+7) Output format and report contents
+- Typical outputs I will prepare:
+  - Flux vector (CSV), exchange fluxes (CSV), pathway activity table (CSV) ranked by activity.
+  - FVA ranges table (if requested).
+  - Plots: barplot of top pathways, glycolysis reaction flux map (if you want figures).
+- Which output formats do you want (CSV, PDF figures, Jupyter notebook code)?
+
+If you confirm choices for questions 1–7 (or instruct defaults), I will finalize the experimental plan and produce the system checklist and stepwise protocol for execution.
+
+Part 2 — ---SYSTEM CHECKLIST---
+
+# Experimental Plan — Pathway Analysis (draft)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Task Category: Pathway Analysis
+- Core Purpose: Identify and analyze key metabolic pathways and their contributions under the specified conditions.
+- Key Applications (as relevant to this experiment):
+  - Identify important pathways active during aerobic glucose growth on minimal medium.
+  - Analyze pathway redundancy and alternative routes connected to glycolysis and central carbon metabolism.
+  - Evaluate contributions of glycolysis relative to other pathways (e.g., TCA cycle, pentose phosphate pathway).
+- Typical Outputs (planned):
+  - Flux vectors (steady-state FBA solution)
+  - Pathway activity scores (normalized sum of absolute fluxes per pathway)
+  - Ranked list of most active pathways
+  - FVA ranges for reaction flux robustness (optional)
+- Common Use Cases: Systems biology, metabolic pathway engineering, metabolic network understanding
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: E_coli_Core (recognized as valid from available model list)
+  - Confirmation: The user specified e_coli_core for Escherichia coli K‑12 MG1655; the validated model name in the system is E_coli_Core.
+- Rationale for choice (user-provided and system-confirmed):
+  - E_coli_Core is a small, curated core network of E. coli central metabolism (glycolysis, TCA, PPP, biomass).
+  - Advantages:
+    - Lightweight and computationally fast — suitable for rapid pathway-level analysis and teaching.
+    - Contains well-annotated central carbon pathways (including Glycolysis), facilitating pathway mapping and activity scoring.
+    - Avoids complexities of full genome-scale reconstructions while preserving central metabolism fidelity.
+- If the user prefers a larger model later (e.g., iJO1366 or iML1515) we can switch — confirm if needed.
+
+Section 3: Parameter Configuration (Optional — filled where provided)
+- Organism: Escherichia coli K‑12 MG1655 (user-specified)
+- Temperature: 37°C (not used directly in typical FBA parameterization but recorded)
+- Medium type: Minimal medium (user-specified)
+- Carbon source: Glucose (user-specified)
+- Oxygen availability: Aerobic (user-specified)
+- Uptake constraints: None explicitly specified by the user.
+  - Recommended default exchange bounds (pending user confirmation):
+    - EX_glc__D_e (glucose uptake): −10 mmol·gDW−1·h−1 (recommended)
+    - EX_o2_e (oxygen uptake): −20 mmol·gDW−1·h−1 (recommended)
+  - Option: Use model defaults if the user instructs “use model defaults”
+- Maintenance (GAM/NGAM): Not specified by user
+  - Plan: Use model defaults in E_coli_Core unless user supplies GAM/NGAM values or requests overrides.
+- Objective: Maximize biomass production (objective function: Biomass_Ecoli_core) — user-specified
+- Optimization method: FBA — user-specified
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: Flux Balance Analysis (FBA) — user-specified (maximize biomass)
+- Recommended optional analyses (pending user confirmation):
+  - Flux Variability Analysis (FVA) — compute min/max feasible flux for each reaction given optimal objective (quantify robustness).
+  - Parsimonious FBA (pFBA) — find minimal total flux solution consistent with maximal biomass (reduces arbitrary high-flux distributions).
+  - Flux sampling (e.g., hit-and-run or optGpSampler) — estimate distribution of feasible fluxes for probabilistic pathway activity estimates.
+  - (Not required now) MOMA or ROOM — for gene knockout analyses (outside scope unless requested).
+- Pathway mapping: Use model subsystem annotations to assign reactions to pathways (Glycolysis subsystem). If the model lacks clear mapping for some reactions, map manually using reaction IDs or KEGG/MetaCyc annotations.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report sections and mapping to code outputs:
+  - Predicted growth rate: from FBA objective value (scalar)
+  - Full flux distribution: from FBA solution (flux vector → CSV: reaction_id, flux)
+  - Glycolysis reaction flux map: subset of flux vector for reactions annotated as Glycolysis (flux table + pathway diagram)
+  - Pathway activity scores: computed from flux vector by applying scoring function (e.g., normalized sum of absolute fluxes); output CSV: pathway_id, pathway_name, score, normalized_score
+  - Ranked active pathways: sorted table based on pathway activity scores
+  - Robustness metrics: FVA min/max for reactions in top pathways (if FVA requested) — CSV: reaction_id, min_flux, max_flux
+  - Figures (optional): bar plot of top N pathways, glycolysis flux diagram; stored as PNG/PDF
+  - Files to be produced (recommended):
+    - fluxes_FBA.csv
+    - pathway_activity_scores.csv
+    - fva_ranges.csv (if FVA requested)
+    - plots/top_pathways.png, plots/glycolysis_flux_map.png
+    - optional: Jupyter notebook with code and outputs
+
+Execution plan (high-level steps)
+1. Load E_coli_Core model into COBRA-compatible environment (COBRApy or COBRA Toolbox).
+2. Set medium: minimal + glucose; apply exchange bounds (confirm numeric values).
+3. Set optimization objective to Biomass_Ecoli_core and run FBA (maximize).
+4. Record FBA solution: growth rate and flux vector.
+5. Map reactions to pathways using model subsystem annotations; extract glycolysis reactions.
+6. Compute pathway activity scores (chosen formula: normalized sum of absolute fluxes by pathway size) and rank pathways.
+7. (Optional) Run FVA for reactions in top pathways or entire network.
+8. (Optional) Run pFBA and/or flux sampling for alternative solution characterization.
+9. Generate tables and figures; prepare final report.
+
+Pending confirmations / choices required from user
+- Confirm model E_coli_Core is acceptable.
+- Provide or accept exchange uptake bounds for glucose and oxygen (recommended defaults: EX_glc__D_e = −10, EX_o2_e = −20).
+- Confirm whether to use model defaults for GAM/NGAM or provide values.
+- Choose scope: focused glycolysis analysis, global pathway ranking, or both.
+- Indicate whether to include FVA, pFBA, sampling.
+- Choose pathway scoring metric (recommended: normalized sum of absolute fluxes).
+- Specify desired output formats (CSV, plots, Jupyter notebook).
+
+Next steps
+- Reply with confirmations or the numeric values for uptake bounds and the optional analyses you want included.
+- Once you confirm, I will finalize the experiment plan and provide an exact, step-by-step protocol (including example COBRApy commands and expected file outputs) ready for execution.
+
+--- End of checklist ---

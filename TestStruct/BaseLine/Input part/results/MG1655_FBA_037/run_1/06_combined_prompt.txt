@@ -1,0 +1,567 @@
+============================================================
+ORIGINAL USER REQUEST
+============================================================
+You are Biomni, a biomedical AI agent specialising in metabolic modelling tasks.
+Perform the following FBA experiment for the iAF1260 model.
+Analyse the scenario, execute the necessary reasoning steps, and produce a detailed response.
+Whenever possible, relate your conclusions back to the provided interpretation.
+
+NOTE: A local model file is available at: ./downloads/iAF1260.mat
+You can use this local file path directly for faster execution.
+The working directory is the project root, so you can access this file directly.
+For .mat files, use: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+Then run FBA directly on the loaded model (model.optimize()).
+
+If you prefer to download the model instead (you have network access),
+you can use: model = cobra.io.load_model('{model_id}') which automatically downloads from BiGG Models.
+
+=== Experimental Request ===
+Task Type: Flux Balance Analysis (FBA)
+
+Please perform a Flux Balance Analysis (FBA) on the iAF1260 metabolic model for Escherichia coli K-12 MG1655.
+
+Experiment Setup:
+- Organism: Escherichia coli K-12 MG1655 K-12 MG1655
+- Carbon source: EX_glc(e)
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 37°C
+
+Uptake Constraints:
+No specific uptake constraints specified
+
+Computational Parameters:
+- Objective: maximize biomass production
+- Objective function: Ec_biomass_iAF1260_core_59p81M
+- Optimization method: FBA
+
+
+
+
+Expected Result Type: growth_rate
+Please provide the growth_rate value and ensure it matches the expected output format. The analysis should predict the metabolic flux distribution and growth rate under the specified conditions.
+
+
+============================================================
+PROCESSED INFORMATION (from InputProcessor)
+============================================================
+
+--- Experimental Plan (CoreTable) ---
+Model: iAF1260
+Task Type: Flux Balance Analysis (FBA) (ID: 1)
+
+--- CoreTable.txt Content ---
+# Experimental Plan Checklist (filled form)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+  - Key Applications relevant to this experiment:
+    - Calculate metabolic fluxes under optimal growth conditions
+    - Predict maximum theoretical growth rate (biomass production)
+    - Identify flux distribution across central metabolism under aerobic, minimal medium with glucose
+  - Typical Outputs expected:
+    - Growth rate (objective value)
+    - Flux vector for all reactions
+    - Reaction-level fluxes of interest (e.g., glycolysis, TCA, acetate secretion)
+  - Confirmation required from user:
+    - Confirm FBA classification (yes/no)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iAF1260
+  - Source / local path provided: ./downloads/iAF1260.mat
+  - Model validity: iAF1260 is in the supported models list.
+  - Rationale (requested by user): model for Escherichia coli K‑12 MG1655 (iAF1260 is a well-established genome-scale model for E. coli)
+  - Advantages of using iAF1260 for this task:
+    - Comprehensive E. coli metabolic reconstruction with gene–reaction associations
+    - Widely used and validated for E. coli K-12 MG1655 simulations
+    - Contains biomass reaction(s) suitable for growth maximization experiments
+    - Compatible with COBRApy and typical FBA workflows
+  - Confirmation required from user:
+    - Confirm biomass reaction id to be used (user provided: Ec_biomass_iAF1260_core_59p81M) — please confirm exact id in model.
+
+Section 3: Parameter Configuration (Optional — needs confirmation)
+- Environmental / medium settings (from user):
+  - Carbon source: EX_glc(e)
+  - Oxygen availability: aerobic
+  - Medium type: minimal (presumed M9 unless specified)
+  - Temperature: 37°C (not directly used unless thermodynamic adjustments are applied)
+- Uptake constraints (user said none specified). Recommended default numeric settings (please confirm or modify):
+  - EX_glc(e): lower bound = -10 mmol/gDW/h (glucose uptake rate)
+  - EX_o2(e): lower bound = -20 mmol/gDW/h (aerobic oxygen availability)
+  - EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e) etc.: allow uptake (lower bound = -1000 or physiologically relevant value) or set to standard M9 values.
+  - All other exchange reactions: default model bounds (no change) unless specified
+- Biomass objective:
+  - Objective function to maximize: Ec_biomass_iAF1260_core_59p81M — confirm exact id
+- GAM/NGAM:
+  - Keep model defaults unless user supplies values.
+- Notes / actions:
+  - Confirm exchange reaction ids (EX_glc(e) naming) — reaction ids sometimes differ in the model; I will include a command to list exchange reactions to verify.
+  - If you want explicit M9 composition, provide concentrations or allow me to use typical uptake bounds for molecules.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm specified: FBA (linear programming)
+- Solver: default (glpk) unless user specifies Gurobi/Cplex
+- Optional extensions (ask user if desired):
+  - Flux Variability Analysis (FVA) to get ranges for alternative optima
+  - Single gene/reaction knockout analysis
+  - Parsimonious FBA (pFBA) for a minimal flux solution
+  - MOMA or ROOM for knockout response simulation
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections and the corresponding code outputs:
+  - Predicted growth rate → model.optimize().objective_value
+  - Flux distribution table → model.optimize().fluxes (can be saved to CSV)
+  - Biomass reaction flux → flux of Ec_biomass_iAF1260_core_59p81M
+  - Exchange fluxes (glucose, oxygen, secretion products) → fluxes of EX_glc(e), EX_o2(e), EX_ac(e), etc.
+  - Reaction essentiality (optional) → single gene/reaction knockouts (report: list of essential genes)
+  - FVA results (optional) → min/max flux per reaction
+- Output format options:
+  - growth_rate: scalar printed to console and recorded in results JSON/CSV
+  - fluxes: CSV with reaction_id, reaction_name, flux_value
+  - full report: Markdown summary with key fluxes and a CSV attachment
+
+Recommended runnable COBRApy snippet (to run locally)
+- Steps the snippet will perform:
+  - load the local MATLAB model
+  - (optionally) print reaction ids to confirm biomass and EX ids
+  - set exchange bounds for glucose and oxygen (per your confirmation)
+  - set objective
+  - run model.optimize()
+  - print growth rate and write fluxes to CSV
+
+Example code (you can copy-paste and run locally):
+- Note: adjust reaction ids and uptake bounds as confirmed above.
+
+from cobra.io import load_matlab_model
+import cobra
+
+# Load model
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# OPTIONAL: inspect exchange reactions and biomass reactions to confirm ids
+exchanges = [r.id for r in model.reactions if r.id.startswith('EX_') or 'exchange' in r.name.lower()]
+print('Sample exchange reactions:', exchanges[:40])
+print('Candidate biomass reactions:', [r.id for r in model.reactions if 'biomass' in r.id.lower() or 'biomass' in (r.name or '').lower()])
+
+# Set uptake bounds — confirm these with me or change as desired
+# Replace 'EX_glc(e)' and 'EX_o2(e)' with the exact ids in your model if different (e.g., 'EX_glc__D_e')
+glc_id = 'EX_glc(e)'       # replace if needed
+o2_id  = 'EX_o2(e)'        # replace if needed
+
+# Example defaults
+model.reactions.get_by_id(glc_id).lower_bound = -10.0
+model.reactions.get_by_id(glc_id).upper_bound = 1000.0
+model.reactions.get_by_id(o2_id).lower_bound  = -20.0
+model.reactions.get_by_id(o2_id).upper_bound  = 1000.0
+
+# Ensure minimal medium exchange bounds for essential ions (example ids; replace if needed)
+for rxn_id in ['EX_nh4(e)', 'EX_pi(e)', 'EX_so4(e)', 'EX_h2o(e)']:
+    if rxn_id in model.reactions:
+        model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+
+# Set biomass objective — confirm exact id
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'  # replace if different
+
+# Run FBA
+solution = model.optimize()
+print('Status:', solution.status)
+print('Growth rate (biomass flux):', solution.objective_value)
+
+# Save fluxes
+fluxes = solution.fluxes
+fluxes.to_csv('iAF1260_FBA_fluxes.csv')
+
+# Optional: save summary
+with open('iAF1260_FBA_summary.txt', 'w') as f:
+    f.write(f'Objective (biomass) id: {model.objective.expression}\n')
+    f.write(f'Growth rate: {solution.objective_value}\n')
+    f.write('Top secreted metabolites (exchanges with negative flux):\n')
+    ex_fluxes = fluxes[[r for r in fluxes.index if r.startswith('EX_')]]
+    f.write(str(ex_fluxes[ex_fluxes < 0].sort_values()))
+
+Placeholder for expected numeric output
+- growth_rate: [to be computed — run the snippet locally and paste solution.objective_value here]
+- flux distribution file: iAF1260_FBA_fluxes.csv (written by snippet)
+
+Next steps for me after you run the code
+- Paste the solver output (objective value) here and I will:
+  - interpret whether the growth rate is physiologically reasonable,
+  - highlight key pathway fluxes (glycolysis, TCA, acetate secretion),
+  - optionally run FVA, pFBA, or knockout analyses based on your interest.
+
+If you want, I can also:
+- provide a small script to auto-detect the correct exchange and biomass reaction ids in the model,
+- or prepare a Jupyter notebook that runs the analysis and plots central metabolism fluxes.
+
+Please confirm:
+- biomass reaction id exactly,
+- exchange reaction ids for glucose and oxygen (or permit me to auto-detect),
+- uptake bounds (use defaults above or specify),
+- solver preference,
+- whether you want the code now and whether you will run it locally and return objective_value for interpretation.
+
+--- Generated Configuration File (REFERENCE ONLY) ---
+⚠️ WARNING: This configuration file contains DEFAULT VALUES and SETUP PARAMETERS.
+⚠️ DO NOT use values like BASELINE_GROWTH_RATE, template defaults, or other config 
+   parameters as your answer. These are for experimental setup, NOT actual results.
+
+The following configuration file was generated based on the experimental plan:
+(Provided for context about experimental setup, but do not copy values from it)
+
+"""
+FBA Template Configuration
+This file contains all configurable slots for the FBA analysis template.
+Agent system can modify these values to customize the analysis.
+
+This configuration file serves as the central repository for all FBA template parameters.
+Each slot is documented with its purpose, expected values, and impact on the analysis.
+"""
+
+# =============================================================================
+# CARBON SOURCE CONFIGURATION (NEW - CRITICAL)
+# =============================================================================
+# These slots configure the carbon source for FBA analysis
+
+# SLOT: Carbon source exchange reaction ID
+# Purpose: Specifies which exchange reaction to use as the sole carbon source
+# Extraction: Experimental plan specified "Carbon source: EX_glc(e)" -> mapped to standard glucose ID
+# Note: Not a negative control (carbon source provided), so we set to glucose exchange for iAF1260
+CARBON_SOURCE_EXCHANGE = "EX_glc__D_e"  # Extracted from plan: "EX_glc(e)" -> standardized to "EX_glc__D_e"
+
+# SLOT: Carbon source uptake rate
+# Purpose: Defines the uptake rate for the specified carbon source
+# Extraction: Experimental plan recommended lower bound = -10 mmol/gDW/h for EX_glc(e)
+# Therefore uptake rate (positive value) = 10.0 mmol/gDW/h
+# Decision: Positive control (glucose provided) -> use 10.0
+CARBON_UPTAKE_RATE = 10.0  # From plan: EX_glc(e) lower bound = -10 -> uptake = 10.0
+
+# SLOT: Carbon source metabolite name
+# Purpose: Human-readable name of the carbon source for documentation
+# Extraction: From plan ("EX_glc(e)" -> glucose)
+CARBON_SOURCE_METABOLITE = "glucose"
+
+# SLOT: Whether to block other carbon sources
+# Purpose: If True, sets all other organic exchange reactions to zero to ensure single carbon source
+# Extraction: Medium type in plan = minimal -> block other carbon sources
+BLOCK_OTHER_CARBON_SOURCES = True  # Minimal medium (M9-like) per experimental plan
+
+# =============================================================================
+# OXYGEN AVAILABILITY CONFIGURATION (NEW - CRITICAL)
+# =============================================================================
+# These slots configure oxygen availability for aerobic/anaerobic conditions
+
+# SLOT: Oxygen availability condition
+# Purpose: Specifies whether the simulation is aerobic or anaerobic
+# Extraction: Experimental plan specified "Oxygen availability: aerobic"
+OXYGEN_AVAILABILITY = "aerobic"
+
+# SLOT: Oxygen uptake rate
+# Purpose: Defines the oxygen uptake rate for aerobic conditions
+# Extraction: Experimental plan recommended EX_o2(e) lower bound = -20 mmol/gDW/h -> uptake = 20.0
+OXYGEN_UPTAKE_RATE = 20.0  # From plan: EX_o2(e) lower bound = -20 -> uptake = 20.0
+
+# SLOT: Oxygen exchange reaction ID
+# Purpose: Specifies the exchange reaction ID for oxygen
+# Extraction: Plan used "EX_o2(e)" in examples; use canonical ID expected in many models
+OXYGEN_EXCHANGE_ID = "EX_o2_e"  # Use "EX_o2_e" by default; validate existence if VALIDATE_OXYGEN_EXCHANGE=True
+
+# =============================================================================
+# REACTION CONSTRAINTS (NEW)
+# =============================================================================
+# These slots configure specific reaction constraints
+
+# SLOT: Forced zero flux reactions
+# Purpose: List of reactions that must have zero flux
+# Extraction: No forced zero-flux reactions specified in the plan
+FORCED_ZERO_FLUX_REACTIONS = []
+
+# SLOT: Custom reaction bounds
+# Purpose: Dictionary of custom lower and upper bounds for specific reactions
+# Extraction: Plan did not specify custom bounds beyond glucose and oxygen; keep empty
+CUSTOM_REACTION_BOUNDS = {}
+
+# =============================================================================
+# MAINTENANCE ENERGY (NEW)
+# =============================================================================
+# These slots configure growth-associated and non-growth-associated maintenance
+
+# SLOT: Non-Growth Associated Maintenance value
+# Purpose: Sets the NGAM (ATP maintenance) requirement
+# Extraction: Plan requested to keep model defaults unless provided -> use None to keep model default
+NGAM_VALUE = None
+
+# SLOT: NGAM reaction ID
+# Purpose: Specifies which reaction represents NGAM
+NGAM_REACTION_ID = "ATPM"  # Typical for E. coli iAF1260; plan indicated to use model defaults
+
+# SLOT: Growth Associated Maintenance value
+# Purpose: Documents the GAM value (usually embedded in biomass reaction)
+# Extraction: Plan: keep model defaults -> None
+GAM_VALUE = None
+
+# =============================================================================
+# MEDIUM COMPOSITION (NEW)
+# =============================================================================
+# Configuration for medium composition and exchange reactions
+
+# SLOT: Medium type
+# Purpose: Specifies the type of growth medium
+# Extraction: Plan specified "Medium type: minimal (presumed M9)"
+MEDIUM_TYPE = "minimal"
+
+# SLOT: Allow inorganic exchanges
+# Purpose: If True, allows unlimited uptake of inorganic nutrients (NH4, PO4, SO4, etc.)
+# Extraction: For minimal medium, allow inorganic exchanges for growth
+ALLOW_INORGANIC_EXCHANGES = True
+
+# SLOT: Required supplements
+# Purpose: List of additional exchange reactions that must be opened
+# Extraction: No required supplements specified in plan
+REQUIRED_SUPPLEMENTS = []
+
+# NOTE: CLOSE_ALL_EXCHANGES parameter has been removed
+# Reason: It causes infeasibility and is not needed for standard FBA
+# Use BLOCK_OTHER_CARBON_SOURCES = True instead to ensure single carbon source
+
+# =============================================================================
+# VALIDATION AND DEBUGGING (NEW)
+# =============================================================================
+# Configuration for validation and debugging
+
+# SLOT: Validate carbon source existence
+# Purpose: If True, raises error if carbon source reaction not found
+# Extraction: Enable validation to ensure exchange IDs match model
+VALIDATE_CARBON_SOURCE = True
+
+# SLOT: Validate oxygen exchange existence  
+# Purpose: If True, raises error if oxygen exchange reaction not found
+VALIDATE_OXYGEN_EXCHANGE = True
+
+# SLOT: Report all exchange fluxes
+# Purpose: If True, reports all non-zero exchange fluxes in results
+# Extraction: Plan requested concise output by default; keep False
+REPORT_EXCHANGE_FLUXES = False
+
+# SLOT: Debug mode
+# Purpose: If True, enables verbose debugging output
+# Extraction: Plan did not request verbose debugging; keep False
+DEBUG_MODE = False
+
+# =============================================================================
+# ANALYSIS PARAMETERS
+# =============================================================================
+# These slots define the analysis parameters and conditions
+
+# =============================================================================
+# OUTPUT CONFIGURATION SLOTS
+# =============================================================================
+
+# SLOT: Figure size for plots (width, height)
+FIGURE_SIZE = (18, 12)
+
+# SLOT: DPI for saved figures
+DPI = 300
+
+# =============================================================================
+# ANALYSIS PARAMETER SLOTS
+# =============================================================================
+
+# SLOT: Glucose uptake rates to test (mmol/gDW/h)
+# Purpose: Defines the range of glucose uptake rates for sensitivity analysis
+# Extraction: Use template defaults appropriate for glucose sensitivity analysis
+GLUCOSE_UPTAKE_RATES = [5, 10, 15, 20, 25]
+
+# SLOT: Oxygen availability rates to test (mmol/gDW/h)
+# Purpose: Defines the range of oxygen availability rates for sensitivity analysis
+# Extraction: Use template defaults; includes the plan-specified 20 value
+OXYGEN_AVAILABILITY_RATES = [10, 20, 30, 40, 50]
+
+# SLOT: Threshold for significant flux values
+# Purpose: Minimum absolute flux value considered significant for analysis
+SIGNIFICANT_FLUX_THRESHOLD = 0.001
+
+# =============================================================================
+# GENE ANALYSIS SLOTS
+# =============================================================================
+
+# SLOT: Genes to test for knockout analysis
+# Purpose: Specifies which genes to test for knockout effects on growth
+# Extraction: Use template example list for E. coli; user may modify later
+TEST_GENES = ['b0008', 'b0114', 'b1136', 'b2925', 'b0720']
+
+# =============================================================================
+# REACTION ANALYSIS SLOTS
+# =============================================================================
+
+# SLOT: Key reactions to track in detailed analysis
+# Purpose: Specifies which reactions to monitor for flux changes during sensitivity analysis
+# Extraction: Update biomass reaction to the iAF1260 biomass id provided in plan
+KEY_REACTIONS = [
+    'Ec_biomass_iAF1260_core_59p81M',  # Biomass reaction provided in plan (confirm exact id in model)
+    'EX_glc__D_e',                     # Glucose exchange - carbon source (standardized)
+    'EX_o2_e',                         # Oxygen exchange - electron acceptor
+    'EX_co2_e',                        # CO2 exchange - waste product
+    'EX_h2o_e',                        # Water exchange - byproduct
+    'ATPS4rpp',                        # ATP synthase - energy production
+    'CYTBO3_4pp'                       # Cytochrome oxidase - respiration
+]
+
+# =============================================================================
+# PATHWAY CATEGORIZATION SLOTS
+# =============================================================================
+
+PATHWAY_PATTERNS = {
+    'Exchange': ['EX_'],
+    'Transport': ['pp', 'ex', 't'],
+    'Biomass': ['BIOMASS', 'biomass', 'Ec_biomass'],
+    'Energy': ['ATPS', 'NADH', 'CYTBO'],
+    'Glycolysis': ['PYK', 'PGI', 'FBP', 'GAPD', 'PGK', 'PGM', 'ENO'],
+    'TCA_Cycle': ['PDH', 'CS', 'AKGDH', 'SUCOAS', 'FUM', 'MDH'],
+    'Pentose_Phosphate': ['G6PDH2r', 'PGL', 'GND', 'RPE', 'RPI']
+}
+
+# =============================================================================
+# VISUALIZATION SLOTS
+# =============================================================================
+
+COLOR_SCHEME = {
+    'growth_curve': 'navy',
+    'oxygen_curve': 'darkred',
+    'flux_bars': 'steelblue',
+    'uptake': 'lightcoral',
+    'secretion': 'lightblue',
+    'conditions': ['green', 'orange', 'red']
+}
+
+PLOT_LABELS = {
+    'main_title': 'Metabolic Model - Flux Balance Analysis Results',
+    'growth_vs_glucose': 'Growth Rate vs Glucose Uptake',
+    'growth_vs_oxygen': 'Growth Rate vs Oxygen Availability',
+    'pathway_distribution': 'Active Reactions by Pathway Category',
+    'top_fluxes': 'Top 15 Reaction Fluxes',
+    'exchange_fluxes': 'Total Uptake vs Secretion Fluxes',
+    'condition_comparison': 'Growth Rate Under Different Conditions'
+}
+
+# =============================================================================
+# VALIDATION SLOTS
+# =============================================================================
+
+REQUIRED_REACTIONS = [
+    'EX_glc__D_e',  # Glucose exchange - primary carbon source
+    'EX_o2_e'       # Oxygen exchange - electron acceptor for aerobic growth
+]
+
+# Baseline growth rate: plan did not provide explicit baseline for iAF1260;
+# keep template example (user can update after running wild-type simulation)
+BASELINE_GROWTH_RATE = 0.876997
+
+# =============================================================================
+# ERROR HANDLING SLOTS
+# =============================================================================
+
+CONTINUE_ON_MISSING_REACTIONS = True
+SHOW_MISSING_REACTION_WARNINGS = True
+
+# =============================================================================
+# BACKWARD COMPATIBILITY ALIASES (NEW)
+# =============================================================================
+
+if 'GAM' not in globals():
+    GAM = GAM_VALUE
+
+if 'NGAM' not in globals():
+    NGAM = NGAM_VALUE
+
+if 'NGAM_REACTION' not in globals():
+    NGAM_REACTION = NGAM_REACTION_ID
+
+# =============================================================================
+# PERFORMANCE SLOTS
+# =============================================================================
+
+MAX_TOP_FLUXES = 15
+MAX_EXCHANGE_REACTIONS = 10
+SAVE_INTERMEDIATE_RESULTS = True
+
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def validate_config():
+    """Validate the configuration parameters"""
+    errors = []
+    
+    # Check if lists are not empty
+    if not GLUCOSE_UPTAKE_RATES:
+        errors.append("GLUCOSE_UPTAKE_RATES cannot be empty")
+    if not OXYGEN_AVAILABILITY_RATES:
+        errors.append("OXYGEN_AVAILABILITY_RATES cannot be empty")
+    if not KEY_REACTIONS:
+        errors.append("KEY_REACTIONS cannot be empty")
+    
+    # Check if threshold is positive
+    if SIGNIFICANT_FLUX_THRESHOLD <= 0:
+        errors.append("SIGNIFICANT_FLUX_THRESHOLD must be positive")
+    
+    # Validate OXYGEN_AVAILABILITY value
+    if OXYGEN_AVAILABILITY not in ("aerobic", "anaerobic"):
+        errors.append('OXYGEN_AVAILABILITY must be exactly "aerobic" or "anaerobic"')
+    
+    # Validate carbon uptake rate positivity
+    if CARBON_UPTAKE_RATE is None or CARBON_UPTAKE_RATE < 0:
+        errors.append("CARBON_UPTAKE_RATE must be a non-negative number")
+    
+    # If oxygen is anaerobic, OXYGEN_UPTAKE_RATE should be zero
+    if OXYGEN_AVAILABILITY == "anaerobic" and OXYGEN_UPTAKE_RATE != 0.0:
+        errors.append("OXYGEN_UPTAKE_RATE should be 0.0 when OXYGEN_AVAILABILITY is 'anaerobic'")
+    
+    return errors
+
+def get_config_summary():
+    """Return a summary of the current configuration"""
+    return {
+        'output': {
+            'figure_size': FIGURE_SIZE,
+            'dpi': DPI
+        },
+        'analysis': {
+            'glucose_rates': GLUCOSE_UPTAKE_RATES,
+            'oxygen_rates': OXYGEN_AVAILABILITY_RATES,
+            'flux_threshold': SIGNIFICANT_FLUX_THRESHOLD,
+            'test_genes': TEST_GENES,
+            'key_reactions': KEY_REACTIONS
+        },
+        'validation_errors': validate_config()
+    }
+
+if __name__ == "__main__":
+    # Print configuration summary when run directly
+    summary = get_config_summary()
+    print("FBA Template Configuration Summary:")
+    print("=" * 50)
+    
+    for section, config in summary.items():
+        if section != 'validation_errors':
+            print(f"\n{section.upper()}:")
+            for key, value in config.items():
+                print(f"  {key}: {value}")
+    
+    errors = summary['validation_errors']
+    if errors:
+        print(f"\nVALIDATION ERRORS:")
+        for error in errors:
+            print(f"  - {error}")
+    else:
+        print(f"\nConfiguration is valid!")
+
+============================================================
+INSTRUCTIONS
+============================================================
+Based on the original request and your understanding, provide a direct answer to the user's question.
+
+REMEMBER:
+- Answer based on the user's request and your knowledge, NOT from configuration values.
+- Configuration file values (like BASELINE_GROWTH_RATE) are setup parameters, not results.
+- Provide your answer through reasoning, not by copying values from the config file.

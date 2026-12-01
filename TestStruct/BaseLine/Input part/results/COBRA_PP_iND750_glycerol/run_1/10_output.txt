@@ -1,0 +1,28 @@
+Short answer
+- Prediction: The iND750 model is expected to be able to grow on glycerol in aerobic minimal medium (i.e., "growth" phenotype), provided oxygen uptake and essential inorganic nutrients are available/open in the medium and the model contains the glycerol exchange (EX_glyc_e) and the yeast biomass reaction(s).
+- Rationale: Glycerol is a non-fermentable carbon source for S. cerevisiae that supports growth only with respiration. Under aerobic conditions the network can oxidize glycerol via glycerol-3-phosphate / dihydroxyacetone phosphate routes into central metabolism and generate ATP and biosynthetic precursors needed for the BIOMASS_SC4_bal reaction. With EX_glyc_e = -10 mmol/gDW/hr and a non‑zero oxygen uptake bound, flux balance optimization maximizing the specified biomass objective should yield a positive biomass flux above numerical threshold → classify as growth.
+
+Key reasoning points
+- Pathway support: iND750 contains glycerol uptake and the glycerol-to-glycolytic intermediate conversions plus a respiratory chain. Aerobic respiration allows the ATP and NAD+ regeneration required to assimilate glycerol into biomass.
+- Objective: The objective 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385 effectively maximizes net forward biomass flux (the reverse biomass reaction typically remains zero), so the optimization is equivalent to maximizing biomass production.
+- Necessary assumptions for growth: (1) EX_glyc_e lower bound set to -10 mmol/gDW/hr (as you specified); (2) oxygen exchange is open (nonzero uptake allowed); (3) minimal medium inorganic exchanges (NH4, Pi, SO4, metals, H2O, CO2, H+) are available. If any of these are not true (e.g., EX_o2_e = 0 or essential inorganic nutrients closed) the model will predict no growth.
+- Important caveat: If oxygen uptake is constrained to zero (anaerobic) the model will predict no growth on glycerol because S. cerevisiae requires respiration to metabolise glycerol. Also check that the biomass objective coefficients refer to the correct biomass reaction(s) and that no unintended cancellations occur.
+
+What to check in a run (what you should inspect to confirm)
+1. Objective value (growth rate): model.optimize().objective_value — if > numerical cutoff (e.g., 1e-6 or a practical cutoff like 0.01 h^-1 depending on your decision rule) → classify as "can grow".
+2. Fluxes of interest:
+   - EX_glyc_e (should be ≈ -10 if uptake is limiting)
+   - EX_o2_e (should be negative indicating oxygen uptake)
+   - BIOMASS_SC4_bal (should equal the reported objective flux)
+3. If you get zero biomass, verify:
+   - EX_o2_e is not set to 0
+   - All required inorganic exchanges are open
+   - The biomass objective expression is correctly applied (check coefficients and reaction IDs)
+   - The model contains EX_glyc_e and the glycerol assimilation reactions (IDs may vary; search for glycerol transport/glycerol kinase/glycerol-3P dehydrogenase).
+
+Interpretation linked to the provided plan
+- Matches the CoreTable intention: analysis predicts growth/non-growth on glycerol under aerobic minimal medium. Under the stated constraints (EX_glyc_e = -10 and aerobic conditions with essential nutrients), iND750 should predict growth.
+- If you want a precise numeric growth rate from the model, run the FBA with the local model file and the specified objective and report model.optimize().objective_value. If you want, I can produce the exact COBRApy commands to run this check and parse the result, or interpret the numeric output you obtain.
+
+Summary (final phenotype call)
+- Predicted phenotype: Growth (can grow) on glycerol in aerobic minimal medium with EX_glyc_e = -10 mmol/gDW/hr, assuming oxygen uptake and essential inorganic nutrients are available.

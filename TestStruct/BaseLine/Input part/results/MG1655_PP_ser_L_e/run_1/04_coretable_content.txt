@@ -1,0 +1,66 @@
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task Type (selected): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- Key Applications (selected): 
+  - Analyze the effect of nutrient limitations on growth
+  - Predict changes in metabolite production under stress
+  - Model adaptation to different carbon sources
+  - Predict metabolic responses to environmental changes
+- Typical Outputs (expected): Growth phenotypes, metabolite profiles, condition-specific flux distributions
+- Common Use Cases: Bioprocess design, environmental microbiology, metabolic engineering
+- User-provided objective: maximize biomass objective
+- Growth viability threshold: 0.01 1/hr (minimum to be considered viable)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model requested: iAF1260
+  - Validated against internal list: Yes (iAF1260 is in the supported models list)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale (user-provided): Phenotype prediction on E. coli K-12 MG1655 using iAF1260
+- Advantages of iAF1260 (notes):
+  - Well-curated genome-scale metabolic reconstruction for Escherichia coli K-12.
+  - Contains comprehensive central metabolism, transporters, and biomass reactions suitable for phenotype predictions.
+  - Widely used and compatible with COBRApy/COBRA Toolbox.
+
+Section 3: Parameter Configuration (Optional — partially provided)
+- Medium type: minimal (user-specified)
+- Carbon source: EX_ser_L(e) — unlimited uptake (user-specified)
+  - Implementation note: “unlimited” will be represented numerically (e.g., lower_bound = -1000 mmol/gDW/hr) unless user specifies otherwise.
+- Oxygen availability: aerobic (user-specified) — will allow O2 uptake (e.g., lower_bound = -1000) unless user specifies a different cap.
+- Temperature: 37°C (informational — standard; COBRA models do not explicitly use temperature)
+- Biomass objective reaction ID (user-specified): Ec_biomass_iAF1260_core_59p81M
+- Other nutrient exchanges: To be confirmed (user must confirm whether to allow standard inorganic uptake in minimal medium: EX_nh4(e), EX_pi(e), EX_so4(e), EX_k(e), EX_na1(e), EX_cl(e), EX_h2o(e), EX_h(e), etc.)
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithm: Flux Balance Analysis (FBA) — objective maximize biomass (user-specified)
+- Optimization method: linear programming (COBRApy model.optimize())
+- Additional algorithms (optional): Flux Variability Analysis (FVA), gene knockout scans (not requested yet)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report sections planned:
+  - Predicted growth rate (mapping: solution.objective_value)
+  - Growth phenotype (mapping: solution.objective_value >= 0.01 1/hr -> "viable", else "non-viable")
+  - Example additional outputs (optional): flux vector (solution.fluxes), active exchange fluxes (solution.fluxes[model.exchanges]), key fluxes (e.g., serine uptake, oxygen uptake, biomass)
+- Expected computational steps (to be executed in COBRApy):
+  1. Load model: model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  2. Zero-out uptake for all exchange reactions, then allow uptake for:
+     - EX_ser_L(e) with lower_bound = -1000 (unlimited serine)
+     - EX_o2(e) with lower_bound = -1000 (aerobic)
+     - Minimal inorganic exchanges (if standard minimal medium is chosen), e.g., EX_nh4(e), EX_pi(e), EX_so4(e), EX_h2o(e), etc.
+  3. Set objective: model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  4. Optimize: solution = model.optimize()
+  5. Read growth rate: growth_rate = solution.objective_value
+  6. Classify: growth_rate >= 0.01 -> viable; else not viable
+- Notes on IDs: exchange and biomass reaction IDs are case-sensitive. If the provided IDs do not match those inside the .mat file, list model.reactions IDs to find the correct names.
+
+Pending confirmations from user (required to finalize commands and run):
+- Minimal medium composition choice (standard minimal vs. extremely restricted)
+- Numerical uptake cap for “unlimited” (default -1000 acceptable?)
+- Confirmation of exact reaction IDs (EX_ser_L(e), Ec_biomass_iAF1260_core_59p81M) or permission to search model for likely matching IDs
+- Execution preference (COBRApy script to run locally, or MATLAB script)
+
+Once you confirm these items (or tell me to proceed with defaults), I will:
+- finalize the Markdown experimental plan,
+- provide the ready-to-run COBRApy script,
+- and give precise instructions for you to run the script locally and paste the output if you want me to interpret it.

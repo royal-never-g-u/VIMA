@@ -1,0 +1,87 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (user-declared): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions (growth phenotype on minimal glucose aerobic medium without heme).
+- Key Applications relevant here:
+  * Predict whether Saccharomyces cerevisiae BY4741 can grow under minimal glucose aerobic conditions lacking heme with knockout YDR389W.
+  * Provide predicted growth phenotype and supporting flux data.
+- Typical Outputs planned:
+  * Predicted growth phenotype (growth / no growth)
+  * Biomass flux value (optimal objective value)
+  * Fluxes of key exchange reactions (glucose uptake, O2 uptake)
+  * Reactions affected by gene knockout (optional)
+- Confirmation needed from user: confirm model substitution (Yeast5 unavailable) and parameter choices (see Section 2 and parameters below).
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Requested model: Yeast5
+  - Status: UNAVAILABLE (not in the supported model list)
+  - Action: cannot use Yeast5 directly.
+
+- Suggested alternative models (from internal Valid Models list) for Saccharomyces cerevisiae:
+  1) iMM904 (recommended)
+     - Advantages:
+       * Curated genome-scale model of S. cerevisiae (covers ~904 genes).
+       * Widely used and available in BiGG Models and COBRApy loaders.
+       * Includes compartmentalization and biomass formulations suitable for phenotype prediction.
+       * Compatible with standard FBA workflows and gene knockout simulations.
+  2) iND750 (alternate)
+     - Advantages:
+       * Older yeast reconstruction, smaller but also commonly used for comparative checks.
+- Action required: User confirmation to proceed with one of the suggested models (recommended: iMM904). If user insists on Yeast5, the task cannot proceed (model not supported).
+
+Model selection (pending user confirmation):
+- Selected model (proposed): iMM904
+- Rationale for selection: Best-supported S. cerevisiae model available in the allowed list; aligns with organism BY4741.
+
+Section 3: Parameter Configuration (Optional — filled where user provided info)
+
+Provided experimental conditions (from user):
+- Organism: Saccharomyces cerevisiae BY4741
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C (note: temperature is not a direct parameter in FBA; record as experiment metadata)
+- Uptake Constraints:
+  * heme_supplementation: minimal medium lacking heme (heme uptake disabled)
+- Computational parameters:
+  * Objective: maximize biomass production
+  * Objective function (user-specified): BIOMASS_SC5_notrace (model-specific; may not exist in alternative model)
+  * Optimization method: FBA
+  * gene_knockout: YDR389W
+  * nutrient_availability: {'heme': False}
+- Implementation notes / To confirm:
+  * Biomass reaction mapping: BIOMASS_SC5_notrace is model-specific to Yeast5 — for iMM904 the native biomass reaction will be used unless user instructs otherwise.
+  * Exchange/uptake bounds — defaults proposed (to be confirmed):
+    - glucose uptake lower bound = -10 mmol/gDW/h (default suggestion)
+    - oxygen uptake lower bound = -20 mmol/gDW/h (default suggestion)
+    - all other essential inorganic nutrients: keep default model bounds (or explicitly enable as needed)
+  * Heme absence implementation: set the model’s heme exchange reaction(s) to 0 (block uptake).
+  * Gene knockout implementation: remove/knockout gene YDR389W in model GPRs and set affected reactions to zero per COBRApy deletion methods.
+  * Growth decision threshold (default): biomass flux > 1e-6 indicates growth (user to confirm).
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Planned algorithms (user-specified / recommended):
+  * Primary: Flux Balance Analysis (FBA) — maximize biomass (objective).
+  * Optional (advised): Flux Variability Analysis (FVA) for biomass and key exchange reactions to quantify alternative flux ranges (user to confirm if desired).
+  * Optional: single gene essentiality check around the knocked-out gene to assess synthetic lethality (user to request).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Mapping of report sections to code outputs (planned):
+  * Report section: "Predicted growth phenotype"
+    - Code output: optimal objective value (biomass flux) from FBA
+    - Decision rule: if biomass_flux > threshold (default 1e-6) => "growth"; else "no growth"
+  * Report section: "Biomass flux and key exchange rates"
+    - Code outputs: solution.objective_value and solution.fluxes['EX_glc__D_e'] (glucose) and ['EX_o2_e'] (oxygen) or model-specific exchange IDs
+  * Report section: "Gene knockout impact"
+    - Code outputs: biomass flux before and after deletion; list of reactions inactivated by the knockout (from model.find_genes or knockout results)
+  * Report section: "Heme supplementation effect"
+    - Code outputs: run with heme exchange allowed vs blocked and compare biomass flux.
+  * Report section: "Interpretation and caveats"
+    - Code outputs: all numerical outputs above; interpretability notes regarding model differences (Yeast5 vs iMM904), biomass reaction differences, and gene ID mapping caveats.
+
+Notes / Next steps:
+- Please confirm the model substitution and the parameter defaults (biomass reaction choice, glucose and oxygen uptake rates, growth threshold, and whether you want extra analyses like FVA).
+- After confirmation I will produce a complete, runnable COBRApy protocol and an interpretation template that maps outputs to report sections and expected interpretation text.

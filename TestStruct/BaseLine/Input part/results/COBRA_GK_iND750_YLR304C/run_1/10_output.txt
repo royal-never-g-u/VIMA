@@ -1,0 +1,144 @@
+I cannot run the iND750 model here, so I cannot give a numeric WT vs KO growth rate or a definitive essential/non‑essential call for YLR304C. Below I provide (1) a concise plan for the analysis, (2) a ready-to-run COBRApy script you can run locally on ./downloads/iND750.mat, and (3) how to interpret the results and possible caveats (mapped back to the decision rules in your plan).
+
+1) Short plan / reasoning
+- Load iND750 and verify the biomass reaction(s) referenced in your objective (BIOMASS_SC4_bal and BIOMASS_SC4_bal_reverse_bb385). If the exact IDs are not present, choose the model’s biomass reaction (search for "BIOMASS" in reaction IDs/names).
+- Set medium to minimal glucose aerobic. By default I’ll use glucose uptake = -10 mmol/gDW/h and O2 = -20 mmol/gDW/h (COBRA negative uptake convention); open standard inorganic exchanges (NH4, Pi, SO4, H2O, CO2, H+ etc.) if needed for minimal medium.
+- Run WT FBA (maximize the requested objective or the available biomass reaction).
+- Delete gene YLR304C (propagate via GPRs), run FBA on the KO model.
+- Compare growth rates: use your decision rules:
+  - KO growth < 1e-6 → essential (absolute zero)
+  - else if KO growth < 0.10 * WT growth → essential (relative rule)
+  - else → non‑essential (may be growth‑impaired if KO/WT < 1 but ≥10%)
+
+2) Runnable COBRApy script (paste into a Python file and run locally)
+- This script uses the local file ./downloads/iND750.mat and implements the decision rules above.
+
+"""
+# Run locally (example)
+import cobra
+from cobra import Model, Reaction, Metabolite
+from cobra.manipulation import delete_model_genes
+import math
+
+# Load model (MATLAB .mat export)
+model = cobra.io.load_matlab_model('./downloads/iND750.mat')
+
+# Helper: find candidate exchange by common names
+def find_rxn(model, candidates):
+    for c in candidates:
+        if c in model.reactions:
+            return model.reactions.get_by_id(c)
+    # fallback: search in IDs for substring
+    for rxn in model.reactions:
+        for c in candidates:
+            if c.lower() in rxn.id.lower():
+                return rxn
+    return None
+
+# 1) Identify biomass reactions
+biom_ids = [r.id for r in model.reactions if "biomass" in r.id.lower()]
+print("Candidate biomass reactions found:", biom_ids)
+
+# Preferred objective: linear combo if both IDs present
+rxn_pos_id = 'BIOMASS_SC4_bal'
+rxn_neg_id = 'BIOMASS_SC4_bal_reverse_bb385'
+if rxn_pos_id in model.reactions and rxn_neg_id in model.reactions:
+    # set linear objective: +1 * BIOMASS_SC4_bal  -1 * BIOMASS_SC4_bal_reverse_bb385
+    model.objective = {model.reactions.get_by_id(rxn_pos_id): 1.0,
+                       model.reactions.get_by_id(rxn_neg_id): -1.0}
+    print("Objective set to linear combination:", rxn_pos_id, "-", rxn_neg_id)
+else:
+    # fallback: choose first biomass-like reaction
+    if biom_ids:
+        model.objective = model.reactions.get_by_id(biom_ids[0])
+        print("Objective set to fallback biomass reaction:", biom_ids[0])
+    else:
+        raise ValueError("No biomass reaction found. Inspect model.reactions for appropriate objective.")
+
+# 2) Set uptake bounds for minimal glucose aerobic medium (adjust if you prefer)
+# Try common exchange IDs; fall back to substring search
+ex_glc = find_rxn(model, ['EX_glc__D_e', 'EX_glc_e', 'R_EX_glc__D_e'])
+ex_o2  = find_rxn(model, ['EX_o2_e', 'EX_o2(e)', 'EX_o2'])
+
+# Apply bounds if found
+if ex_glc is not None:
+    ex_glc.lower_bound = -10.0
+    ex_glc.upper_bound = 1000.0
+    print("Glucose exchange set:", ex_glc.id, "bounds", ex_glc.lower_bound, ex_glc.upper_bound)
+else:
+    print("WARNING: glucose exchange not found automatically; set manually if needed.")
+
+if ex_o2 is not None:
+    ex_o2.lower_bound = -20.0
+    ex_o2.upper_bound = 1000.0
+    print("Oxygen exchange set:", ex_o2.id, "bounds", ex_o2.lower_bound, ex_o2.upper_bound)
+else:
+    print("WARNING: oxygen exchange not found automatically; set manually if needed.")
+
+# Ensure common inorganic exchanges are open for minimal medium if present
+for rxn_id in ['EX_nh4_e', 'EX_pi_e', 'EX_so4_e', 'EX_h2o_e', 'EX_co2_e', 'EX_h_e']:
+    if rxn_id in model.reactions:
+        model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+        model.reactions.get_by_id(rxn_id).upper_bound = 1000.0
+
+# 3) Wild-type optimization
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value) if wt_solution.status == 'optimal' else float('nan')
+print("WT objective value:", wt_growth, "status:", wt_solution.status)
+
+# 4) Knockout gene YLR304C
+ko_model = model.copy()
+delete_model_genes(ko_model, ['YLR304C'])  # this modifies reaction bounds via GPR
+ko_solution = ko_model.optimize()
+ko_growth = float(ko_solution.objective_value) if ko_solution.status == 'optimal' else float('nan')
+print("KO (YLR304C) objective value:", ko_growth, "status:", ko_solution.status)
+
+# 5) Essentiality call using decision rules
+essential = False
+if math.isnan(wt_growth) or math.isnan(ko_growth):
+    print("One of the solutions is infeasible/failed. Check solver messages.")
+else:
+    if abs(ko_growth) < 1e-6:
+        essential = True
+        reason = "KO growth < 1e-6 (near zero)"
+    elif ko_growth < 0.10 * wt_growth:
+        essential = True
+        reason = "KO growth < 10% of WT growth"
+    else:
+        essential = False
+        reason = "KO growth ≥ 10% of WT growth"
+
+    print("Relative KO/WT growth: {:.4f}".format(ko_growth / wt_growth if wt_growth != 0 else float('nan')))
+    print("Essentiality call for YLR304C:", "ESSENTIAL" if essential else "NON-ESSENTIAL", "-", reason)
+
+# Optional: list reactions knocked out (i.e., those that became zero/blocked due to GPR)
+blocked = []
+for rxn in ko_model.reactions:
+    if rxn.bounds == (0,0) or rxn.lower_bound == 0 and rxn.upper_bound == 0:
+        blocked.append(rxn.id)
+print("Number of reactions fully blocked in KO model:", len(blocked))
+if len(blocked) <= 50:
+    print("Blocked reactions:", blocked)
+"""
+
+3) How to interpret the outputs (mapped to your decision rules)
+- If the script prints KO objective < 1e-6 (or exactly 0) → call the gene essential (KO is lethal).
+- Else compute KO/WT ratio:
+  - If ratio < 0.10 → essential by your relative rule.
+  - If ratio ≥ 0.10 → non-essential (may be growth impaired).
+- Also inspect blocked reactions list to see which reactions were disabled by the GPR removal (this explains mechanistically why growth fell).
+
+4) Common caveats and checks
+- Ensure the gene ID YLR304C matches how the iND750 model encodes genes (some models use systematic IDs, others synonyms). If the gene is missing, the deletion will do nothing.
+- The linear combination objective (BIOMASS_SC4_bal - BIOMASS_SC4_bal_reverse_bb385) only makes sense if both reactions exist and are intended to be combined; otherwise use the model’s canonical biomass reaction.
+- Uptake/exchange reaction IDs may differ; the script tries common IDs but you should confirm glucose and O2 exchange reaction IDs in your model. If you have a different desired uptake rate, set those.
+- Some models include alternative pathways or isoenzymes; deletion may not be lethal because of redundancy.
+
+5) Next steps I can do for you
+- If you run the script and paste the WT and KO objective values (and status), I will immediately interpret them and give the essential/non‑essential call and mechanistic notes (which reactions became blocked and which pathways were affected).
+- If you want, I can adapt the script to try multiple glucose/O2 bounds or to produce a short report file.
+
+Summary
+- I cannot execute the model here, so I cannot state whether YLR304C is essential under the specified conditions.
+- I provided a ready-to-run COBRApy script that implements your objective and your essentiality decision rules (absolute <1e-6 and relative <10% of WT).
+- Run the script against ./downloads/iND750.mat and paste the WT and KO objective values here and I will give a definitive essential/non‑essential call plus mechanistic interpretation.

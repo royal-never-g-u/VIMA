@@ -1,0 +1,144 @@
+# Experimental Plan Checklist (filled)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Constraint-Based Analysis
+
+- User-provided objective:
+  - Perform constraint-based analysis on iAF1260 for E. coli K‑12 MG1655.
+  - Compare effects of oxygen availability constraints (baseline vs oxygen-limited) on flux distribution and biomass objective.
+  - Expected result type: constraint_effect
+
+- Interpretation / plan for this category:
+  - Use FBA to maximize the biomass objective (Ec_biomass_iAF1260_core_59p81M) under two oxygen uptake constraints (baseline and test).
+  - Compute and report:
+    - Growth rate (objective value) at each condition.
+    - Flux vectors for each condition.
+    - Delta in objective value (absolute and percent).
+    - Per-reaction flux changes and a ranked list of reactions most affected by oxygen limitation.
+    - Biological interpretation: shifts between respiratory and fermentative pathways, changes in ATP production, secretion fluxes.
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K‑12 MG1655 (user-supplied)
+
+- Chosen model(s):
+  - iAF1260 (confirmed valid model name in supported list)
+
+- User-supplied model details:
+  - Biomass reaction (objective): Ec_biomass_iAF1260_core_59p81M
+
+- Model availability check:
+  - iAF1260 is available in the internal valid models list.
+  - Please confirm that your local model file contains the specified biomass reaction ID.
+
+- Advantages of iAF1260 for this task:
+  - iAF1260 is a well-curated genome-scale metabolic reconstruction for E. coli K‑12 that includes comprehensive central carbon metabolism, oxidative phosphorylation, and byproduct secretion pathways — all critical to analyzing oxygen limitation effects.
+  - Widely used benchmark model; compatible with COBRA tools and many example scripts.
+  - Contains reactions and GPRs enabling further gene knockout or essentiality analyses if needed.
+
+- If model file or biomass ID differs:
+  - If your file uses a different biomass ID or if you do not have the exact iAF1260 reaction name, the plan will include a short check step to locate the correct biomass reaction in the model.
+
+## Section 3: Parameter Configuration (Optional — filled from user)
+
+- Growth medium: minimal (user-provided)
+  - Translate to model: Minimal medium composition should be the model default minimal medium (e.g., minimal salts + specified carbon source). If you want a specific list (NH4, PO4, SO4, essential ions), state it and I will include explicit exchange bounds.
+
+- Carbon source: glucose
+  - EX_glc uptake constraint provided:
+    - EX_glc lower bound = -10.0 mmol/gDW/hr
+    - EX_glc upper bound = 0 (default for uptake)
+
+- Oxygen availability: oxygen-limited
+  - EX_o2 uptake constraint provided:
+    - EX_o2 lower bound = -5.0 mmol/gDW/hr (test)
+    - EX_o2 upper bound = 0
+  - Baseline oxygen uptake specified:
+    - baseline_oxygen_uptake = 20.0 mmol/gDW/hr (to be applied as EX_o2 lower bound = -20 for baseline runs)
+
+- Temperature: 37°C (not typically used in standard FBA; noted for provenance)
+
+- Maintenance and other model parameters:
+  - GAM / NGAM: Not specified by user — will use model default values unless you request overrides.
+  - Reaction bounds: default bounds retained except as explicitly set (EX_glc, EX_o2).
+
+- Specific bounds (explicit list to apply in analysis):
+  - Set EX_glc: lower = -10.0, upper = 0
+  - Set EX_o2 baseline run: lower = -20.0, upper = 0
+  - Set EX_o2 test run: lower = -5.0, upper = 0
+
+## Section 4: The Experimental Algorithms (Optional — partially specified)
+
+- Primary algorithm (user-specified): FBA (Flux Balance Analysis), objective: maximize Ec_biomass_iAF1260_core_59p81M
+
+- Additional optional algorithms to consider (please confirm if desired):
+  - Flux Variability Analysis (FVA) at each oxygen condition to determine permissible flux ranges per reaction while keeping biomass near optimal.
+  - Flux sampling to capture feasible flux distributions under each constraint set.
+  - Reaction/gene knockout analysis to identify condition-specific essential genes.
+  - Sensitivity/sweep analysis: vary EX_o2 from 0 to -20 in increments and compute growth curve (growth vs oxygen uptake).
+
+- Recommended default complementary analyses:
+  - FVA for reactions showing large flux differences (to check robustness).
+  - Rank top N reactions by absolute flux change between baseline and test (N = 20 by default).
+
+- Solver / software:
+  - Not yet specified by user. Recommended: COBRApy (Python) + glpk or gurobi if available.
+  - Please confirm preferred environment.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report sections and their corresponding code outputs:
+  1. Summary of model and conditions
+     - Source: model metadata and applied bounds
+  2. Growth rates
+     - Source: objective.value from FBA runs (baseline and test)
+     - Report: absolute growth rates and percent change
+  3. Flux distributions
+     - Source: model.solution.x (flux vector) from FBA runs
+     - Report: top active reactions, pathways, and CSV export of full flux vectors
+  4. Constraint effect metrics (user requested)
+     - Source: compute per-reaction delta = flux_baseline - flux_test
+     - Report:
+       - Absolute delta and percent change
+       - Top reactions increasing or decreasing under O2 limitation
+       - Summary metrics: number of reactions changing > threshold
+  5. Pathway-level interpretation
+     - Source: sum of fluxes over sets of reactions for pathways (e.g., TCA cycle, oxidative phosphorylation, fermentative pathways)
+     - Report: qualitative interpretation of metabolic shifts (e.g., reduced TCA flux, increased acetate secretion)
+  6. FVA / robustness (if requested)
+     - Source: FVA min/max per reaction under same biomass objective constraint
+     - Report: reactions with narrow ranges (rigid) vs wide ranges (flexible)
+  7. Plots and CSV outputs
+     - Growth vs EX_o2 sweep (if requested)
+     - Heatmap or bar chart of top flux changes
+     - Exported CSV files: baseline_fluxes.csv, test_fluxes.csv, flux_deltas.csv
+
+## Planned stepwise protocol (executable plan you can run locally)
+1. Load iAF1260 model (SBML or MAT).
+2. Confirm presence of biomass reaction Ec_biomass_iAF1260_core_59p81M. If missing, locate biomass reaction and update objective accordingly.
+3. Set minimal medium exchange bounds to model defaults; set glucose and O2 uptake bounds:
+   - EX_glc.lower = -10.0, EX_glc.upper = 0
+   - For baseline: EX_o2.lower = -20.0, EX_o2.upper = 0; run FBA -> record biomass_baseline and flux_baseline
+   - For test: EX_o2.lower = -5.0, EX_o2.upper = 0; run FBA -> record biomass_test and flux_test
+4. Compute constraint_effect metrics:
+   - delta_biomass = biomass_baseline - biomass_test (absolute) and percent change = delta/biomass_baseline*100
+   - per_reaction_delta = flux_baseline[r] - flux_test[r] for all r
+   - Rank reactions by abs(per_reaction_delta); report top N (default N=20)
+   - Identify pathway-level aggregated flux changes (TCA, oxidative phosphorylation, fermentation products — acetate, ethanol, lactate, formate)
+5. Optional: run FVA at both conditions for reactions of interest to assess variability.
+6. Save results: CSVs for each flux vector, flux delta, and summary JSON with objective values and key metrics. Generate plots if requested.
+
+## Default significance thresholds (recommendations)
+- Absolute flux change: > 1.0 mmol/gDW/hr
+- Relative change: > 10% vs baseline
+- Reactions meeting either criterion flagged as significantly affected
+
+## Notes and caveats
+- Temperature is recorded for provenance but standard FBA does not directly use temperature.
+- If you require enzyme-constrained modeling or thermodynamic constraints, that is outside the current plan and would require additional model resources and data.
+- I cannot execute the model runs from here. I will produce ready-to-run code (COBRApy) and a clear interpretation guide. If you want me to run analyses, please run the provided scripts locally and paste results; I will then interpret them and update the checklist with numeric results.
+
+--- End of checklist ---
+
+Next steps: Reply with your answers to the confirmation questions (1–6) above or ask me to proceed with defaults. Once you confirm, I will produce the runnable COBRApy script, exact commands, example outputs format, and an interpretation template you can use to present results.

@@ -1,0 +1,41 @@
+Short answer
+- Predicted phenotype: growth — the iAF1260 model can produce biomass with D-ribose as the sole carbon source under aerobic minimal conditions.
+- Viability threshold: predicted growth rate is expected to be > 0.01 h⁻¹ (i.e. viable). (Exact numeric growth rate requires running FBA on the model file.)
+
+Rationale and pathway reasoning
+- D-ribose can be taken up by E. coli via the rbs transport system and phosphorylated by ribokinase (rbsK) to ribose-5-phosphate, which feeds into the pentose phosphate pathway (PPP).
+- The PPP provides precursors (sugars, NADPH) and links to glycolysis/TCA for energy and reducing power.
+- Under aerobic conditions, the respiratory chain can oxidize reducing equivalents to generate ATP efficiently, enabling biomass formation.
+- iAF1260 contains the standard ribose uptake/kinase and PPP reactions for E. coli K‑12 MG1655, so the network has the necessary stoichiometric routes to synthesize biomass precursors from D‑ribose.
+
+Important caveats
+- If the specific exchange reaction name in the loaded model differs from "EX_rib_D(e)" or the rbs transport or rbsK reactions are absent/blocked in a particular model variant, growth may not be predicted. In some curated variants or core models these reactions can be absent or constrained.
+- The exact growth rate depends on uptake bounds used for D‑ribose and other allowed ions (NH4, Pi, SO4, trace ions) in the minimal medium, and on objective scaling. Typical experimental growth rates on ribose are lower than on glucose but well above 0.01 h⁻¹.
+- To be definitive, run FBA on the provided iAF1260.mat and inspect the returned biomass flux.
+
+Reproducible procedure (CobraPy-style) to get the numerical result
+1. Load model:
+   model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set objective:
+   model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+3. Close all non-essential carbon exchange reactions (optional helper):
+   for rxn in model.exchanges:
+       rxn.lower_bound = 0.0
+4. Allow D-ribose uptake (unlimited or a chosen rate):
+   model.reactions.get_by_id('EX_rib_D(e)').lower_bound = -1000.0
+5. Allow oxygen uptake for aerobic:
+   model.reactions.get_by_id('EX_o2(e)').lower_bound = -1000.0
+6. Ensure minimal medium inorganics are allowed (example bounds):
+   for id in ['EX_nh4(e)','EX_pi(e)','EX_so4(e)','EX_k(e)','EX_na1(e)','EX_h(e)','EX_h2o(e)','EX_co2(e)']:
+       model.reactions.get_by_id(id).lower_bound = -1000.0
+7. Optimize:
+   solution = model.optimize()
+   growth_rate = solution.objective_value
+8. Compare:
+   if growth_rate >= 0.01:
+       print('Viable growth predicted, growth rate =', growth_rate)
+   else:
+       print('No viable growth (growth rate =', growth_rate, ')')
+
+Conclusion
+- Based on pathway presence in iAF1260 and standard aerobic minimal-medium assumptions, the model should be able to grow on D‑ribose as sole carbon source and exceed the 0.01 h⁻¹ threshold. Run the quick CobraPy steps above on ./downloads/iAF1260.mat to obtain the exact predicted growth rate.

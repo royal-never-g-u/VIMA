@@ -1,0 +1,61 @@
+Short answer / summary
+- Under aerobic, glucose-minimal, biomass-maximizing FBA on the iAF1260 E. coli model, I expect central carbon flux to be distributed primarily through glycolysis to pyruvate, with the TCA cycle and oxidative phosphorylation carrying substantial flux for ATP generation.  
+- The Pentose Phosphate Pathway (PPP) will be active but typically carries a modest fraction of the carbon flux: its oxidative branch (G6PDH → PGL → GND) is primarily used to supply NADPH for biosynthesis, while the non-oxidative branch (RPI/RPE, TKT/TALA) shuttles sugar-phosphate carbon between PPP and glycolysis.  
+- Quantitatively, oxidative-PPP flux is commonly a small fraction of the glucose uptake flux (order of 10–30% of G6P flux) when isocitrate dehydrogenase and the membrane transhydrogenase also supply NADPH; exact numbers require running FBA on the model with specified uptake bounds.
+
+Pathway specification (reactions to track)
+- Canonical PPP reactions in iAF1260 / BiGG identifiers to include in the pathway activity sum:
+  - G6PDH / zwf (glucose-6-phosphate dehydrogenase)
+  - PGL / pgl (6-phosphogluconolactonase)
+  - GND / gnd (6-phosphogluconate dehydrogenase)
+  - RPI / rpi (ribose-5-phosphate isomerase)
+  - RPE / rpe (ribulose-5-phosphate epimerase)
+  - TKT1, TKT2 / tktA,tktB (transketolases)
+  - TALA / talA/talB (transaldolase)
+(Use the exact reaction IDs present in the loaded iAF1260 model; there are often isoenzymes/duplicate IDs—include all PPP-related reactions.)
+
+Recommended pathway activity metrics (what I would compute)
+1. PPP total activity: Sum(|flux|) over PPP reactions (absolute flux sum).  
+2. PPP normalized activity: PPP_total / |v(EX_glc__D_e)| (PPP per unit glucose uptake) or PPP_total per-carbon normalized.  
+3. Oxidative-PPP NADPH production rate: sum of fluxes of NADPH-producing steps (G6PDH and GND net NADPH produced per reaction).  
+4. Fractional contribution to NADPH demand: NADPH_from_PPP / total_NADPH_required_by_biomass_and_biosynthesis (estimate by summing stoichiometric NADPH consumers in biomass and active biosynthetic reactions).  
+5. Comparative pathway totals: Sum(|flux|) for Glycolysis, TCA cycle, and OxPhos to rank pathway activity.  
+6. Optional: FVA (flux variability) for PPP reactions to assess flexibility and alternative routes for NADPH.
+
+Expected qualitative flux distribution and interpretation
+- Glycolysis (upper + lower EMP) typically carries the largest carbon flux towards pyruvate and biosynthesis precursors when maximizing biomass on glucose.  
+- TCA cycle flux is significant aerobically to generate reducing equivalents (NADH, FADH2) feeding oxidative phosphorylation.  
+- Oxidative phosphorylation (NADH oxidation, ATP synthase) will be high under aerobic conditions to satisfy ATP demand for growth.  
+- Oxidative PPP (zwf → pgl → gnd) provides NADPH; its flux magnitude is set to meet NADPH demand not fulfilled by other sources (notably isocitrate dehydrogenase (icd/IDH) and transhydrogenase pntAB). If ICD and pntAB produce sufficient NADPH, PPP oxidative flux will be low; if those are constrained, PPP flux rises.  
+- Non-oxidative PPP reactions (RPI/RPE, TKT/TALA) often operate near equilibrium and participate in carbon rearrangement; they can show significant bidirectional flux (net small) depending on demands for ribose-5-phosphate versus glycolytic intermediates.
+
+Typical scenarios and specific predictions
+- Default aerobic glucose minimal, biomass-maximizing:
+  - PPP oxidative branch: modest flux (often ~5–30% of incoming G6P) — enough to cover NADPH needs not met elsewhere.  
+  - Non-oxidative branch: active to supply ribose-5-phosphate and to recycle excess pentose phosphates back to glycolysis.  
+  - If biomass requires high NADPH (high anabolic demand), oxidative PPP flux increases.  
+- If zwf (G6PDH) is knocked out:
+  - Growth may decrease if alternative NADPH sources cannot fully compensate; pntAB and ICD may partially rescue NADPH supply.  
+  - Flux will route more carbon through glycolysis + TCA; overall PPP non-oxidative flux will drop or be redirected.  
+- If transhydrogenase pntAB is essential for converting NADH→NADPH in the given condition, its deletion will increase oxidative-PPP flux to supply NADPH (or cause growth drop if insufficient).
+
+Suggested analysis workflow (what I would run and compute)
+1. Load iAF1260 and set minimal glucose aerobic medium (open inorganic exchanges, allow EX_glc__D_e uptake, set O2 exchange to aerobic value). Confirm biomass objective is Ec_biomass_iAF1260_core_59p81M or use model default.  
+2. Optimize FBA (maximize biomass). Record growth rate and full flux vector.  
+3. Compute PPP_total = sum(|v|) for PPP reaction set and normalize by |v(EX_glc__D_e)|. Compute NADPH_from_PPP = v(G6PDH)*1 + v(GND)*1 (pay attention to stoichiometric NADP/NADPH directions).  
+4. Compute pathway totals for Glycolysis, TCA, OxPhos similarly and rank them.  
+5. Optionally run FVA on PPP reactions (e.g., 90% of optimum) to get ranges and assess alternative flux distributions.  
+6. Optional knockouts: single deletions of zwf, gnd, tkt/tala, pntAB, icd to see effect on growth and PPP flux.
+
+What final results look like (example interpretation; numbers require a run)
+- A concise output table: growth rate (1/hr), glucose uptake (mmol/gDW/hr), PPP_total (mmol/gDW/hr), PPP_normalized (% of glucose), NADPH_from_PPP (mmol/gDW/hr), fraction_NADPH_from_PPP (%) and pathway ranks (Glycolysis > TCA ≈ OxPhos > PPP).  
+- If PPP_normalized is low (<~10–15%), that indicates most NADPH is supplied by other sources (ICD, pntAB). If high (>~20–30%), oxidative PPP is a major NADPH source under that condition.  
+- FVA will show whether PPP fluxes are rigid (narrow ranges → essential role) or flexible (wide ranges → multiple NADPH sources).
+
+Limitations and assumptions
+- These are reasoned expectations; precise numeric fluxes depend on the exact uptake bounds (glucose and O2 rates), biomass reaction stoichiometry, model defaults for maintenance ATP, and which exchange reactions are open.  
+- The iAF1260 model contains isoenzymes and multiple reaction IDs—ensure you include all PPP-related reactions present in the model for summation.
+
+Next steps (I can do this if you want me to run the model)
+- Confirm whether you want me to (a) run the FBA on your provided ./downloads/iAF1260.mat with default suggested uptake bounds (or provide custom EX_glc__D_e and EX_o2_e), (b) use the specified biomass reaction Ec_biomass_iAF1260_core_59p81M if present, and (c) include optional analyses (FVA, NADPH accounting, single-knockout screen).  
+- If you confirm, I will run the model and return: growth rate, full flux vector, PPP activity metrics (absolute + normalized), NADPH budget breakdown, pathway rankings, and optional FVA/knockout results with interpretation.

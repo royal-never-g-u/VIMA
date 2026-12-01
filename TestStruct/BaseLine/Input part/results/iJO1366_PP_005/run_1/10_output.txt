@@ -1,0 +1,58 @@
+Short answer — predicted phenotype: No growth (the iJO1366 model is unlikely to support growth on 2',3'-cAMP as the sole carbon source under aerobic minimal conditions).
+
+Reasoning (logical steps)
+- For the model to grow on 2',3'-cAMP (2',3'-cyclic AMP) as the sole carbon source you need two things present in the model:
+  1. An exchange/transport reaction allowing 23camp[e] uptake (e.g., EX_23camp_e or a transport reaction + EX_23camp_e).
+  2. Internal metabolic reactions that convert 2',3'-cAMP into central carbon metabolites (e.g., ribose/adenosine → ribose-1-phosphate → pentose phosphate pathway or other routes feeding biomass precursors).
+- iJO1366 is a well-curated E. coli model but it typically does not include uptake and catabolic pathways for many uncommon, specialized metabolites unless explicitly curated. 2',3'-cAMP is a relatively uncommon extracellular carbon source; transporters and a specific 2',3'-cyclic nucleotide phosphodiesterase / salvage route are not standard core reactions.
+- If the model lacks an exchange for EX_23camp_e or lacks downstream catabolic steps, no carbon will enter central metabolism, so biomass objective cannot be produced → no growth.
+- Even if an exchange exists, unless the model contains a defined path from 2',3'-cAMP to biomass precursors the FBA optimum will be zero biomass flux.
+
+How to confirm (what to check / run in iJO1366)
+1. Check whether an exchange/transport exists:
+   - Search model.reactions for "23camp" or "23camp" in reaction IDs/stoichiometry.
+2. If an exchange exists, inspect connected intracellular reactions to see whether 2',3'-cAMP is converted to adenosine/AMP/ribose intermediates.
+3. Run FBA with biomass objective BIOMASS_Ec_iJO1366_core_53p95M after:
+   - Allowing uptake on EX_23camp_e (set lower_bound negative to permit import).
+   - Setting oxygen uptake to an aerobic value (allow O2 import).
+   - Closing other organic carbon sources (lower_bound = 0) so 23camp is sole carbon source.
+4. Interpret biomass flux:
+   - Common decision rule: biomass flux > 0.01 h^-1 = growth; flux ≲ 1e-6 = effectively zero (no growth).
+
+Compact example COBRApy checks / run (runnable on your machine)
+- This script also checks for presence of relevant reactions and reports the outcome.
+
+from cobra.io import load_matlab_model
+model = load_matlab_model('./downloads/iJO1366.mat')
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# find candidate exchange/transport for 23camp
+candidates = [rxn for rxn in model.reactions if '23camp' in rxn.id.lower() or '23camp' in rxn.name.lower()]
+print('23camp-related reactions:', [r.id for r in candidates])
+
+# If EX_23camp_e exists, enable uptake; otherwise report absent
+if 'EX_23camp_e' in model.reactions:
+    model.reactions.EX_23camp_e.lower_bound = -10.0  # allow uptake (adjust if you prefer)
+else:
+    print('EX_23camp_e not found in model — uptake absent')
+
+# enable O2 uptake (aerobic)
+if 'EX_o2_e' in model.reactions:
+    model.reactions.EX_o2_e.lower_bound = -20.0
+# close other organic carbon sources (optional)
+for rxn in model.exchanges:
+    if rxn.id not in ['EX_23camp_e','EX_o2_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e','EX_h_e']:
+        rxn.lower_bound = 0.0
+
+sol = model.optimize()
+print('Biomass flux:', sol.objective_value)
+print('Growth? ', 'Yes' if sol.objective_value > 0.01 else 'No')
+
+Interpretation mapping back to the experiment
+- If the script returns biomass flux ≤ ~1e-6 or < 0.01 h^-1, classify as "no growth" on 23camp[e] in minimal aerobic medium.
+- If it returns biomass flux significantly > 0.01 h^-1, classify as "growth" (this would indicate iJO1366 contains uptake + catabolism for 2',3'-cAMP).
+
+Offer
+- I predict "no growth" given typical contents of iJO1366 and the biochemical rarity of 2',3'-cAMP catabolism. If you want, I can:
+  - Provide a ready-to-run notebook/script tuned to your preferred uptake bounds and growth threshold, or
+  - Interpret the exact numeric FBA outcome if you run the short script above and paste the biomass flux (and any messages about missing reactions).

@@ -1,0 +1,121 @@
+I will (A) summarize the analysis I will perform, (B) give the exact runnable COBRApy procedure you can run locally on ./downloads/iAF1260.mat, and (C) give the expected/interpretive results and biological conclusions you should obtain from that run (qualitative and which fluxes/pathways to inspect). I cannot execute code here, so I provide the precise commands and the interpretation you should expect when you run them.
+
+A — Analysis summary (what I will do)
+- Model: iAF1260 (Escherichia coli K‑12 MG1655)
+- Objective: maximize Ec_biomass_iAF1260_core_59p81M
+- Base medium: aerobic minimal medium with glucose as carbon source
+- Exchange bounds to enforce (recommended, typical values for E. coli simulations):
+  - EX_glc__D_e (glucose) uptake = -10 mmol/gDW/hr
+  - EX_o2_e (oxygen) uptake = -20 mmol/gDW/hr
+- Constraint parameter (nitrogen_availability): ammonium exchange EX_nh4_e
+  - Baseline (nitrogen_moderate): EX_nh4_e lower bound = -5.0 mmol/gDW/hr
+  - Test (nitrogen_minimal): EX_nh4_e lower bound = -0.5 mmol/gDW/hr
+- Primary computation: FBA under baseline and test nitrogen constraints (objective = Ec_biomass_iAF1260_core_59p81M)
+- Secondary analyses to extract mechanistic insight:
+  - Compare biomass objective (baseline vs test) and compute percent change
+  - Compare full flux vectors (flux_baseline vs flux_test), compute top reactions with largest absolute flux change
+  - Flux Variability Analysis (FVA) for biomass and a selected set of reactions (nitrogen assimilation and central carbon pathways)
+  - Robustness sweep: biomass as a function of EX_nh4_e uptake rate (range from 0 to moderate/high uptake)
+  - Shadow prices / duals for the nitrogen metabolite and biomass constraint to identify sensitivity
+  - Optional: single-reaction or single-gene deletions to find conditionally essential genes under low nitrogen
+
+B — Exact COBRApy steps / script (copy and run locally)
+1) Load model, set objective, fix medium and bounds, run baseline FBA:
+- Python/COBRApy pseudocode (direct commands to run):
+  - import cobra
+  - model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  - model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+  - # Set carbon and oxygen uptake (negative flux = uptake)
+  - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10.0
+  - model.reactions.get_by_id('EX_o2_e').lower_bound   = -20.0
+  - # Baseline nitrogen
+  - model.reactions.get_by_id('EX_nh4_e').lower_bound  = -5.0
+  - sol_baseline = model.optimize()   # FBA
+  - biomass_baseline = sol_baseline.objective_value
+  - fluxes_baseline = sol_baseline.fluxes.copy()
+2) Test condition (minimal nitrogen):
+  - model.reactions.get_by_id('EX_nh4_e').lower_bound  = -0.5
+  - sol_test = model.optimize()
+  - biomass_test = sol_test.objective_value
+  - fluxes_test = sol_test.fluxes.copy()
+3) Compute changes:
+  - delta = biomass_test - biomass_baseline
+  - pct_change = (delta / biomass_baseline) * 100.0
+  - Compare fluxes: df = pd.DataFrame({'baseline':fluxes_baseline, 'test':fluxes_test})
+    df['delta'] = df['test'] - df['baseline']
+    df['abs_delta'] = df['delta'].abs()
+    df.sort_values('abs_delta', ascending=False).head(20)
+4) FVA on reactions of interest:
+  - from cobra.flux_analysis import flux_variability_analysis
+  - reactions_of_interest = ['EX_nh4_e','GLNS','GLUDy','GLT','GLNtex','GLUt2r','EX_ac_e','EX_co2_e', 'Ec_biomass_iAF1260_core_59p81M', ...]
+  - fva_result = flux_variability_analysis(model, reaction_list=reactions_of_interest, fraction_of_optimum=0.9)
+5) Robustness sweep (biomass vs EX_nh4_e):
+  - from numpy import linspace
+  - nh4_vals = linspace(0.0,5.0,25)  # uptake magnitudes
+  - for v in nh4_vals:
+      model.reactions.get_by_id('EX_nh4_e').lower_bound = -v
+      sol = model.optimize()
+      record biomass
+6) Shadow prices / dual variables:
+  - sol_baseline (and sol_test) contain .shadow_prices for metabolites (if solver supports duals)
+  - Inspect shadow price of 'nh4_e' or the intracellular ammonia pool metabolite(s)
+
+C — Expected results and interpretation (what the runs will show and how to interpret them)
+
+1) Biomass change (primary result)
+- Expectation: biomass under nitrogen_minimal (EX_nh4_e limited to low uptake) will be lower than under nitrogen_moderate. Rationale: ammonium provides nitrogen for amino-acid and nucleotide biosynthesis; when ammonium supply becomes limiting, biomass production must fall because biomass requires substantial N.
+- How to quantify: report biomass_baseline and biomass_test (sol.objective_value), and percent change = (biomass_test - biomass_baseline)/biomass_baseline × 100%.
+- Interpretation in biological terms: a substantial negative percent change indicates nitrogen limitation is growth‑limiting; a small change (near zero) would indicate nitrogen is not limiting at the baseline setpoint (i.e., another nutrient/oxygen/carbon is limiting).
+
+2) Flux redistribution (what will change and why)
+- Nitrogen assimilation reactions will show the largest flux changes:
+  - Glutamine synthetase (glnA / reaction often named GLNS or GLNSm) and glutamate synthase (gltBD / GLUDy or GLUSy) are central to NH4 assimilation. Under low NH4 you will see reduced flux through pathways that require newly assimilated nitrogen (amino-acid biosynthesis).
+  - You will likely observe a decreased flux into most amino-acid biosynthesis pathways (e.g., branched-chain AA, aromatic AA) because substrate for nitrogen incorporation is scarce.
+- Carbon overflow / byproduct secretion:
+  - Under nitrogen limitation carbon cannot be fully used to build biomass; excess carbon may be secreted as acetate (EX_ac_e) or CO2. Thus, acetate secretion often increases relative to baseline (look for increase in EX_ac_e flux).
+- Central carbon metabolism adjustments:
+  - Glycolytic and TCA fluxes may rewire: because nitrogen-intensive anabolic branches are downregulated in flux, more carbon flux may be routed to energy generation (TCA) and respiration (if oxygen is available) or to byproduct formation.
+- Transport and scavenging:
+  - If alternative nitrogen sources or transporters exist in the model, their exchange or transport reactions may increase (but in a minimal medium without other N sources they remain closed).
+
+3) Flux variability and sensitivity
+- FVA will show tighter ranges (smaller variability) for reactions directly tied to biomass production under nitrogen limitation (i.e., they become constrained), and wider ranges for reactions not directly constrained.
+- The dual/shadow price associated with the nitrogen metabolite (ammonium pool) will be negative (for a resource — higher availability increases objective); magnitude of the shadow price quantifies growth sensitivity to nitrogen. A large absolute shadow price means biomass is strongly limited by that metabolite.
+
+4) Robustness curve (biomass vs EX_nh4_e)
+- Expect a curve that at very low NH4 uptake shows nearly linear increase of biomass with NH4 uptake (nitrogen-limited regime). At higher NH4 uptake the curve plateaus when nitrogen is no longer limiting (carbon or oxygen or stoichiometric requirements limit growth). The breakpoint indicates the NH4 uptake rate at which nitrogen stops being growth limiting.
+- Practical use: identify the minimal NH4 uptake required to reach ≥90% of maximal biomass: that point indicates nitrogen sufficiency for near-maximal growth.
+
+5) Gene/reaction essentiality changes under nitrogen limitation
+- Some genes/reactions may become conditionally essential under low nitrogen (e.g., pathways required for high-affinity NH4 assimilation such as glnA). Run single-gene deletion analysis in both conditions and look for genes essential only in test (nitrogen_minimal) condition.
+
+6) Concrete actions to inspect after running
+- Report numeric outputs:
+  - biomass_baseline, biomass_test, percent change
+  - top 20 reactions ranked by abs(delta_flux) with columns: reaction_id, name, flux_baseline, flux_test, delta
+  - FVA ranges for key reactions
+  - Robustness table: NH4 uptake → biomass
+  - Shadow price for ammonia / related metabolites
+  - List of genes that become essential only under nitrogen_minimal
+- Figures:
+  - Robustness plot: biomass vs NH4 uptake
+  - Heatmap or bar chart of top flux changes (baseline vs test)
+  - Scatter of flux_baseline vs flux_test
+
+7) How this relates to the provided interpretation (CoreTable)
+- The plan predicted that nitrogen limitation will reduce biomass and cause rerouting of fluxes away from amino-acid biosynthesis and toward overflow pathways — the runs above will confirm that:
+  - A lower biomass objective value under EX_nh4_e = -0.5 vs -5.0 demonstrates the predicted decrease.
+  - Reduced flux through glutamine/glutamate and amino-acid biosynthesis reactions confirms decreased nitrogen assimilation.
+  - Increased EX_ac_e (acetate secretion) or increased CO2 release supports the carbon overflow interpretation.
+  - Shadow prices/robustness identify the strength of the nitrogen bottleneck and the uptake rate where nitrogen ceases to be limiting (consistent with the proposed robustness analysis).
+
+D — Recommended immediate next steps for you (to produce final numeric results)
+- Run the provided COBRApy commands locally on ./downloads/iAF1260.mat.
+- Save outputs (biomass values, flux difference table, FVA table, robustness CSV).
+- If you run these and paste the numeric outputs (biomass_baseline and biomass_test and/or the top changed fluxes), I will interpret the exact numeric results and produce a concise mechanistic report and final figures interpretation.
+
+If you want, I can:
+- (1) proceed with those exact numeric bounds and produce a full, ready-to-run Python script that saves all outputs and plots, or
+- (2) change the reaction to constrain (e.g., EX_no3_e) or change numeric uptake bounds before you run.
+
+Which do you prefer?

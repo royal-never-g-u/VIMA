@@ -1,0 +1,96 @@
+Part 1 — User-facing dialogue (questions / confirmation)
+
+Hello — I will prepare a detailed experimental plan (gene-knockout FBA) for the Gene Knockout Analysis you requested. I’ve started filling the checklist with the information you provided. Before I finalize the plan and provide exact steps you (or your compute pipeline) should run, I need a couple of quick confirmations to avoid incorrect assumptions:
+
+1. Model identifiers and gene IDs
+   - You requested iAF1260 for Escherichia coli K-12 MG1655. Confirmed — iAF1260 is available and appropriate.
+   - Please confirm that the model’s gene identifiers in your iAF1260 file use the locus-tag format (e.g., b0734). In other words, does the model use "b0734" as a gene ID? If your model uses a different gene naming scheme (e.g., gene names like cydB or other IDs), tell me the mapping. This matters because knockouts are applied via gene IDs or their GPR rules.
+
+2. Reaction mapping for the knockout
+   - You specified affected_reactions = ['CYTBDpp']. Do you want me to:
+     a) Constrain exactly CYTBDpp to 0 flux (only that reaction), or
+     b) Constrain every reaction whose GPR rule includes b0734 to 0 flux (i.e., automatically identify all reactions associated with b0734 and set them to zero)?
+   - Your note said “method: reactions associated with knocked out gene are constrained to zero flux.” If you want (b), I will plan to find all reactions whose GPR contains b0734 and set their bounds to 0. If you want the stricter (a), I will only set CYTBDpp = 0.
+
+3. GPR boolean logic
+   - Do you want standard knockout semantics for GPRs:
+     * If a reaction's GPR is (geneA OR geneB), then deleting geneA still allows the reaction via geneB (so reaction remains enabled unless all OR partners are deleted).
+     * If a reaction's GPR is (geneA AND geneB), deleting either gene disables the reaction.
+   - I will use standard GPR evaluation unless you instruct otherwise.
+
+4. Default model parameters
+   - You supplied uptake bounds for glucose and oxygen. Do you want any custom non-growth-associated maintenance (NGAM) or growth-associated maintenance (GAM) values, or should I use the defaults encoded in iAF1260? (FBA generally uses the model’s default maintenance constraints unless changed.)
+
+5. Output and reporting
+   - I will report: WT biomass growth rate (mmol/gDW/hr), Δgrowth after knockout, knockout biomass rate, essentiality call based on your threshold (growth < 0.01 1/hr = essential), and list of reactions constrained. Do you want additional outputs (e.g., flux through CYTBDpp in WT, flux variability analysis, list of blocked reactions after knockout, or a simple COBRApy command snippet to run the experiment)?
+
+Please reply with confirmations/choices for 1–5. If you confirm, I will finalize the system checklist and provide a step-by-step experimental plan (including exact FBA steps and the mapping between reported outputs and code outputs).
+
+---SYSTEM CHECKLIST---
+
+# Experimental Plan Checklist (current)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (selected): Identify essential genes; analyze impact of gene knockouts on metabolite synthesis; predict synthetic lethality / gene interactions
+- Typical Outputs expected: Essential gene list (for this run: single gene b0734), growth impact score (WT vs knockout growth rates), alternative pathway identification (if requested)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Organism: Escherichia coli K-12 MG1655
+- Model selected: iAF1260 (validated — present in allowed model list)
+- User-provided rationale: E. coli model for K-12 MG1655 (user-specified)
+- Advantages of iAF1260 (notes):
+  - Well-curated, widely used genome-scale model of E. coli
+  - Rich GPR annotations enabling gene-to-reaction mapping for knockout simulations
+  - Suitable for gene essentiality and FBA-based analyses
+  - Compatible with common toolboxes (COBRApy, COBRA Toolbox for MATLAB)
+
+Section 3: Parameter Configuration (Optional) — provided by user
+- Medium type: minimal
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Temperature: 37°C (note: FBA does not use temperature directly; record for metadata)
+- Uptake constraints (model exchange reaction bounds):
+  - EX_glc_e: lower bound = -10.0 mmol/gDW/hr (glucose uptake)
+  - EX_o2_e: lower bound = -20.0 mmol/gDW/hr (oxygen uptake)
+- Biomass objective function: Ec_biomass_iAF1260_core_59p81M (user-specified)
+- Maintenance energies: not specified — default iAF1260 GAM/NGAM will be used unless you request otherwise
+- Essentiality threshold: 0.01 1/hr (growth rate below threshold => gene considered essential)
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA) — user selected
+- Knockout method (user-specified): reactions associated with knocked out gene are constrained to zero flux
+- Gene knockout(s) to test:
+  - gene_knockout: b0734
+- Affected reactions (user-specified): ['CYTBDpp']
+- GPR handling: not yet confirmed by user; default planned behavior is to apply standard Boolean evaluation (OR/AND semantics). If user confirms automatic identification, plan will set bounds to zero for all reactions whose GPR contains b0734.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired final report sections and their corresponding code outputs:
+  1. WT optimization result
+     - Code output: FBA optimization giving objective value (flux through Ec_biomass_iAF1260_core_59p81M)
+     - Report item: WT biomass growth rate (1/hr)
+  2. Knockout optimization result
+     - Code output: FBA after constraints -> objective value (growth rate)
+     - Report item: Knockout biomass growth rate (1/hr)
+  3. Essentiality call
+     - Procedure: If knockout growth < 0.01 1/hr (essentiality_threshold) → call "Essential"; otherwise "Non-essential"
+     - Report item: Essential / Non-essential decision and fold-change (knockout/WT)
+  4. Constrained reactions
+     - Code output: list of reaction IDs whose bounds were set to zero
+     - Report item: list of reactions constrained for the knockout (user gave CYTBDpp; if automatic GPR mapping used, list all mapped reactions)
+  5. Optional diagnostics (if requested)
+     - Code outputs: flux vector, flux variability analysis (FVA) results, shadow prices, blocked reactions list
+     - Report items: flux through CYTBDpp (WT), alternate reactions that carry flux post-knockout, brief interpretation
+
+Notes, assumptions, and next steps (to confirm)
+- I will assume model gene IDs use the locus-tag "b0734". Please confirm or provide mapping if different.
+- I will assume you want standard GPR semantics and that all reactions associated with b0734 should be constrained unless you explicitly request only CYTBDpp be constrained.
+- FBA does not use temperature — 37°C will be recorded in metadata only.
+- If you confirm the above points, I will produce:
+  - A step-by-step computational plan (detailed commands/steps for COBRApy or similar),
+  - The exact outputs to collect and how to interpret them (essential vs non-essential),
+  - A brief troubleshooting section (what to check if the model fails to solve or if the GPR mapping is ambiguous).
+
+Please reply confirming items 1–5 from the dialogue above (gene ID format, whether to constrain only CYTBDpp or all reactions mapped to b0734, GPR knockout semantics, maintenance parameter choice, additional outputs you want). Once you confirm, I will finalize the experimental plan and give runnable steps.

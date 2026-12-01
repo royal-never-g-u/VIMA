@@ -1,0 +1,66 @@
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Task category (preliminary): Flux Balance Analysis (FBA)
+- Core Purpose: Analyze flux distribution in a metabolic network under steady-state conditions
+- Provided objective: maximize biomass production
+- User-specified Objective function: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+- Confirmation required from user: Please confirm FBA classification and objective reaction IDs.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model requested: iND750 (Saccharomyces cerevisiae S288C)
+- Model availability: Confirmed in Valid Models list (iND750 is valid).
+- Model file path provided by user: ./downloads/iND750.mat (user indicated available)
+- Advantages of using iND750 (recommended text):
+  * Curated genome-scale reconstruction for Saccharomyces cerevisiae S288C containing 750 genes and associated metabolic reactions — suitable for phenotype prediction and FBA.
+  * Reconstructions like iND750 include biomass reaction(s) and organism-specific stoichiometry tuned for yeast metabolism and are widely used for metabolic engineering and growth phenotype simulations.
+  * Model likely contains default maintenance parameters (GAM/NGAM) and curated exchange reactions for minimal and rich media simulations.
+- Action items: User confirmation that iND750 is the intended model and that the provided objective reaction IDs exist.
+
+Section 3: Parameter Configuration (Optional — partially filled)
+- Organism: Saccharomyces cerevisiae S288C
+- Carbon source: glucose (user-specified)
+- Oxygen availability: aerobic (user-specified)
+- Medium type: minimal (user-specified)
+- Temperature: 30°C (user-specified; for reporting)
+- Uptake Constraints: Not explicitly provided by user.
+  * Suggested default uptake bounds (please confirm or override):
+    - Glucose exchange (EX_glc__D_e or equivalent): lower bound = -10 mmol/gDW/hr (uptake)
+    - Oxygen exchange (EX_o2_e): lower bound = -20 mmol/gDW/hr (aerobic)
+    - Other essential ions/nutrients: model defaults (allow uptake)
+  * Note: If you want fully unconstrained exchanges, indicate "model defaults".
+- Maintenance (GAM/NGAM): Use model defaults unless user provides specific values.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: FBA (user requested)
+- Suggested software / commands for local execution (COBRApy):
+  1. Load model from .mat:
+     - model = cobra.io.load_matlab_model('./downloads/iND750.mat')
+  2. (Optional) Check reaction IDs:
+     - 'BIOMASS_SC4_bal' and 'BIOMASS_SC4_bal_reverse_bb385' exist? Use: 'BIOMASS_SC4_bal' in model.reactions
+  3. Set exchange bounds (example):
+     - model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  4. Set objective:
+     - model.objective = model.reactions.get_by_id('BIOMASS_SC4_bal') - model.reactions.get_by_id('BIOMASS_SC4_bal_reverse_bb385')
+     (If COBRApy requires an explicit linear combination: model.objective = {rxn1: 1.0, rxn2: -1.0})
+  5. Run FBA:
+     - solution = model.optimize()
+  6. Extract growth rate:
+     - growth_rate = solution.objective_value
+  7. Extract flux distribution:
+     - fluxes = solution.fluxes
+- Notes: Confirm reaction IDs before setting the objective; otherwise use the model’s default biomass reaction ID.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Report content suggested:
+  * Single-line numeric growth_rate (units: 1/hr) — mapped to solution.objective_value
+  * Full flux distribution table — mapped to solution.fluxes (CSV/TSV)
+  * List of active exchange fluxes (uptake/secretion) — filtered from fluxes for exchange reactions
+  * Any infeasibilities or warnings — captured from solution.status
+- Expected output format for growth rate (user requested): growth_rate: <numeric_value>
+  * Example: growth_rate: 0.387 (units 1/hr)
+  * Final numeric value will be provided after you confirm parameter choices and run the code locally (I will provide the exact commands and how to extract).
+
+Status and next steps (required from user)
+- Please answer the clarifying questions in Part 1 so I can finalize parameter choices and produce the precise runnable steps and the finished experimental plan. If you want me to provide an expected numeric growth rate without running code, say so and I will provide an estimate drawn from typical results in literature (less reliable than an actual run).

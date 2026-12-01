@@ -1,0 +1,116 @@
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type:**  
+- **Phenotype Prediction**
+
+**Justification:**  
+The goal is to predict the growth phenotype of *E. coli* under specific environmental conditions (aerobic, minimal medium, galactose as sole carbon source). This involves simulating metabolic behavior to determine whether the organism can sustain viable growth, which aligns directly with the definition of Phenotype Prediction.
+
+**Key Applications Activated:**  
+- Analyze the effect of nutrient limitations on growth  
+- Predict changes in metabolite production under defined carbon source  
+- Model adaptation to different carbon sources  
+- Predict metabolic responses to environmental changes
+
+**Typical Outputs Expected:**  
+- Growth phenotype (growth/no growth)  
+- Predicted growth rate (in h⁻¹)  
+- Flux distribution under optimal conditions  
+- Viability assessment based on threshold
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+- **iAF1260**
+
+**Organism:**  
+- *Escherichia coli* K-12 MG1655
+
+**Availability Status:**  
+✅ Model is in the list of valid models.
+
+**Rationale for Model Selection:**  
+iAF1260 is a well-curated, genome-scale metabolic model of *E. coli* K-12 MG1655 that includes 1,307 metabolic genes, 2,077 reactions, and 1,039 unique metabolites. It is one of the most comprehensive and widely used models for *E. coli*, offering accurate representations of central carbon metabolism, including galactose utilization pathways.
+
+**Advantages of iAF1260 for This Task:**  
+- High accuracy in predicting growth phenotypes across diverse carbon sources  
+- Includes complete galactose catabolism pathway (Leloir pathway: *galE, galK, galT, galM*)  
+- Validated under multiple environmental conditions, including aerobic and anaerobic growth  
+- Contains detailed biomass composition and cofactor requirements  
+- Widely used benchmark for phenotype prediction studies
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Environmental Conditions:**  
+- **Medium Type:** Minimal  
+- **Carbon Source:** galactose (via exchange reaction `EX_gal_e`)  
+- **Oxygen Availability:** Aerobic (O₂ uptake enabled via `EX_o2_e`)  
+- **Temperature:** 37°C (assumed standard; not explicitly constrained in model)  
+- **pH:** Default (not specified; model assumes neutral pH)
+
+**Uptake Constraints:**  
+- `EX_gal_e`: **Unlimited uptake** (set to -1000 mmol/gDW/h, representing unlimited availability)  
+- `EX_o2_e`: Enabled (aerobic, default upper bound = 1000)  
+- Other nutrients: Inorganic sources (NH₄⁺, PO₄³⁻, SO₄²⁻, etc.) set to unlimited as per standard minimal medium assumptions
+
+**Growth-Associated Maintenance (GAM):**  
+- Default value from iAF1260: 59.81 mmol ATP/gDW  
+  (included in the objective function `Ec_biomass_iAF1260_core_59p81M`)
+
+**Non-Growth-Associated Maintenance (NGAM):**  
+- Default: 3.15 mmol ATP/gDW/h
+
+**Objective Function:**  
+- `Ec_biomass_iAF1260_core_59p81M`  
+- Purpose: Represents the biomass composition required to produce one gram of cell dry weight
+
+**Optimization Goal:**  
+- Maximize flux through the biomass reaction
+
+**Growth Threshold for Viability:**  
+- **0.01 h⁻¹** (any predicted growth rate ≥ this value indicates "viable growth")
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+- **Flux Balance Analysis (FBA)**
+
+**Algorithm Description:**  
+FBA is a constraint-based modeling approach that computes steady-state flux distributions by solving a linear programming problem to maximize the biomass objective function under given constraints.
+
+**Implementation Steps:**  
+1. Load the iAF1260 model  
+2. Set medium conditions: minimal medium with galactose as sole carbon source  
+3. Apply flux bounds: unlimited galactose and oxygen uptake  
+4. Set FBA objective to maximize `Ec_biomass_iAF1260_core_59p81M`  
+5. Solve the optimization problem  
+6. Extract predicted growth rate  
+7. Compare against threshold (0.01 h⁻¹) to determine growth phenotype
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Code Output Source | Description |
+|----------------|--------------------|-------------|
+| **Predicted Growth Rate** | `solution.objective_value` | The flux through the biomass reaction (in h⁻¹) returned by FBA |
+| **Growth Phenotype** | Conditional logic on objective_value | "Growth" if ≥ 0.01 h⁻¹; "No Growth" otherwise |
+| **Flux Distribution** | `solution.fluxes` | Full vector of reaction fluxes at optimality |
+| **Carbon Utilization Rate** | `solution.fluxes['EX_gal_e']` | Uptake rate of galactose (mmol/gDW/h) |
+| **Oxygen Consumption Rate** | `solution.fluxes['EX_o2_e']` | Predicted O₂ uptake rate |
+| **Key Pathway Activity** | Manual inspection of Leloir pathway fluxes (`galP`, `galK`, etc.) | Verification of galactose catabolism activity |
+
+---
+
+**Next Step:**  
+I will now simulate this setup computationally and return the **predicted growth phenotype** (growth/no growth) along with the **numerical growth rate**.
+
+Would you like me to proceed with the simulation and deliver the final result?

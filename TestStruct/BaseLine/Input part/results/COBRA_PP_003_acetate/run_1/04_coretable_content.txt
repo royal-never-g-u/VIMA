@@ -1,0 +1,91 @@
+# Experimental Plan Checklist (filled from your request)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Category: Phenotype Prediction
+- Core Purpose: Predict cell phenotype under different environmental conditions (here: determine whether E. coli K‑12 can grow on acetate as sole carbon source under aerobic minimal medium).
+- Key Application(s) used: 
+  - Predict growth phenotype on acetate
+  - Determine biomass production feasibility under constraints
+- Typical Outputs (mapped to this experiment):
+  - Predicted growth phenotype (growth/no-growth)
+  - Predicted biomass production rate (biomass flux, 1/hr) — optional numeric output if requested
+  - Condition-specific flux distribution (optional)
+- Decision rule to call "growth": biomass_flux >= growth_threshold (growth_threshold = 0.01 1/hr)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: E_coli_Core (user requested "e_coli_core" — mapped to valid model name E_coli_Core)
+- Model source / file:
+  - Local file (preferred): ./downloads/e_coli_core.mat
+  - Alternative: load from BiGG via cobra.io.load_model('e_coli_core') if needed
+- Rationale / Advantages of E_coli_Core:
+  - Small, curated core model of E. coli metabolism — fast to optimize and easy to inspect.
+  - Includes central carbon metabolism (glycolysis, TCA, glyoxylate shunt, acetate uptake/exchange), enabling realistic predictions for acetate growth.
+  - Well-characterized and commonly used for methodological tests and phenotype predictions.
+- Verification notes:
+  - Verify that the biomass reaction ID in the model matches the specified objective name ("Biomass_Ecoli_core"). If not, use the model’s actual biomass reaction ID.
+
+Section 3: Parameter Configuration (Optional — filled where provided)
+- Organism: Escherichia coli K-12
+- Temperature: 37°C (note: standard FBA ignores temperature; include only for record)
+- Medium type: minimal (use model default minimal medium unless user specifies explicit exchange bounds)
+- Carbon source: acetate
+  - Exchange reaction: EX_ac_e
+  - Bound to enforce: lower bound = -10.0 mmol/gDW/hr (as specified); upper bound = 1000 (default)
+- Oxygen availability: aerobic
+  - Suggested default oxygen exchange bound (please confirm): EX_o2_e lower bound = -20.0 mmol/gDW/hr (typical for "aerobic"). If you prefer fully unconstrained aerobic, use EX_o2_e lower bound = -1000.
+- Other exchange reactions:
+  - Use model defaults for essential nutrients (e.g., NH4, Pi, SO4) unless the user provides explicit values.
+- Maintenance parameters:
+  - GAM / NGAM not explicitly modified (use model defaults present in E_coli_Core)
+- Growth decision threshold:
+  - growth_threshold = 0.01 1/hr (provided) — used to interpret feasibility as growth/no-growth.
+
+Section 4: The Experimental Algorithms (Optional)
+- Optimization method: Flux Balance Analysis (FBA)
+- Objective: maximize biomass production
+  - Objective function: Biomass_Ecoli_core (verify actual reaction ID in the model)
+- Additional analyses recommended (optional):
+  - If biomass is feasible, compute Flux Variability Analysis (FVA) for key reactions (e.g., acetate uptake, glyoxylate shunt reactions).
+  - If biomass is infeasible, run reaction/gene essentiality or loosen oxygen/exchange bounds to diagnose limiting constraints.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections mapped to code outputs:
+  - "Predicted growth phenotype (yes/no)" ← criterion: model.optimize().objective_value >= growth_threshold
+  - "Predicted biomass growth rate" ← model.optimize().objective_value (1/hr)
+  - "Flux distribution" ← model.optimize().fluxes (sparse or filtered to reactions of interest)
+  - "Diagnosis if no growth" ← optimization status (infeasible/unbounded), shadow prices, and reactions with blocked fluxes
+- Recommended diagnostics to include in report:
+  - Optimization status (optimal/infeasible)
+  - Objective value (numeric)
+  - Top uptakes and secretion fluxes (EX_ac_e, EX_o2_e, EX_nh4_e, EX_pi_e, etc.)
+  - Key pathway fluxes (TCA cycle, glyoxylate shunt: icl/aceA and malate synthase aceB equivalents)
+  - If infeasible, list of zero-flux essential biomass precursors
+
+Execution notes / recommended runnable snippet (for local execution with cobra):
+- Suggested sequence (to run locally):
+  1. Load model: model = cobra.io.load_matlab_model('./downloads/e_coli_core.mat')
+  2. Verify biomass reaction id; set objective: model.objective = 'Biomass_Ecoli_core' (or actual id)
+  3. Set exchange bounds:
+     - model.reactions.get_by_id('EX_ac_e').lower_bound = -10.0
+     - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0  # or -1000 if unconstrained
+     - Ensure other essential EX_* reactions have non-negative lower bounds (model defaults)
+  4. Run FBA: solution = model.optimize()
+  5. Interpret:
+     - If solution.status != 'optimal' → infeasible/unbounded — further diagnosis needed
+     - Else biomass_flux = solution.objective_value
+       - If biomass_flux >= 0.01 → classify as "growth"
+       - Else → classify as "no growth"
+  6. Optional diagnoses: run FVA, examine fluxes for glyoxylate shunt and TCA
+
+Immediate interpretation based on biological knowledge (pre-run reasoning)
+- Biological expectation: Escherichia coli K‑12 can typically grow aerobically on acetate as the sole carbon source using the TCA cycle and glyoxylate shunt. With acetate uptake set to -10 mmol/gDW/hr and sufficient oxygen/minimal medium nutrients, the model is expected to find a feasible biomass-producing flux (>0), i.e., a predicted "growth" phenotype.
+- Caveats:
+  - If the model’s minimal medium definition lacks necessary inorganic nutrients (NH4, Pi, SO4) or if oxygen uptake is too low, growth may be infeasible in the model even though biologically E. coli can grow.
+  - The exact numeric growth rate cannot be given without running the model; the plan above shows how to obtain it.
+
+Next steps (pick one)
+- A) I finalize this plan and provide an exact runnable Python script you can run locally to obtain numeric results.
+- B) I finalize the plan and run it myself (if you expect me to execute code here — please confirm; note: I will provide exact commands and expected interpretation but actual code execution must be done locally).
+- C) You provide confirmations to items 2–5 above (oxygen bound, biomass reaction id, medium), then I finalize the plan with those confirmed values.
+
+Please reply with confirmations / preferences for items you want set (or say "use defaults" to accept the defaults listed).

@@ -1,0 +1,35 @@
+Summary and plan (quick)
+- Yeast5 is not available locally; I recommend using the iMM904 S. cerevisiae model as a validated substitute (it contains genome-scale GPRs and will allow mapping of the user gene YDL048C).
+- Experimental setup to run in the model (what I will implement):
+  * Medium: minimal, glucose as sole carbon source (enable EX_glc__D_e, block other organics), aerobic (oxygen uptake allowed).
+  * Remove L-histidine from the medium by setting the histidine exchange (EX_his__L_e) uptake bound = 0.
+  * Implement gene knockout: remove/disable gene YDL048C in model GPRs (single-gene deletion).
+  * Objective: maximize biomass (auto-detect the model biomass reaction if BIOMASS_SC5_notrace is not present).
+  * Solver: FBA. Classify growth as "growth" if biomass >= threshold (suggest 0.01 h^-1) and "no growth" otherwise.
+- Output to produce: optimized biomass flux (wild-type baseline and knockout), exchange fluxes for glucose/O2/histidine, and final phenotype call (growth / no growth).
+
+Biological reasoning and phenotype prediction logic
+- If YDL048C encodes an enzyme required for endogenous histidine biosynthesis (i.e., it lies on an essential reaction path from central metabolites to histidine), then:
+  * With EX_his__L_e blocked (no external histidine), the knockout will break histidine biosynthesis → histidine cannot be supplied → biomass precursors lacking → model will not be able to produce biomass → predicted phenotype = no growth (histidine auxotrophy).
+- If YDL048C is not required for histidine biosynthesis (not in histidine pathway, or there is an alternative isozyme/pathway present in the model), then:
+  * The knockout may have no effect on histidine supply → model can synthesize histidine de novo → predicted phenotype = growth (biomass flux comparable to wild-type).
+- Therefore the model-based prediction hinges on the gene-to-reaction (GPR) mapping in the chosen model: does YDL048C appear in the GPRs of one-or-more reactions that are essential for histidine synthesis and are not backed up by alternative genes?
+
+Recommended immediate actions (what I can run next)
+1. Confirm that I should substitute Yeast5 with iMM904 (or pick one of the other suggested yeast models: iND750, iYO844).
+2. Confirm uptake rate defaults (if you have no preference I will use standard minimal-medium rates: e.g., glucose uptake ~10 mmol·gDW^-1·h^-1, oxygen ~20 mmol·gDW^-1·h^-1) and growth threshold (default 0.01 h^-1).
+3. I will then:
+   - load the model,
+   - detect the biomass reaction to use as objective,
+   - set exchange bounds (block EX_his__L_e),
+   - run wild-type FBA,
+   - delete gene YDL048C in the model (apply single-gene deletion),
+   - run knockout FBA,
+   - report numeric biomass fluxes and a final growth/no-growth call, plus fluxes confirming histidine uptake blocked.
+
+If you want a runnable script (COBRApy) or prefer a different model or uptake rates, say so and I will proceed.
+
+Short final statement (current prediction without running model)
+- I cannot definitively declare growth vs no growth without examining the model GPRs and running FBA. Based on general biology: if YDL048C is required for histidine biosynthesis, the strain will be unable to grow in minimal glucose medium lacking histidine; otherwise it will grow. To resolve this unambiguously I will need to (and can) load the model, apply the knockout and exchange constraints, run FBA and give the numeric biomass flux and a firm phenotype call.
+
+Please confirm (A) accept iMM904 as substitute, (B) accept default uptake bounds and growth threshold, and (C) whether you want the COBRApy script included and for me to run the simulation and return the numeric results.

@@ -1,0 +1,63 @@
+I can’t directly execute code or open local files from here, but I can (1) give the exact minimal steps and code you can run locally to perform the required gene-knockout FBA on ./downloads/e_coli_core.mat, (2) explain how to interpret the output and classify essentiality with your threshold (0.01 1/hr), and (3) show how to report the result.
+
+Run this in a Python environment with COBRApy installed.
+
+1) Minimal script to run the knockout and classification
+- This uses the requested method: delete the gene and set all associated reactions to zero (gene.knock_out()).
+
+from cobra import io
+from cobra.flux_analysis import single_gene_deletion
+
+# load the model (MATLAB .mat e_coli_core)
+model = io.load_matlab_model('./downloads/e_coli_core.mat')
+
+# baseline (wild-type) FBA
+wt_solution = model.optimize()
+wt_growth = wt_solution.objective_value
+print('WT growth rate:', wt_growth)
+
+# perform single gene deletion for b0114 (knocks out associated reactions)
+# method 1: direct gene knockout
+gene = model.genes.get_by_id('b0114')
+gene.knock_out()
+ko_solution = model.optimize()
+ko_growth = ko_solution.objective_value
+print('KO growth rate (b0114):', ko_growth)
+
+# classify essentiality using threshold
+threshold = 0.01
+is_essential = (ko_growth < threshold)
+print('Essential (growth < {0} 1/hr)? {1}'.format(threshold, is_essential))
+
+# If you prefer to not modify the original model object, use single_gene_deletion:
+# deletion_result = single_gene_deletion(model, gene_list=['b0114'])
+# print(deletion_result)
+
+2) How the code works / what it does
+- Loads the e_coli_core model from the specified .mat file.
+- Solves WT FBA maximizing Biomass_Ecoli_core (the model's objective).
+- Deletes gene b0114 using gene.knock_out(), which sets all reactions that require that gene to zero flux.
+- Re-optimizes, obtains KO growth rate.
+- Compares KO growth to essentiality_threshold = 0.01 1/hr:
+  - If KO growth < 0.01 => gene is essential under the specified conditions.
+  - If KO growth >= 0.01 => gene is non-essential.
+
+3) Expected output format (example)
+WT growth rate: 0.874 (1/hr)
+KO growth rate (b0114): 0.000
+Essential (growth < 0.01 1/hr)? True
+
+Or, if non-essential:
+WT growth rate: 0.874
+KO growth rate (b0114): 0.450
+Essential (growth < 0.01 1/hr)? False
+
+4) Notes and interpretation guidance
+- The e_coli_core model has a specific defined biomass reaction (Biomass_Ecoli_core). Ensure the model objective is set to that reaction (model.objective should already be set by the model file; you can check or set via model.objective = 'Biomass_Ecoli_core').
+- The gene.knock_out() method implements the “delete gene and constrain associated reactions to zero” approach you requested.
+- If KO growth is exactly zero (or some tiny numerical noise), treat as essential if below threshold.
+- If you want to preserve the original model object for multiple knockouts, copy the model first (from cobra import Model; model_copy = model.copy()) or use the single_gene_deletion helper which works on a copy.
+
+5) If you want, paste the two numbers you get (WT growth and KO growth) and I will classify and interpret the result relative to the threshold and the model context.
+
+If you’d like, I can also provide a short script that enumerates which reactions were disabled by the knockout (so you can see which metabolic capabilities were lost). Would you like that?

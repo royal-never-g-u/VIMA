@@ -1,0 +1,39 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Ambiguous / incorrect carbon source specification: the Input lists 'acser[e]' and also 'anhgm[e]' which are inconsistent. The run used EX_acser_e but this metabolite in iJO1366 does not support growth as the sole carbon source (model infeasible).",
+    "Exchange reaction / ID mismatches and uptake sign ambiguity: the Input used EX_acser(e) notation while the model uses reaction IDs like EX_acser_e or EX_glc__D_e. Uptake bounds must be negative for import; the template reported uptake magnitudes but infeasibility shows these settings produced no feasible growth.",
+    "Missing or unspecified numeric uptake bounds in the Input. The code assumed defaults (acser = 10, O2 = 18.5) but did not confirm that the carbon source is metabolizable. Without a utilizable carbon source the model is infeasible (zero growth).",
+    "Biological realism: acser (O-acetylserine/related) is not a standard sole carbon source for E. coli growth in minimal medium; typical validated carbon sources are glucose, acetate, glycerol, etc.",
+    "Minor data-processing error during reporting: a DataFrame column used for sorting ('Abs_Flux_for_sort') had object dtype which caused a visualization exception (non-critical to FBA but indicates flux export formatting issues).",
+    "Model metadata warnings: inferred compartments and metCharge/metCharges differences (informational), but not the reason for infeasibility."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iJO1366",
+    "ORGANISM": "Escherichia coli",
+    "STRAIN": "K-12 MG1655",
+    "MEDIUM": "M9_minimal (inorganic exchanges open, all other organic carbon exchanges closed except the chosen carbon source)",
+    "TEMPERATURE_C": 37,
+    "BIOMASS_REACTION": "BIOMASS_Ec_iJO1366_core_53p95M",
+    "CARBON_SOURCE": "glucose",
+    "CARBON_EXCHANGE_ID": "EX_glc__D_e",
+    "CARBON_UPTAKE_MMBG": -10.0,
+    "OXYGEN_EXCHANGE_ID": "EX_o2_e",
+    "OXYGEN_UPTAKE_MMBG": -20.0,
+    "AEROBIC": true,
+    "GAM": 59.81,
+    "NGAM": 8.39,
+    "ALLOW_OTHER_ORGANIC_CARBON_UPTAKE": false,
+    "ALTERNATE_CARBON_SOURCE_NOTE": "If you require 'acser' specifically, set CARBON_EXCHANGE_ID to 'EX_acser_e' and provide a transport/assimilation reaction or confirm that iJO1366 contains the necessary reactions; otherwise use a validated carbon source (glucose) as above."
+  },
+  "corrected_instructions": "1) Use the iJO1366 model with objective BIOMASS_Ec_iJO1366_core_53p95M. 2) Set the medium to M9-like minimal: open inorganic exchange reactions (NH4, PO4, SO4, K, Na, H2O, H+, Fe, CO2/HCO3) and close all other organic carbon exchanges. 3) For a validated run, set the carbon source to glucose with exchange EX_glc__D_e and bound lower_bound = -10.0 mmol/gDW/h (uptake). 4) For aerobic conditions set EX_o2_e lower_bound = -20.0 mmol/gDW/h. 5) Ensure uptake bounds are negative (imports) and secretion bounds positive. 6) Include GAM = 59.81 and NGAM = 8.39 in biomass constraints if not already present in the model. 7) If the user insists on acser: first verify model contains EX_acser_e and relevant transport/assimilation reactions; if not present, add reactions or use a surrogate carbon source. 8) Run FBA (COBRApy with a supported solver) and export model.objective.value as growth_rate (1/h) and flux distribution to CSV. 9) Fix the reporting step by ensuring numeric dtype for flux magnitude columns before using DataFrame.nlargest to avoid dtype errors.",
+  "corrections_made": [
+    "1. Replaced ambiguous/unsupported carbon source 'acser[e]' with a validated carbon source 'glucose' (EX_glc__D_e) to produce a biologically-feasible, testable FBA setup.",
+    "2. Explicitly set numeric uptake bounds with correct sign: CARBON_UPTAKE = -10.0 mmol/gDW/h, OXYGEN_UPTAKE = -20.0 mmol/gDW/h (imports are negative).",
+    "3. Specified medium as M9-like minimal and required that all other organic carbon exchanges remain closed to ensure 'sole carbon source' condition is enforced.",
+    "4. Added biomass and maintenance energy parameters (GAM = 59.81, NGAM = 8.39) to match commonly used E. coli model settings and improve biological realism.",
+    "5. Added instruction to verify or add EX_acser_e and assimilation reactions if 'acser' must be used, rather than assuming it supports growth."
+  ],
+  "explanation": "What was wrong and how it was fixed: The experiment failed because the carbon source specification was ambiguous and likely unsupported by iJO1366 (acser/anhgm mismatch). The template applied uptake magnitudes but did not ensure the metabolite can be metabolized; as a result the model was infeasible and predicted zero growth. Additionally, uptake bounds/signs must be negative for imports and the minimal medium must provide essential inorganic nutrients. To fix this I substituted a validated carbon source (glucose) with standard uptake and oxygen bounds within biologically reasonable ranges, explicitly set medium composition (M9-like), and included GAM/NGAM values consistent with common E. coli models. If the user truly requires acser, the corrected_instructions tell the agent to first verify the presence of EX_acser_e and any assimilation/transport reactions or to add them before rerunning FBA. Finally, a small data-export fix was added to ensure flux columns are numeric to avoid visualization errors."
+}

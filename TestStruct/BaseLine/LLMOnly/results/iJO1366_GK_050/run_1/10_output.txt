@@ -1,0 +1,41 @@
+Brief status: I cannot execute the model file from this chat session. Below I give an exact, minimal reproducible procedure (CobraPy) you can run locally on ./downloads/iJO1366.mat, and the clear decision rule to call b1243 essential or non‑essential. If you want, run these commands and paste the numeric outputs and I will interpret them for you.
+
+Recommended local steps (CobraPy, Python)
+1) Load model and set objective
+- from cobra.io import load_matlab_model
+- model = load_matlab_model('./downloads/iJO1366.mat')
+- model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+2) Compute wild‑type growth
+- wt_solution = model.optimize()
+- wt_mu = wt_solution.objective_value
+- print("WT growth (1/h):", wt_mu)
+
+3) Single gene knockout (two equivalent ways)
+
+A — Using single_gene_deletion (convenient for one or many genes)
+- from cobra.flux_analysis import single_gene_deletion
+- result = single_gene_deletion(model, ["b1243"], method='fba')
+- print(result)
+
+B — Manual knockout and re‑optimize
+- g = model.genes.get_by_id("b1243")
+- g.knock_out()
+- ko_solution = model.optimize()
+- ko_mu = ko_solution.objective_value
+- print("KO growth (1/h):", ko_mu)
+
+Decision rule (essentiality)
+- Define viability threshold. Common choices:
+  - absolute threshold: growth < 1e-6 1/h → no growth (essential)
+  - relative threshold: growth < 1% of WT (ko_mu < 0.01 * wt_mu) → essential
+- Report numeric WT and KO growth rates and then classify:
+  - If KO growth ≈ 0 or < threshold → b1243 is essential under aerobic minimal glucose.
+  - If KO growth ≈ WT (or > threshold) → b1243 is non‑essential.
+
+Example of how to report results (replace the numbers with your outputs)
+- WT growth = 0.87 1/h
+- b1243 KO growth = 0.00 1/h
+- Interpretation: b1243 is essential for growth on minimal glucose under aerobic conditions (KO abolishes biomass formation).
+
+If you run the commands above and paste the two numbers (WT and KO objective values), I will give the final essential/non‑essential call and relate it to biology (e.g., pathway impacted and why deletion stops growth).

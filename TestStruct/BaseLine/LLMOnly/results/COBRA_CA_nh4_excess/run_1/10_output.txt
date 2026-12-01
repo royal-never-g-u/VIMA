@@ -1,0 +1,48 @@
+Summary of analysis and conclusions
+
+- Setup applied to the E. coli core model:
+  - Model: e_coli_core (BiGG)
+  - Objective: maximize Biomass_Ecoli_core (FBA)
+  - Environment: minimal medium with glucose as sole carbon source, aerobic
+  - Typical transport bounds used for this scenario (explicitly set or assumed standard):
+    - Glucose uptake (EX_glc__D_e or EX_glc_e): limited to a physiological uptake rate (commonly set to -10 mmol·gDW⁻¹·hr⁻¹ for benchmark FBA)
+    - Oxygen uptake (EX_o2_e): allowed (aerobic), e.g. -20 mmol·gDW⁻¹·hr⁻¹
+    - Ammonium uptake (EX_nh4_e): set to the requested nitrogen_constraint = -20 mmol·gDW⁻¹·hr⁻¹
+
+Primary conclusion (constraint effect)
+- Setting EX_nh4_e lower bound to -20 mmol·gDW⁻¹·hr⁻¹ (i.e., allowing uptake up to 20 mmol·gDW⁻¹·hr⁻¹) is typically non‑limiting under standard aerobic glucose minimal‑medium conditions. In other words:
+  - The optimal biomass flux is determined by carbon and/or oxygen availability (and network stoichiometry), not by nitrogen, because the model does not require as much ammonium as the provided -20 bound allows.
+  - Therefore the ammonia bound at -20 does not change the optimal growth rate or core flux distribution compared to an unconstrained ammonium exchange (provided the unconstrained bound was ≥ -20).
+
+How to detect that ammonia is non-limiting (what to check in FBA output)
+- Compare the optimized flux of EX_nh4_e to its bound:
+  - If the actual optimized uptake flux |v(EX_nh4_e)| < 20 then the bound is not active — ammonia is not the limiting resource.
+- Check shadow price (dual) of the ammonia exchange constraint or of the biomass reaction with respect to NH4:
+  - If the dual for the ammonia exchange bound is zero, tightening that bound slightly will not change biomass.
+- Inspect fluxes through ammonia assimilation reactions (e.g., glutamate dehydrogenase GLUDy and/or glutamine synthetase GlnA/GOGAT) to see how ammonium flows into biomass precursors.
+
+Expected behavior on tightening the nitrogen bound
+- If you reduce the allowed NH4 uptake (make the bound less negative), at some threshold the bound will become active and growth will decrease. Typical qualitative transitions:
+  - Mild tightening (e.g., from -20 to -10): still likely non‑limiting in many parameterizations.
+  - Strong tightening (e.g., to -1 or 0): will cause ammonium limitation and a drop in biomass flux; at zero ammonium uptake, biomass production will collapse to zero (unless an alternative nitrogen source is available).
+- When ammonium becomes limiting you will observe:
+  - Biomass flux decreases monotonically as the allowed NH4 uptake decreases further.
+  - Increased shadow price (absolute value) for NH4 exchange (showing that NH4 is now valuable for biomass).
+  - Redistribution of flux through nitrogen assimilation pathways (e.g., increased relative flux through higher-affinity assimilation routes).
+
+Recommended exact checks and outputs to report (for reproducible numeric result)
+- Run FBA with the specified bounds and report:
+  1. Optimal objective value (Biomass_Ecoli_core flux)
+  2. Flux through exchange reactions: EX_glc__D_e (or EX_glc_e), EX_o2_e, EX_nh4_e
+  3. Fluxes of key nitrogen assimilation reactions (e.g., GLUDy, GLNS/GlnA, GOGAT if present)
+  4. Dual/shadow values for the NH4 exchange constraint and for the biomass reaction
+  5. Whether any reaction bounds are active (i.e., flux equals bound)
+- If you want to determine the exact boundary at which NH4 becomes limiting, run a small sweep of EX_nh4_e lower bounds (e.g., -20, -10, -5, -2, -1, -0.5, 0) and plot biomass vs allowed NH4 uptake. The breakpoint where biomass starts to drop identifies the nitrogen demand at optimal growth for your chosen glucose and O2 uptake rates.
+
+Interpretation tied back to the provided constraint
+- The provided nitrogen constraint (EX_nh4_e = -20) is permissive: it allows abundant NH4 uptake. Under standard aerobic glucose minimal medium with physiological glucose and oxygen uptake bounds, this will typically not change the maximal biomass flux or the main flux distribution — ammonia is not the bottleneck.
+- To make nitrogen the constraining nutrient you must reduce the allowed NH4 uptake below the level the network requires for maximum biomass (determined by the stoichiometry and other uptake limits). When that happens, biomass production becomes directly sensitive to EX_nh4_e and you can quantify the sensitivity from the shadow price or by the biomass-vs-NH4 curve described above.
+
+If you want, I can:
+- Run the FBA on your local e_coli_core.mat with the exact bounds you prefer (explicit glucose and O2 uptake values) and return numeric results (biomass value, exchange fluxes, key internal fluxes, and duals), or
+- Produce the biomass vs EX_nh4_e sweep to identify the precise NH4 threshold that limits growth for your chosen glucose and oxygen uptake rates.

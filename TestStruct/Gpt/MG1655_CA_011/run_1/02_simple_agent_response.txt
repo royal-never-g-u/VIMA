@@ -1,0 +1,133 @@
+Part 1 — User-facing dialogue (questions + guidance)
+
+Thanks — I can prepare a complete, runnable experimental plan and all analysis steps (including suggested numerical values and COBRApy scripts) for the constraint-based analysis you described using iAF1260. I cannot run the model here, so I will not be able to produce numeric results; I will produce a precise plan and code that you (or I via an execution environment) can run to obtain the fluxes and the constraint-effect results.
+
+Before I generate the final plan and code, I need a few quick confirmations so the analysis matches your intentions.
+
+1) Confirm the biomass objective reaction name
+- You specified: Ec_biomass_iAF1260_core_59p81M as the objective. Is that the exact reaction ID in your model file (SBML/MATLAB)? If unsure, I will use the model-default biomass reaction (I can auto-detect the model's biomass reaction name in the script). Please confirm.
+
+2) Uptake / exchange flux numeric values (units: mmol gDW^-1 h^-1)
+- You stated no specific uptake constraints. For reproducibility I recommend setting quantitative exchange bounds. Please confirm one of the following options:
+  A — Use my recommended defaults (I will use these if you do not respond):
+     - Glucose uptake (EX_glc__D_e): lower bound = -10 (mmol/gDW/h)
+     - O2 uptake (EX_o2_e): lower bound = -18.5 (mmol/gDW/h)  (aerobic)
+     - All other extracellular nutrients: default minimal medium (only glucose, inorganic ions available), unless you want additional supplements.
+  B — Provide your own numeric bounds for glucose and O2 (please specify).
+  C — Use model defaults (if present) — may be unspecified or too permissive.
+
+3) Phosphate availability constraint (your constraint_parameter)
+- You defined baseline_condition = phosphate_high and test_condition = phosphate_low.
+- I propose numeric values (units mmol gDW^-1 h^-1):
+  - phosphate_high (baseline): EX_pi_e lower bound = -10
+  - phosphate_low (test): EX_pi_e lower bound = -0.1
+  (Alternative test values: -1.0 for moderate limitation, or 0 to fully block uptake.)
+Please confirm which numeric values you want for phosphate_high and phosphate_low, or provide alternatives.
+
+4) Maintenance parameters (GAM / NGAM)
+- Do you want to use the model's default maintenance values (GAM/NGAM embedded in iAF1260) or specify values? If you want to set them explicitly, give values (GAM in mmol ATP/gDW, NGAM in mmol ATP/gDW/h). Otherwise I will leave model defaults.
+
+5) Additional analyses (optional but recommended)
+- Beyond the primary FBA runs (baseline vs phosphate-limited), would you like any of the following added?
+  - Flux Variability Analysis (FVA) to see allowable ranges for fluxes under optimal growth (baseline and test).
+  - Reaction / gene essentiality comparisons between conditions.
+  - Identify reactions or pathways whose flux changes exceed a threshold (e.g., 20% or absolute change).
+  - Shadow prices (dual variables) for phosphate and other metabolites to quantify sensitivity.
+  - Parsimonious FBA (pFBA) or robustness/sensitivity sweep across a range of phosphate uptake values.
+  - Visualization: heatmap of central carbon flux changes, Sankey/flux maps.
+Please indicate which you want.
+
+6) Desired report contents / outputs
+- Typical outputs I will include (please confirm or adjust):
+  - Growth rate (biomass flux) for baseline and phosphate_low.
+  - Full flux vector (tab-delimited CSV) for both conditions.
+  - Table of exchange flux changes (glucose, O2, phosphate, CO2, acetate, etc.).
+  - List of reactions/pathways with largest relative and absolute flux changes (top N).
+  - FVA results for key pathways (if requested).
+  - Shadow prices for phosphate (and other metabolites if requested).
+  - Interpretation section (expected mechanistic effects of phosphate limitation).
+  - A runnable COBRApy script that reproduces everything.
+Confirm which of the above you want.
+
+Once you reply with confirmations (items 1–6 above), I will produce:
+- A completed system checklist (the experimental plan form) in Markdown.
+- A step-by-step analysis plan with exact commands and a COBRApy script you can run to generate numeric results.
+- Suggestions for how to interpret the outputs and which numerical thresholds to use when reporting "constraint_effect".
+
+If you want me to assume defaults and produce the plan now, reply "Use defaults" and I will proceed with the values I proposed above.
+
+---SYSTEM CHECKLIST---
+
+# Experimental Plan — Constraint-Based Analysis (Current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Constraint-Based Analysis
+- Core Purpose: Analyze metabolic network under environmental/physiological constraints (here, phosphate availability) to determine effects on flux distribution and growth.
+- Key Applications (as relevant): Optimize metabolic performance under nutrient limitation, analyze tradeoffs, determine constraint impact on growth/product formation.
+- Typical Outputs (expected): Constrained flux solutions, trade-off analyses, sensitivity of biomass to phosphate uptake, flux changes across pathways.
+- User-specified objective: maximize biomass production.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model name provided by user: iAF1260
+- Model validity check: iAF1260 is in the validated models list (Valid Models).
+- Organism: Escherichia coli K-12 MG1655
+- Advantages of using iAF1260:
+  - Well-curated, genome-scale E. coli model; broadly used for metabolic engineering and constraint-based analysis.
+  - Contains comprehensive central carbon metabolism, biomass formulation appropriate for E. coli.
+  - Compatible with COBRApy and other COBRA toolboxes.
+  - Suitable for sensitivity analyses and FBA/FVA under nutrient limitations.
+
+Section 3: Parameter Configuration (Optional — pending confirmation)
+- Experiment Setup (user-specified):
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 37°C (informative; not directly a model parameter)
+- Uptake Constraints (user provided: none specified). Proposed numeric defaults (please confirm):
+  - Glucose uptake (EX_glc__D_e): lower bound = -10 mmol gDW^-1 h^-1  (proposed)
+  - Oxygen uptake (EX_o2_e): lower bound = -18.5 mmol gDW^-1 h^-1  (proposed)
+  - Phosphate (EX_pi_e):
+    - baseline (phosphate_high): lower bound = -10 mmol gDW^-1 h^-1  (proposed)
+    - test (phosphate_low): lower bound = -0.1 mmol gDW^-1 h^-1  (proposed)
+- Alternative phosphate_low suggestions: -1.0 (moderate limitation), 0.0 (complete removal).
+- GAM/NGAM: Use model defaults unless user specifies explicit values (pending confirmation).
+
+Section 4: The Experimental Algorithms (Optional — pending confirmation)
+- Primary algorithm: Flux Balance Analysis (FBA) — user-specified.
+- Additional recommended algorithms (please confirm which to include):
+  - Flux Variability Analysis (FVA) — to assess range of feasible fluxes under each condition.
+  - Shadow price / dual variable extraction — to quantify sensitivity to phosphate.
+  - pFBA (parsimonious FBA) — to get physiologically parsimonious flux distribution.
+  - Robustness analysis / phosphate uptake sweep — to map growth vs phosphate uptake curve.
+  - Reaction/gene essentiality analysis under both conditions.
+  - MOMA (only if simulating knockouts / non-optimal adaptation).
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional — pending confirmation)
+- Report sections mapped to outputs:
+  - "Predicted growth rates" -> FBA objective value (biomass flux) (CSV and printed in script).
+  - "Flux distributions" -> full flux vector arrays (CSV, optionally filtered by subsystem).
+  - "Exchange flux changes" -> subset of exchange reactions (EX_glc__D_e, EX_o2_e, EX_co2_e, EX_pi_e, EX_ac_e, etc.).
+  - "Constraint effect summary" -> delta-growth (baseline - test), percent change, list of reactions with largest flux change.
+  - "Sensitivity analysis" -> shadow prices for phosphate and robustness plot (growth vs phosphate uptake).
+  - "FVA results" -> min/max flux ranges for selected reactions/pathways (CSV).
+  - "Code outputs" -> COBRApy script, logs, and result CSVs.
+
+Analysis workflow (to run after confirmations)
+1. Load iAF1260 model (SBML or MAT file) into COBRApy.
+2. Set objective to Ec_biomass_iAF1260_core_59p81M (confirm exact ID; otherwise auto-detect).
+3. Set exchange bounds for glucose, O2, phosphate (as confirmed).
+4. Run FBA for baseline (phosphate_high) and record biomass, flux vector.
+5. Run FBA for test (phosphate_low) and record biomass, flux vector.
+6. Compute delta metrics: absolute and relative change in biomass and selected fluxes.
+7. Optionally run FVA, extract shadow prices, run a phosphate uptake sweep (e.g., from -10 to 0 in 20 steps) to create a growth-vs-phosphate curve.
+8. Generate tables/figures and interpret results.
+
+Next step required from you (please reply):
+- Confirm the biomass reaction name OR allow the script to auto-detect it.
+- Confirm uptake numerical values for glucose, oxygen, and phosphate_high/low (or reply "Use defaults" to accept the proposed values).
+- Confirm whether to include any additional analyses (FVA, shadow prices, robustness sweep, essentiality).
+- Confirm which report outputs you want (CSV flux tables, plots, code).
+
+Once you confirm, I will produce:
+- A fully filled and finalized Markdown experimental plan (the checklist updated with your choices).
+- A ready-to-run COBRApy script and instructions to reproduce the analysis and obtain numeric results.

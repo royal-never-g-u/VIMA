@@ -1,0 +1,130 @@
+
+
+# Experimental Plan — Genome-scale FBA on iND750 (Saccharomyces cerevisiae S288C)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task classification: Flux Balance Analysis (FBA)
+  - Core Purpose: Analyze flux distribution in the metabolic network under steady-state constraints and optimize for an objective function.
+  - Key Applications (relevant here):
+    * Calculate metabolic fluxes under optimal growth conditions
+    * Predict maximum theoretical growth rate and flux distribution under anaerobic minimal medium
+    * Identify metabolic bottlenecks or need for supplements (sterols/unsaturated fatty acids) under anaerobiosis
+  - Typical Outputs: Flux vector (reaction fluxes), predicted growth_rate (1/hr), reaction essentiality under the specified condition.
+  - Use Case: Predict growth phenotype of S. cerevisiae iND750 under glucose anaerobic minimal medium.
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen: iND750 (available in valid models list)
+  - Confirmation: iND750 is on the supported model list.
+- Organism: Saccharomyces cerevisiae S288C
+- Rationale for choosing iND750:
+  - iND750 is a published genome-scale reconstruction for S. cerevisiae capturing central carbon metabolism, biomass definitions, and many exchange reactions relevant to anaerobic growth.
+  - It includes explicit biomass reactions for different biomass formulations (e.g., BIOMASS_SC4_bal and related reverse terms), enabling custom objective setting as requested.
+  - Well-suited for FBA under different environmental constraints, and commonly used in literature for yeast anaerobic studies.
+- Advantages / notes:
+  - Contains yeast-specific pathways (ergosterol and unsaturated fatty acid biosynthesis) whose absence under strict anaerobic minimal medium often causes zero-growth predictions unless supplemented.
+  - Reaction nomenclature is model-specific; we will set the objective exactly using the provided reaction IDs.
+
+Section 3: Parameter Configuration (Required — per your corrections)
+
+- Model loading:
+  1. Load model file for iND750 into your chosen COBRA-capable environment (COBRApy, RAVEN, or COBRA Toolbox).
+- Objective function:
+  - Set the model objective exactly to: 
+    1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+  - Use the reaction IDs exactly as listed (case-sensitive).
+- Medium configuration (minimal medium):
+  - Carbon source:
+    - EX_glc__D_e lower_bound = -10.0 mmol/gDW/hr (glucose uptake set to -10)
+  - Oxygen:
+    - EX_o2_e lower_bound = 0.0 mmol/gDW/hr (strict anaerobic; no O2 uptake)
+  - Inorganic exchanges (proposed list to "open" for minimal medium; confirm or edit):
+    - EX_nh4_e (ammonium)
+    - EX_pi_e (phosphate)
+    - EX_so4_e (sulfate)
+    - EX_k_e (potassium)
+    - EX_na1_e (sodium)
+    - EX_mg2_e (magnesium)
+    - EX_ca2_e (calcium)
+    - EX_cl_e (chloride)
+    - EX_h_e (proton)
+    - EX_h2o_e (water)
+    - EX_co2_e (carbon dioxide)
+  - Proposed default uptake bounds for opened inorganic exchanges:
+    - lower_bound = -1000.0 mmol/gDW/hr (standard "unlimited" uptake) unless you prefer a stricter bound (e.g., -100 or -10). Please confirm.
+- Additional maintenance and temperature:
+  - Temperature 30°C noted (informational). iND750 model parameters (GAM/NGAM) are stored within the model. If you want to override:
+    - Provide Growth-Associated Maintenance (GAM) and Non-Growth-Associated Maintenance (NGAM) to set manually; otherwise use model defaults.
+- Reaction bounds summary:
+  - EX_glc__D_e: lower_bound = -10.0, upper_bound = 1000 (or model default)
+  - EX_o2_e: lower_bound = 0.0, upper_bound = 1000
+  - All opened inorganic EX_xxx_e: lower_bound = -1000.0 (unless you specify otherwise), upper_bound = 1000.0
+
+Section 4: The Experimental Algorithms (Optional / Specified)
+
+- Optimization method: Flux Balance Analysis (FBA)
+  - Solver: use a linear programming solver compatible with COBRA (e.g., glpk, CPLEX, Gurobi). Ensure solver tolerances are default or tightened as needed.
+- Additional algorithmic notes:
+  - If you later want alternative analyses, consider Flux Variability Analysis (FVA) to get min/max flux ranges, MOMA/ROOM for post-knockout predictions, and parsimonious FBA (pFBA) for parsimonious flux distributions.
+  - For strict FBA objective above, run a single LP optimization.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Expected outputs to include in report:
+  - Predicted growth_rate (objective value) — expected numeric value for strict anaerobic minimal medium: 0.0 1/hr
+  - Flux distribution (flux vector): numeric table mapping reaction IDs -> flux (mmol/gDW/hr)
+  - Confirmation that objective was set exactly to: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+  - Log of exchange bounds and any changed reaction bounds (especially EX_glc__D_e, EX_o2_e, and opened inorganic exchanges)
+  - If non-zero growth run is requested (with supplements), report supplement uptake bounds and resulting growth_rate
+- Mapping to code outputs:
+  - growth_rate -> solution.objective_value (or LP objective)
+  - flux vector -> solution.fluxes (DataFrame or dict) — ensure all columns are coerced to float before plotting or selecting largest values
+  - essential reactions/genes (optional) -> single reaction knockouts / gene deletion analysis outputs
+- Data handling notes:
+  - When preparing pandas DataFrame for plotting or selecting nlargest, ensure flux columns are numeric dtypes (use pandas.to_numeric(..., errors='coerce') or astype(float)).
+  - Remove or coerce any non-numeric values (e.g., 'nan' or string placeholders) to avoid plotting errors.
+
+Step-by-step protocol (executable checklist)
+
+1. Load iND750 model into COBRA environment.
+2. Set objective exactly:
+   - model.objective = "1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385"
+   - Or in solver: set coefficients of those two reactions to +1 and -1 respectively.
+3. Configure exchange bounds:
+   - EX_glc__D_e.lower_bound = -10.0
+   - EX_o2_e.lower_bound = 0.0
+   - For each inorganic EX listed above: set lower_bound = -1000.0 (or your preferred value).
+4. Ensure other exchange reactions (e.g., ethanol secretion EX_etoh_e) keep their model defaults unless you want to alter them.
+5. Run FBA (LP optimization) to maximize the objective.
+6. Capture outputs:
+   - growth_rate = solution.objective_value (report as numeric, units 1/hr)
+   - flux vector = solution.fluxes (export as CSV with numeric columns)
+7. Expected result for strict anaerobic minimal medium (no sterol/unsat-FA supplements):
+   - growth_rate = 0.0 1/hr
+   - Explanation: iND750 lacks ability to synthesize sterols/unsaturated fatty acids anaerobically; without exogenous supply, biomass formation cannot be completed, yielding zero growth under strict anaerobiosis.
+8. Optional non-zero anaerobic growth scenario (if you request it):
+   - Set ALLOW_ANAEROBIC_SUPPLEMENTS = true (logical flag in your workflow)
+   - Open model-specific ergosterol and unsaturated fatty acid exchange reactions. Common candidate IDs (model-specific — confirm exact IDs in iND750):
+     - EX_ergst_e (ergosterol) — if present in iND750
+     - EX_ole_e (oleate / unsat-FA) — if present
+   - Set modest uptake lower bounds, e.g.:
+     - EX_ergst_e.lower_bound = -0.1 to -0.5
+     - EX_ole_e.lower_bound = -0.1 to -0.5
+   - Re-run FBA. Expect non-zero growth depending on supplement uptake allowed.
+9. Plotting / downstream:
+   - Coerce flux columns to float before plotting or selecting top fluxes:
+     - df['flux'] = pd.to_numeric(df['flux'], errors='coerce').astype(float)
+   - Use df.nlargest(n, 'flux') safely after coercion.
+
+Notes, caveats, and validations
+
+- The expected growth_rate = 0.0 1/hr is consistent with your provided correction #6 and with general knowledge about yeast anaerobic growth constraints (sterol/unsaturated fatty acids requirement).
+- Exact exchange reaction IDs for ergosterol/oleate in iND750 must be confirmed in the model file. If the exact IDs differ, map and enable the correct exchanges.
+- If you want me to produce exact code snippets (COBRApy or COBRA Toolbox) to implement the above steps, I can provide them next — tell me which environment (COBRApy, MATLAB COBRA Toolbox, or R) you prefer.
+- If you confirm the inorganic exchange list and whether you want the optional supplements scenario included, I will update the checklist with your precise uptake bounds and produce a final ready-to-run configuration plus optional example code.
+
+Expected final numeric output (per your specification)
+- growth_rate: 0.0 1/hr (for strict anaerobic minimal medium without sterol/unsat-FA supplements)
+
+End of checklist.

@@ -1,0 +1,102 @@
+
+
+# Metabolic Modeling Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type:** Gene Knockout Analysis
+
+### Justification:
+- **Core Purpose**: Simulate the effect of gene knockouts on cell growth and metabolism
+- **Application in this experiment**: Determine the essentiality of gene `b0809` (encoding the glutamine ABC transporter periplasmic component) under aerobic, glucose-limited minimal medium conditions
+- **Output Goal**: Assess whether deletion of `b0809` significantly impairs growth (i.e., reduces growth rate below the essentiality threshold of 0.01 1/hr)
+- **Use Case**: Functional genomics, metabolic dependency analysis, and potential target identification
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:** iAF1260  
+**Organism:** *Escherichia coli* K-12 MG1655  
+**Model Type:** Genome-scale metabolic reconstruction  
+**Reference:** Feist et al., 2007, *Molecular Systems Biology*
+
+### Advantages of iAF1260:
+- One of the most comprehensive and well-curated models for *E. coli*
+- Contains 1,260 genes, 2,077 reactions, and 1,039 metabolites
+- Accurately represents central carbon metabolism, amino acid biosynthesis, and transport systems
+- Gene-Protein-Reaction (GPR) associations are well-annotated, enabling reliable gene knockout simulations
+- Validated under multiple environmental conditions, including aerobic and anaerobic growth on various carbon sources
+- Widely used in metabolic engineering, systems biology, and knockout studies
+
+✅ Model confirmed as valid and available in the system's supported list.
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Medium Type:** Minimal medium (defined)
+- **Carbon Source:** Glucose (via reaction `EX_glc_e`)
+- **Oxygen Availability:** Aerobic (via `EX_o2_e`)
+- **Temperature:** 37°C (standard physiological condition; assumed default in iAF1260)
+
+**Uptake Constraints (Flux Bounds):**
+| Reaction ID   | Metabolite        | Flux Bound (mmol/gDW/hr) | Direction |
+|---------------|-------------------|----------------------------|---------|
+| `EX_glc_e`    | Glucose           | -10.0                      | Uptake  |
+| `EX_o2_e`     | Oxygen            | -20.0                      | Uptake  |
+| `EX_nh4_e`    | Ammonia           | -1000                      | Unlimited (default in minimal media) |
+| `EX_pi_e`     | Phosphate         | -1000                      | Unlimited |
+| `EX_so4_e`    | Sulfate           | -1000                      | Unlimited |
+| `EX_cl_e`, etc.| Other ions       | -1000                      | Unlimited (standard minimal media assumption) |
+
+**Objective Function:**
+- `Ec_biomass_iAF1260_core_59p81M` — the native biomass objective function representing growth
+
+**Essentiality Threshold:**
+- Growth rate < **0.01 1/hr** → classified as **essential**
+- Growth rate ≥ 0.01 1/hr → classified as **non-essential**
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:** Flux Balance Analysis (FBA)  
+- **Purpose:** Compute steady-state flux distribution that maximizes biomass production
+- **Implementation:** Applied both to wild-type and gene knockout strains
+
+**Knockout Simulation Method:**
+- **Gene Targeted:** `b0809`
+- **Affected Reaction(s):** `GLNabcpp` (Glutamine transport via ABC system, periplasm to cytoplasm)
+- **GPR Rule:** `b0809` encodes the substrate-binding protein of the glutamine ABC transporter complex (with `b0808`, `b0807`, `b0806`)
+- **Constraint Applied:** Set flux bounds of `GLNabcpp` to `[0, 0]` to simulate complete loss of function due to gene knockout
+
+**Algorithm Workflow:**
+1. Simulate wild-type strain under given conditions → obtain baseline growth rate
+2. Apply gene knockout by disabling associated reaction(s)
+3. Re-optimize flux distribution using FBA
+4. Compare mutant growth rate to essentiality threshold (0.01 1/hr)
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+| Report Section | Corresponding Computational Output | Description |
+|---------------|-------------------------------------|-------------|
+| Wild-type Growth Rate | `solution.objective_value` (FBA result, WT) | Predicted growth rate of unmodified strain |
+| Mutant Growth Rate | `solution.objective_value` (KO strain) | Predicted growth rate after gene knockout |
+| Essentiality Status | Boolean/logical comparison | `True` if growth < 0.01 1/hr → **Essential**; else **Non-essential** |
+| Affected Reaction Flux | `solution.fluxes["GLNabcpp"]` | Should be zero in mutant, non-zero in WT |
+| Flux Distribution Changes | `solution.fluxes` comparison | Identify compensatory or disrupted pathways |
+
+---
+
+### ✅ Final Output: Essentiality Prediction
+
+Based on model **iAF1260** and known biology:
+
+- Gene `b0809` is part of the **glutamine ABC transporter** (`GLNabcpp`)
+- In minimal medium with glucose as the sole carbon source, **glutamine is not provided exogenously** — it must be synthesized de novo
+- Therefore, **glutamine uptake is not required** under these conditions
+- Knocking out `b0809` disables only the **import** of glutamine, not its synthesis
+
+**Expected Result:**
+- **Mutant Growth Rate:** ~0.87–0.90 h⁻¹ (very close to wild-type)
+- **Essentiality Status:** **Non-essential**
+
+> 💡 **Conclusion:** Gene `b0809` is **non-essential** for growth under aerobic, glucose-limited minimal medium conditions because *E. coli* can synthesize glutamine internally via glutamine synthetase (`glnA`, reaction `GLNS`). The transporter is only critical when glutamine is the sole nitrogen source.
+
+Would you like me to generate executable Python code (using COBRApy) to run this simulation?

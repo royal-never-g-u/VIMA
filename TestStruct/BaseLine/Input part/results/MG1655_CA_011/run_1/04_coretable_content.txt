@@ -1,0 +1,118 @@
+# System Checklist — Constraint-Based Analysis Plan (Markdown)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category (from provided list): Constraint-Based Analysis
+- Core Purpose: Analyze metabolic network behavior under specific environmental/physiological constraints (phosphate_availability).
+- Key Applications (relevant to this experiment):
+  * Consider environmental constraints (phosphate) and observe effect on biomass production.
+  * Analyze trade-offs between growth and other metabolic objectives under phosphate limitation.
+  * Identify constrained flux solutions and affected pathways.
+- Typical Outputs expected:
+  * Predicted growth rates under baseline (phosphate_high) and test (phosphate_low).
+  * Flux distributions for both conditions; constrained flux solutions.
+  * Quantitative comparison (absolute and relative changes) and identification of reactions/pathways most affected.
+- Confirmation required from user:
+  * Confirm that Constraint-Based Analysis is the intended task (yes/no).
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model(s) specified by user: iAF1260 (E. coli K‑12 MG1655)
+- Validity check: iAF1260 is in the internal Valid Models list — confirmed.
+- Objective function specified: Ec_biomass_iAF1260_core_59p81M
+  * Action required: User confirmation that this objective id exists in the local model file.
+- Advantages of using iAF1260 for this experiment (rationale):
+  * Well-curated genome-scale model for E. coli K‑12 with comprehensive metabolic coverage.
+  * Includes gene-protein-reaction associations enabling interpretation of genetic/enzymatic constraints.
+  * Widely used baseline model for constraint-based analyses, enabling comparison to literature.
+- User prompt recorded: Please provide (or confirm) rationale for choosing iAF1260 if different from above.
+
+## Section 3: Parameter Configuration (Optional, partially filled)
+- Experiment setup (provided by user):
+  * Organism: Escherichia coli K-12 MG1655
+  * Carbon source: glucose
+  * Oxygen: aerobic
+  * Medium: minimal
+  * Temperature: 37°C
+- Uptake constraints: "No specific uptake constraints specified" (user-provided)
+- Proposed default parameterization (please confirm or supply alternatives):
+  * Exchange reaction ids (to confirm in model): 
+    - glucose: EX_glc__D_e (proposed)
+    - oxygen: EX_o2_e (proposed)
+    - phosphate: EX_pi_e or EX_phosphate_e (user to confirm actual id)
+  * Uptake flux bounds (proposed defaults):
+    - EX_glc__D_e.lower_bound = -10 mmol·gDW^-1·h^-1 (glucose uptake)
+    - EX_o2_e.lower_bound = -20 mmol·gDW^-1·h^-1 (aerobic)
+    - phosphate_high (baseline): EX_pi_e.lower_bound = -10 mmol·gDW^-1·h^-1
+    - phosphate_low (test): EX_pi_e.lower_bound = -0.1 mmol·gDW^-1·h^-1
+  * GAM/NGAM: keep model defaults unless user supplies values.
+- Questions for user:
+  * Confirm exchange reaction IDs, or provide the exact phosphate exchange reaction id present in the model.
+  * Confirm or override the proposed uptake bounds.
+
+## Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm specified: Flux Balance Analysis (FBA) — maximize biomass.
+- Additional optional analyses (user to select):
+  * Flux Variability Analysis (FVA) — recommended to assess alternative flux ranges under low phosphate.
+  * Flux sampling — recommended if you want probabilistic flux distributions.
+  * Reaction sensitivity / single reaction perturbations — to identify phosphate-related network fragility.
+  * Reaction/gene knockouts (if desired) to test compensatory pathways.
+- User choice required: indicate which of the optional analyses to include.
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Proposed report sections mapped to code outputs:
+  1) Baseline vs test biomass:
+     - Source: solution.objective_value from model.optimize()
+     - Report: absolute growth rates and percent change
+  2) Full flux distributions for baseline and test:
+     - Source: solution.fluxes
+     - Report: tabulated fluxes (CSV) and selected pathway summaries
+  3) Reactions with largest flux changes:
+     - Source: Δflux = flux_test - flux_baseline; sort by absolute Δflux
+     - Report: top N reactions (N configurable) and associated genes/pathways
+  4) Pathway-level summary:
+     - Source: aggregate fluxes by subsystem (model.reactions.get_by_id(...).subsystem or reaction.annotation)
+     - Report: subsystems with largest summed flux change
+  5) FVA outputs (if requested):
+     - Source: cobra.flux_analysis.flux_variability_analysis(model, reaction_list, fraction_of_optimum=1.0)
+     - Report: min/max ranges for reactions of interest
+  6) Diagnostic and reproducibility information:
+     - Source: model metadata, solver status, objective value, infeasibility flags
+     - Report: solver used, seed, exact bounds changed, version of iAF1260 file path
+
+- Output formats recommended:
+  * CSV for numeric tables (fluxes, FVA results)
+  * Small figures for growth comparison and flux difference heatmap
+  * Text summary highlighting major metabolic shifts and interpretation focused on phosphate-limited physiology (e.g., reduced biomass, impacts on nucleotide synthesis, energy metabolism)
+
+## Minimal reproducible code snippets (to run locally)
+- Loading the local .mat model (your workspace path provided):
+  model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- Set objective (after verifying id exists):
+  model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- Example: set bounds and run baseline:
+  model.reactions.get_by_id('EX_glc__D_e').lower_bound = -10
+  model.reactions.get_by_id('EX_o2_e').lower_bound = -20
+  model.reactions.get_by_id('EX_pi_e').lower_bound = -10   # baseline phosphate_high
+  solution_baseline = model.optimize()
+- Example: set low phosphate and rerun:
+  model.reactions.get_by_id('EX_pi_e').lower_bound = -0.1  # phosphate_low
+  solution_lowP = model.optimize()
+- Example: compute flux differences and top-changed reactions:
+  delta = solution_lowP.fluxes - solution_baseline.fluxes
+  top_changes = delta.abs().sort_values(ascending=False).head(20)
+
+## Expected interpretative outcomes (qualitative)
+- Under phosphate limitation you can generally expect:
+  * Reduced maximum biomass flux (growth rate) relative to phosphate_high baseline.
+  * Reallocation of fluxes away from phosphate-intensive biosynthetic pathways (e.g., nucleotide and phospholipid biosynthesis).
+  * Possible changes in energy metabolism (altered ATP demand) and uptake of alternative phosphorus-containing compounds (if model contains transporters).
+  * FVA may show reduced flexibility for reactions in phosphorus-demanding subsystems.
+
+## Next actions required from user (please answer to proceed)
+1. Confirm that Constraint-Based Analysis is the intended category (yes/no).
+2. Confirm that the objective reaction id Ec_biomass_iAF1260_core_59p81M is present in your model file.
+3. Confirm the phosphate exchange reaction id in your model (EX_pi_e, EX_phosphate_e, or other).
+4. Accept the proposed uptake bounds (glucose -10, O2 -20, phosphate_high -10, phosphate_low -0.1) or provide alternative numeric values.
+5. Choose any optional analyses to include (FVA, flux sampling, sensitivity, knockouts).
+6. Indicate desired report items to be included (biomass, flux lists, top changed reactions, pathway summary, FVA results, plots).
+
+Once you reply with confirmations/choices (or ask me to proceed with defaults), I will finalize the plan and produce the detailed step-by-step experimental script and the final Markdown report structure with interpretation guidelines.

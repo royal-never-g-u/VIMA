@@ -1,0 +1,78 @@
+
+
+# Experimental Plan Checklist (current state)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected Category: Gene Knockout Analysis
+- Core Purpose: Simulate effect of gene knockouts on cell growth and metabolism
+- Key Applications intended: Identify essential genes; assess impact of YLR304C deletion on biomass production
+- Typical Outputs requested: Essentiality call (essential / non-essential) determined by comparing growth rate with and without deletion
+- User confirmation required: Please confirm essentiality threshold (absolute zero vs percent of WT)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model selected: iND750 (confirmed valid)
+- Organism: Saccharomyces cerevisiae S288C
+- Rationale for selection (user-provided): iND750 corresponds to S. cerevisiae (user requested)
+- Advantages of iND750 (recommended text to include in final report):
+  - Genome-scale reconstruction for S. cerevisiae with curated reactions and GPRs
+  - Widely used in yeast systems biology and gene deletion studies
+  - Includes compartmentalization (cytosol, mitochondrion, etc.) and biomass reactions tailored to S288C
+  - Compatible with COBRA toolboxes (COBRApy, COBRA Toolbox) for FBA and single-gene deletion analyses
+- Validation required: Confirm reaction IDs used in the custom objective (BIOMASS_SC4_bal and BIOMASS_SC4_bal_reverse_bb385) exist in the iND750 instance to be used.
+
+Section 3: Parameter Configuration (Optional — awaiting user confirmation)
+- User-provided environment:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: minimal
+  - Temperature: 30°C (note: temperature does not directly change FBA constraints; include in reporting metadata)
+- Uptake constraints: No specific numeric uptake bounds specified by user
+- Suggested default numerical parameters (please confirm):
+  - EX_glc__D_e (glucose uptake): -10 mmol·gDW^-1·h^-1
+  - EX_o2_e (oxygen uptake): -20 mmol·gDW^-1·h^-1
+  - Exchange for inorganic nutrients (ammonia, phosphate, sulfate, H+, ions): set to large positive/negative bounds as per model defaults
+  - GAM / NGAM: leave as defined in iND750 (unless user supplies specific values)
+- Notes:
+  - Growth medium and uptake rates can materially affect essentiality calls; confirm defaults or provide experimental uptake rates.
+
+Section 4: The Experimental Algorithms (Optional)
+- Algorithms specified by user:
+  - Optimization method: FBA (maximize biomass)
+  - Objective: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385 (user-specified)
+- Planned computational workflow (to be included in step-by-step instructions):
+  1. Load iND750 model into COBRApy (or MATLAB COBRA)
+  2. Verify presence of objective reaction IDs; set objective as specified
+  3. Compute wild-type FBA solution (maximize objective) → record wild-type growth rate (v_WT)
+  4. For gene YLR304C:
+     - Parse gene-protein-reaction (GPR) rules to identify affected reactions
+     - Remove/knockout reactions associated exclusively via Boolean rules (set reaction upper/lower bounds to 0 where required)
+     - Re-run FBA to get knockout growth rate v_KO
+  5. Determine essentiality by chosen criterion (e.g., v_KO ≤ threshold → essential)
+- Optional algorithms suggested (if user wants deeper analysis):
+  - Flux Variability Analysis (FVA) to determine alternative flux distributions
+  - MOMA or ROOM if you wish to model short-term adaptation (not requested)
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report sections (recommended) and corresponding code outputs:
+  - Metadata (model used, organism, temperature, medium) → user input + model file header
+  - Objective function used → model.objective; print reaction expression
+  - Wild-type FBA result → flux vector (solution.x), objective value (v_WT)
+  - Knockout setup → list of reactions removed or bounded to zero (derived from model.gene_reactions(gene))
+  - Knockout FBA result → flux vector (solution_ko.x), objective value (v_KO)
+  - Essentiality decision → computed comparison (v_KO vs threshold); boolean essential/non-essential
+  - Supplementary outputs (optional) → FVA ranges for key reactions, list of alternative pathways, CSV export of fluxes
+- Output formats suggested: CSV for flux tables; JSON for metadata and summary; plain text summary for essentiality call
+
+Pending confirmations (user action required)
+- Confirm use of iND750 (yes/no)
+- Confirm objective expression and presence of specified reaction IDs in your model file
+- Choose numeric uptake constraints (defaults suggested or provide values)
+- Choose essentiality threshold (absolute zero, ≤1% WT, ≤10% WT, etc.)
+- Confirm gene ID mapping in the model (YLR304C matches model gene IDs)
+- Confirm if you want me to produce runnable code snippets (COBRApy) and a final report template
+
+Next step
+- Reply with either:
+  - “Proceed with defaults” (I will assume suggested uptake bounds and threshold and produce the full experimental plan including precise COBRApy commands and the criteria to classify YLR304C as essential/non‑essential), or
+  - Provide/confirm values for the pending confirmations above.
+

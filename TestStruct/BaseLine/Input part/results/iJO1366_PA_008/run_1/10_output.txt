@@ -1,0 +1,73 @@
+Summary of assumptions and procedure
+- Conditions assumed from your request: iJO1366, minimal medium with glucose as sole carbon source, aerobic (oxygen non-limiting), objective maximize BIOMASS_Ec_iJO1366_core_53p95M via FBA.
+- Analysis goals: quantify activity of the Pentose Phosphate Pathway (PPP), identify major NADPH sources, and place PPP activity relative to central metabolism (glycolysis, TCA, respiration). I assume standard single-carbon-source constraints (block other carbon uptake) and typical inorganic exchanges for minimal medium; exact numeric uptake bounds will affect magnitudes but not qualitative ranking.
+
+Key expected outcomes (qualitative, mechanistic)
+1. Global flux distribution (qualitative)
+   - Glycolysis (EMP), TCA cycle, and respiratory chain carry the largest carbon and electron fluxes under aerobic glucose growth and will therefore dominate ATP generation and carbon catabolism.
+   - The PPP (oxidative + non-oxidative branches) will be active but carry lower carbon flux than glycolysis/TCA. Its primary roles are (a) generation of NADPH (oxidative branch) for biosynthesis and (b) production/interconversion of pentoses (ribose-5-P, erythrose-4-P) for nucleotide and aromatic amino-acid precursors (non-oxidative branch).
+
+2. PPP reaction-level expectations
+   - Oxidative branch (expected directionality and role):
+     - Glucose-6-phosphate dehydrogenase (G6PDH; zwf / G6PDH2r): consumes G6P → produces 6-phosphogluconolactone + NADPH. Typically a primary NADPH source; positive flux expected.
+     - 6-phosphogluconolactonase (PGL): rapidly converts 6-phosphogluconolactone → 6-phosphogluconate; flux follows zwf.
+     - 6-phosphogluconate dehydrogenase (GND): converts 6-phosphogluconate → ribulose-5-phosphate + CO2 + NADPH. Positive flux expected; combined with zwf forms the oxidative PPP NADPH-producing pair.
+   - Non-oxidative branch (redistribution of C-skeletons):
+     - Ribose-5-phosphate isomerase (RPI), ribulose-5-phosphate epimerase (RPE): interconvert C5 sugars (R5P, Ru5P, Xu5P).
+     - Transketolases (TKT1, TKT2) and transaldolase (TALA): transfer 2–3 carbon units between sugars to produce glycolytic intermediates (F6P, G3P) and pentoses required for biosynthesis. Fluxes here depend on biosynthetic demand and whether carbon from PPP is routed back to glycolysis.
+
+3. Expected relative magnitude of PPP flux and NADPH attribution
+   - Oxidative PPP usually supplies a substantial fraction of cellular NADPH demand during aerobic glucose growth, but it is not the sole source. Typical qualitative split of NADPH production sources:
+     1) Isocitrate dehydrogenase (ICDH, TCA cycle, NADP-dependent) — often the largest single NADPH source under many aerobic conditions.
+     2) Oxidative PPP (Zwf + Gnd) — major contributor, supplying a sizeable share of NADPH needed for biosynthesis.
+     3) Transhydrogenase (pntAB) — converts NADH → NADPH using respiratory proton motive force; can be important to balance redox and supply NADPH when PPP or ICDH alone are insufficient.
+     4) Minor contributions from NADP-dependent malic enzyme (MaeB) or other dehydrogenases (context-dependent).
+   - Quantitatively, the oxidative PPP often channels on the order of tens of percent of the incoming sugar carbon (or of the NADPH pool) to satisfy NADPH demand; exact fraction depends on growth rate and biosynthetic demand.
+
+4. Robustness and alternative pathways
+   - Because ICDH and pntAB can compensate, knocking out zwf (G6PDH) typically reduces NADPH availability and lowers growth rate but is not necessarily lethal in iJO1366 under aerobic glucose — growth reduction is expected but partial recovery via ICDH/pntAB.
+   - Knockout of icd (isocitrate dehydrogenase) or pntAB can have more severe effects on NADPH homeostasis; combinations (e.g., zwf + pntAB) are often much more deleterious and can be near-lethal because multiple NADPH sources are removed.
+   - Non-oxidative PPP enzymes (transketolase/transaldolase) are important for pentose synthesis; their knockout can reroute carbon and limit nucleotide/aromatic AA biosynthesis and thus reduce growth.
+
+Suggested quantitative analyses to produce (what to extract when running the model)
+- FBA point solution:
+  - Optimal growth rate (1/h).
+  - Fluxes for key reactions: G6PDH (zwf/G6PDH2r), PGL, GND, RPI, RPE, TKT1, TKT2, TALA; glycolysis (PFK, PYK), TCA (CS, ICDH, AKGDH), NADH dehydrogenase, ATP synthase, pntAB.
+- Pathway activity metrics (example calculations):
+  - PPP activity score = sum(|flux_i|) over PPP reactions (oxidative + non-oxidative). Report also oxidative-PPP NADPH production = flux(zwf)·(NADPH stoichiometry) + flux(GND)·(NADPH stoichiometry).
+  - Fraction of NADPH demand met by each source: compute total NADPH-producing flux and percentage contribution per enzyme (ICDH, Zwf+Gnd, PntAB).
+  - Carbon partitioning: fraction of glucose uptake routed via oxidative PPP (carbon lost as CO2 at GND must be accounted).
+- FVA (recommended) on PPP reactions at e.g., 90–100% of optimum:
+  - Identify reactions with tight ranges (essential flux routes) vs wide ranges (flexible alternatives).
+- Single-reaction and/or single-gene knockouts for sensitivity:
+  - zwf, gnd, icd, pntAB, tktA/tktB, talA/talB — report growth change (% of WT) and change in NADPH production.
+
+Interpretation tied to pathway_description (NADPH generation & pentose synthesis)
+- If FBA shows substantial positive flux through Zwf and Gnd, conclude oxidative PPP is actively supplying NADPH and producing pentose precursors.
+- If ICDH flux is high and pntAB is active, then NADPH supply is shared: oxidative PPP is important but not uniquely essential.
+- If non-oxidative PPP fluxes (TKT/TALA) run strongly toward formation of R5P/Ru5P, conclude PPP primarily serves pentose synthesis for nucleotide/precursor biosynthesis; if they run in reverse toward glycolytic intermediates, the pathway is functioning to recycle pentoses into central carbon metabolism.
+- FVA tightness for zwf/gnd indicates strict requirement for oxidative PPP; wide ranges indicate redundancy with other NADPH sources.
+
+Practical recommendations / next steps to obtain exact numeric results
+1. Run FBA on the provided iJO1366 model with your chosen numeric uptake bounds (e.g., set EX_glc__D_e to a plausible uptake and allow oxygen uptake; block alternate carbon exchanges).
+2. Extract the flux vector and compute:
+   - fluxes for the listed PPP reactions,
+   - PPP activity score (sum absolute flux),
+   - NADPH production per reaction and percent contributions.
+3. Run FVA on PPP reactions (90–100% of optimal biomass) and perform single knockouts for zwf, gnd, icd, pntAB and combinations of interest.
+4. Produce tables:
+   - Reaction | flux | lb | ub
+   - NADPH source | NADPH flux | % total NADPH
+   - Knockout | growth rate | % of WT
+   - FVA min/max for PPP reactions
+
+Concise conclusions (what I expect you will observe)
+- The PPP will be active under aerobic glucose minimal conditions and will contribute substantially to cellular NADPH needs and to pentose precursor supply.
+- However, glycolysis and the TCA cycle (and the respiratory chain) will carry the largest mass and energy fluxes; ICDH and transhydrogenase often share or exceed the oxidative PPP as NADPH sources depending on the exact metabolic constraints.
+- Knockouts of oxidative PPP enzymes (zwf/gnd) typically reduce growth but are not fully lethal on their own due to redundancy; combined disruption of multiple NADPH-generating routes is likely to be severely growth-limiting.
+
+If you want, I can now (choose one)
+- A) Run the full analysis on your local iJO1366.mat file with the defaults implied above (I will report exact growth rate, PPP fluxes, NADPH attributions, FVA and knockout results), or
+- B) Provide a runnable script/notebook (COBRApy) that performs the full analysis and outputs the tables and plots described.
+
+Tell me which option you prefer and, for A, confirm any numeric uptake bounds you want for glucose and O2 (or say "use reasonable defaults") and whether to include single-gene knockouts and FVA.

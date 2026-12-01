@@ -1,0 +1,28 @@
+Short answer
+- Prediction: Yes — E. coli K‑12 (e_coli_core model, wildtype) can grow on succinate in aerobic minimal medium with EX_succ_e = -10 mmol·gDW⁻¹·h⁻¹, i.e., the model should be able to produce biomass above the growth_threshold (0.01 h⁻¹).
+
+Reasoning (model / biology)
+- Succinate is a TCA-cycle carbon source that enters central metabolism (via the TCA and gluconeogenic pathways). Under aerobic conditions oxygen serves as a terminal electron acceptor, permitting full oxidation of succinate to generate ATP and biosynthetic precursors required by the biomass reaction.
+- The e_coli_core model contains the central carbon and TCA reactions plus a biomass reaction designed for these conditions; with succinate uptake available and oxygen allowed, there is a metabolic route to supply precursors and energy for biomass formation.
+- Therefore, unless one of the following simulation/constraint issues occurs, the model will predict growth:
+  - oxygen uptake is effectively disabled (EX_o2_e bound = 0),
+  - the succinate exchange ID in the model differs from the assumed ID (so uptake wasn’t actually applied),
+  - essential inorganic nutrients (NH4, Pi, SO4, etc.) or water are blocked in the medium,
+  - the biomass reaction name / ID used does not match the model’s biomass objective.
+
+Practical notes on simulation and interpretation
+- Growth classification: compare model.optimize().objective_value (predicted growth rate, h⁻¹) to the threshold 0.01 h⁻¹ — if > 0.01, call “can grow”.
+- Typical experimental growth rates for E. coli on succinate (aerobic, 37°C) are in the ~0.2–0.4 h⁻¹ range; FBA predictions may differ depending on oxygen cap, other nutrient bounds, and model specifics.
+- Recommended simulation settings to reproduce the prediction:
+  - Load ./downloads/e_coli_core.mat into COBRApy.
+  - Set EX_succ_e lower bound = -10.0.
+  - Set an aerobic oxygen uptake (e.g., EX_o2_e lower bound = -20 or leave unconstrained if the model allows) — confirm your preferred oxygen bound.
+  - Ensure minimal medium inorganic exchanges (NH4, Pi, SO4, H2O, H+, CO2, etc.) are open (not blocked).
+  - Close alternative carbon sources (set their EX bounds = 0) if you want strict succinate-only medium.
+  - Set objective to the model’s biomass reaction (confirm the exact reaction ID; commonly "Biomass_Ecoli_core" in this model) and run FBA.
+
+If you want exact numeric output
+- I can run the model with the local ./downloads/e_coli_core.mat file and the exact bounds above (please confirm the oxygen uptake bound you want and whether to enforce succinate-only by closing other carbon exchanges). I will then report:
+  - predicted growth rate (h⁻¹),
+  - whether it exceeds 0.01 h⁻¹ (growth/no-growth),
+  - key exchange fluxes (EX_succ_e, EX_o2_e, EX_co2_e) and a short diagnostic if growth fails.

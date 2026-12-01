@@ -1,0 +1,92 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected category (from provided list): Phenotype Prediction
+  - Core Purpose: Predict cell phenotypes under different environmental conditions
+  - User-provided objective: Determine whether E. coli K-12 MG1655 can grow on carbon source LalaDgluMdapDala[e] under aerobic, minimal medium conditions.
+  - Interpretation rule: Biomass production is optimized by FBA; growth if biomass flux > threshold (default 1e-6 mmol/gDW/h; user may set alternate).
+
+Status: Confirmed as Phenotype Prediction (awaiting confirmation on growth threshold).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model(s) specified by user: iJO1366 (Escherichia coli K-12 MG1655)
+  - Validated against internal list: YES (iJO1366 is in the valid models list)
+  - Local model file path suggested by user: ./downloads/iJO1366.mat (please confirm availability)
+- Advantages and rationale for using iJO1366:
+  - iJO1366 is a well-curated, genome-scale metabolic reconstruction of E. coli K-12 MG1655 with comprehensive reaction coverage and a validated biomass objective (commonly used for phenotype predictions).
+  - Good for predicting growth on alternative carbon sources, analyzing exchange fluxes, and standard FBA tasks.
+  - The provided biomass reaction ID (BIOMASS_Ec_iJO1366_core_53p95M) is consistent with iJO1366 core biomass definitions.
+
+Status: Model selected and advantages explained. Await user confirmation of file path and biomass reaction ID.
+
+# Section 3: Parameter Configuration (Optional — Sufficient detail required)
+
+- User-provided experimental conditions:
+  - Organism: Escherichia coli K-12 MG1655
+  - Temperature: 37°C (not directly used by standard FBA unless maintenance parameters are changed)
+  - Medium type: Minimal (user-specified)
+  - Oxygen availability: aerobic
+  - Carbon source: LalaDgluMdapDala[e]
+  - Uptake constraints: No specific uptake constraints specified by user
+
+- Proposed default parameterization (please confirm or supply alternatives):
+  - Carbon source exchange reaction: set lower bound = -10 mmol/gDW/h (typical default). (Requires confirmation of exact exchange reaction ID.)
+  - Oxygen exchange reaction (EX_o2_e): lower bound = -20 mmol/gDW/h (aerobic). If you prefer a different O2 uptake rate, specify it.
+  - All other organic carbon exchange reactions: set lower bound = 0 (blocked).
+  - Inorganic salts (NH4, PO4, SO4, ions): leave at model default (usually allowed).
+  - GAM/NGAM: keep model defaults unless you want to change (note: temperature info would only be used if you adjust NGAM/GAM).
+  - Growth threshold to call "growth": biomass flux > 1e-6 (recommendation: use 1e-6 or 0.01; confirm).
+
+Status: Defaults proposed. Need confirmation of exchange reaction ID for the provided carbon source and any uptake bounds modifications.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Algorithm(s) specified: FBA (objective: maximize BIOMASS_Ec_iJO1366_core_53p95M)
+- Additional optional analyses recommended (confirm if desired):
+  - Flux Variability Analysis (FVA) on biomass and key exchanges.
+  - Single-reaction knockouts or gene knockouts if exploring alternative pathways.
+  - Sensitivity analysis of biomass flux vs carbon uptake rate.
+
+Status: FBA selected. Confirm if you want FVA or sensitivity runs included.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections mapped to code outputs:
+- Predicted growth phenotype: derived from model.optimize().objective_value; growth = Yes if > threshold (default 1e-6).
+- Biomass flux numeric value: objective_value from solver.
+- Exchange fluxes: exchange reactions flux values from solution.fluxes (identify carbon source EX and O2 EX).
+- Full flux distribution: solution.fluxes (optionally filtered to non-zero fluxes).
+- Interpretation: compare biomass flux to threshold; if no growth, report blocked uptake or stoichiometric limitations and suggest checks (exchange reaction name, uptake bound magnitude).
+- Optional FVA output: min/max feasible fluxes per reaction (to show alternative pathways).
+
+Status: Mapping drafted. Will finalize after you confirm parameters.
+
+Proposed runnable COBRApy workflow (example commands to run locally; replace EX_<id> with the correct exchange ID):
+
+- Load model (MAT-file):
+  - model = cobra.io.load_matlab_model('./downloads/iJO1366.mat')
+
+- Set objective:
+  - model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'  # confirm exact ID
+
+- Configure medium (example defaults; replace EX_lala... with actual ID):
+  - # Block all carbon sources (example: iterate through exchange reactions and block organic ones) OR explicitly block known exchangers.
+  - model.reactions.get_by_id('EX_lalaDgluMdapDala_e').lower_bound = -10.0  # set carbon uptake
+  - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0  # aerobic O2 uptake
+  - # ensure ammonium, phosphate, sulfate, etc. are allowed (use model default or set to -1000)
+
+- Run FBA:
+  - solution = model.optimize()
+  - biomass = solution.objective_value
+  - exchange_fluxes = {rxn.id: solution.fluxes[rxn.id] for rxn in model.exchanges}
+
+- Interpret:
+  - if biomass > 1e-6: growth = Yes; else growth = No
+
+Notes and caveats:
+- The exact exchange reaction ID for your carbon source must match the model. If the metabolite name provided does not have a corresponding EX reaction, you must add or create an exchange reaction for that metabolite or use the correct ID.
+- If the model's biomass reaction ID differs, set model.objective appropriately.
+- Temperature is noted but not used unless you change maintenance parameters.
+
+Next steps
+- Please confirm: (A) local file path ./downloads/iJO1366.mat is available, (B) confirm biomass reaction ID, (C) confirm exact exchange reaction ID for the carbon source (or allow me to provide instructions to find it), (D) confirm uptake bounds to use (or accept defaults above), and (E) confirm growth threshold. Once you confirm I will finalize the plan and produce the exact code snippet ready to run.

@@ -1,0 +1,48 @@
+{
+  "needs_improvement": true,
+  "issues_found": [
+    "Config was incomplete: only {'model_name','task_type'} was provided and did not capture the user's specified conditions (carbon source, medium, uptake bounds, biomass reaction, solver, etc.).",
+    "Carbon source ID ambiguity: user requested EX_rib_D(e) but the run and model commonly use exchange IDs with underscores (e.g., EX_rib__D_e). The Config did not specify the exact model exchange ID, risking KeyError.",
+    "No numeric uptake bounds were specified in the Config. Without explicit uptake bounds the run is not reproducible and may rely on solver/model defaults.",
+    "Biomass reaction ID (Ec_biomass_iAF1260_core_59p81M) was not verified or included in the Config; if missing or mis-named this can cause failures or use of an unexpected objective.",
+    "Essential minimal-medium inorganic exchanges were not listed (NH4, Pi, SO4, K, etc.). If closed, growth can be incorrectly predicted as zero or infeasible.",
+    "Model maintenance parameters (GAM/NGAM) and solver were not captured in the Config. These should be explicit for reproducibility (use model defaults if not changing)."
+  ],
+  "corrected_config": {
+    "EXPERIMENT_TYPE": "FBA",
+    "MODEL_NAME": "iAF1260",
+    "ORGANISM": "Escherichia coli K-12 MG1655",
+    "STRAIN": "K-12 MG1655",
+    "MEDIUM": "minimal",
+    "TEMPERATURE_C": 37,
+    "CARBON_SOURCE_ID": "EX_rib__D_e",
+    "CARBON_SOURCE_LABEL": "D-ribose (EX_rib_D(e))",
+    "CARBON_UPTAKE": -10.0,
+    "OXYGEN_EXCHANGE_ID": "EX_o2_e",
+    "OXYGEN_UPTAKE": -20.0,
+    "AEROBIC": true,
+    "BIOMASS_REACTION": "Ec_biomass_iAF1260_core_59p81M",
+    "SOLVER": "glpk",
+    "GAM": 59.81,
+    "NGAM": 8.39,
+    "INORGANIC_EXCHANGES": {
+      "EX_nh4_e": -1000.0,
+      "EX_pi_e": -1000.0,
+      "EX_so4_e": -1000.0,
+      "EX_k_e": -1000.0,
+      "EX_na1_e": -1000.0,
+      "EX_fe2_e": -1000.0
+    },
+    "NOTES": "Use the exact reaction IDs from the loaded iAF1260 model. If any ID above is not present, attempt common variants (single/double underscores) and fall back to model.default_biomass if the specified biomass ID is missing."
+  },
+  "corrected_instructions": "Load the iAF1260 model (SBML or .mat) with COBRApy. Verify exact reaction IDs for the biomass reaction and the D-ribose exchange (search for 'rib', 'rib_D', 'EX_rib'). Set the objective to 'Ec_biomass_iAF1260_core_59p81M' if present; otherwise use the model default biomass reaction. Set exchange lower bounds: CARBON_SOURCE_ID = -10.0 mmol/gDW/h, EX_o2_e = -20.0 mmol/gDW/h. Open essential inorganic exchanges (EX_nh4_e, EX_pi_e, EX_so4_e, EX_k_e, EX_na1_e, EX_fe2_e) to allow uptake (set to -1000 or model default uptake). Use GAM = 59.81 and NGAM = 8.39 (model defaults for iAF1260) unless you intentionally want to change them. Use 'glpk' solver for reproducibility (or change to your preferred solver). Run FBA, record model.solution.objective_value as growth_rate (1/h) and export model.solution.fluxes. If any reaction ID gives KeyError, try common ID variants (single vs double underscores) or use model.reactions.query('ribose') to find the exchange reaction. Save flux distribution and exchange fluxes to CSV.",
+  "corrections_made": [
+    "1. Added explicit carbon source reaction ID (EX_rib__D_e) and label (D-ribose) instead of leaving it unspecified.",
+    "2. Added explicit numeric uptake bounds: CARBON_UPTAKE = -10.0 mmol/gDW/h and OXYGEN_UPTAKE = -20.0 mmol/gDW/h to ensure reproducibility and biological reasonableness.",
+    "3. Declared BIOMASS_REACTION = Ec_biomass_iAF1260_core_59p81M and added fallback instruction to use model default biomass if the ID does not exist to avoid KeyError.",
+    "4. Added essential inorganic exchange uptakes (NH4, Pi, SO4, K, Na, Fe) opened for minimal medium to prevent infeasible/zero-growth runs.",
+    "5. Added solver specification (glpk) and maintenance parameters (GAM=59.81, NGAM=8.39) to match iAF1260 defaults and reproducibility needs.",
+    "6. Included MEDIUM and TEMPERATURE fields and explicit note to verify reaction ID naming conventions (underscores/variants)."
+  ],
+  "explanation": "The original Config was too minimal and did not capture the user's specified experimental conditions (D-ribose carbon source, aerobic minimal medium, uptake bounds, biomass reaction). That can lead to non-reproducible behavior or KeyErrors due to ID mismatches. I added the precise carbon exchange ID variant commonly used in iAF1260 (EX_rib__D_e), explicit uptake bounds for carbon (-10 mmol/gDW/h) and oxygen (-20 mmol/gDW/h) which are biologically reasonable for E. coli under aerobic minimal conditions, and opened essential inorganic exchanges so the model can synthesize biomass components. I also made the biomass reaction and GAM/NGAM explicit and specified a solver for reproducibility. The corrected_config preserves the user's intent (ribose as sole carbon source, aerobic, minimal medium) while supplying the missing parameters required to run FBA robustly and reproducibly."
+}

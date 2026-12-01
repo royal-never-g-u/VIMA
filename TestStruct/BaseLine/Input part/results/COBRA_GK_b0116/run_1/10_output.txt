@@ -1,0 +1,140 @@
+I cannot run the model here. I can either give you a ready-to-run COBRApy script (using your local ./downloads/e_coli_core.mat) or a script that downloads the model from BiGG. Which do you want?
+
+Also confirm the glucose uptake bound you want me to use (recommendation below):
+- Recommendation (common default for minimal glucose aerobic): EX_glc__D_e lower_bound = -10 mmol·gDW⁻¹·hr⁻¹ and EX_o2_e lower_bound = -20 mmol·gDW⁻¹·hr⁻¹. If you prefer to use the model defaults, say “use model defaults”.
+
+If you choose the local script, run it and paste the printed WT and KO growth rates (and reaction list) here; I will classify b0116 as essential/non-essential and interpret the result.
+
+Below is a ready-to-run COBRApy script for the local file approach (A). It:
+- loads ./downloads/e_coli_core.mat
+- sets objective to Biomass_Ecoli_core
+- sets a minimal aerobic glucose medium (you can change uptake rates)
+- reports WT growth
+- lists reactions associated with gene b0116
+- performs the gene deletion by constraining associated reactions to zero
+- reports KO growth and calls essential/non-essential using threshold = 0.01 1/hr
+
+Script (copy/paste into a Python environment with COBRApy installed):
+
+
+import cobra
+from cobra.manipulation.delete import delete_model_genes
+
+# === SETTINGS ===
+matfile = './downloads/e_coli_core.mat'   # local model file
+gene_id = 'b0116'                         # gene to knock out
+biomass_rxn_id = 'Biomass_Ecoli_core'     # objective reaction name
+threshold = 0.01                          # essentiality threshold (1/hr)
+
+# Medium settings (change if you prefer model defaults)
+use_custom_medium = True
+glc_ub = -10.0    # glucose uptake (negative = uptake)
+o2_ub  = -20.0    # oxygen uptake
+inorganic_exchanges = ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_h2o_e','EX_co2_e','EX_h_e']
+
+# === Load model ===
+model = cobra.io.load_matlab_model(matfile)
+
+# Check objective exists, otherwise try to find biomass reaction
+if biomass_rxn_id in model.reactions:
+    model.objective = model.reactions.get_by_id(biomass_rxn_id)
+else:
+    # fallback: use first biomass-like reaction containing 'biomass' in id/name
+    candidates = [r for r in model.reactions if 'biomass' in r.id.lower() or 'biomass' in (r.name or '').lower()]
+    if candidates:
+        model.objective = candidates[0]
+        print("Warning: biomass reaction not found by ID; using", candidates[0].id)
+    else:
+        raise ValueError("Biomass reaction not found. Update biomass_rxn_id.")
+
+# === Configure minimal medium (optional) ===
+if use_custom_medium:
+    # Close all exchange uptake first (set lower bound >= 0)
+    for rxn in model.exchanges:
+        rxn.lower_bound = 0.0
+
+    # Open common inorganic exchanges for minimal medium (allow unlimited uptake)
+    for rxn_id in inorganic_exchanges:
+        if rxn_id in model.reactions:
+            model.reactions.get_by_id(rxn_id).lower_bound = -1000.0
+
+    # Set glucose and oxygen uptake
+    if 'EX_glc__D_e' in model.reactions:
+        model.reactions.get_by_id('EX_glc__D_e').lower_bound = glc_ub
+    else:
+        print("Warning: EX_glc__D_e not found in model; check exchange id for glucose.")
+    if 'EX_o2_e' in model.reactions:
+        model.reactions.get_by_id('EX_o2_e').lower_bound = o2_ub
+    else:
+        print("Warning: EX_o2_e not found in model; check exchange id for oxygen.")
+
+# === Wild-type optimization ===
+wt_solution = model.optimize()
+wt_growth = float(wt_solution.objective_value) if wt_solution.status == 'optimal' else None
+print("WT growth rate (1/hr):", wt_growth)
+
+# === Find gene and associated reactions ===
+if gene_id in model.genes:
+    gene = model.genes.get_by_id(gene_id)
+else:
+    # try case-insensitive search
+    matches = [g for g in model.genes if g.id.lower() == gene_id.lower()]
+    gene = matches[0] if matches else None
+
+if gene is None:
+    raise KeyError(f"Gene {gene_id} not found in model. Check gene identifier.")
+assoc_rxns = [r.id for r in gene.reactions]
+print("Gene", gene.id, "associated reactions:", assoc_rxns)
+
+# === Perform gene deletion by constraining associated reactions to zero ===
+ko_model = model.copy()
+# Option A: use delete_model_genes (preferred)
+try:
+    delete_model_genes(ko_model, [gene.id])
+    # delete_model_genes may propagate deletions; ensure associated reactions have bounds zero
+    for rxn_id in assoc_rxns:
+        if rxn_id in ko_model.reactions:
+            ko_model.reactions.get_by_id(rxn_id).lower_bound = 0.0
+            ko_model.reactions.get_by_id(rxn_id).upper_bound = 0.0
+except Exception:
+    # fallback: manually zero associated reactions
+    for rxn_id in assoc_rxns:
+        if rxn_id in ko_model.reactions:
+            ko_model.reactions.get_by_id(rxn_id).lower_bound = 0.0
+            ko_model.reactions.get_by_id(rxn_id).upper_bound = 0.0
+
+# === KO optimization ===
+ko_solution = ko_model.optimize()
+ko_growth = float(ko_solution.objective_value) if ko_solution.status == 'optimal' else None
+print("KO growth rate (1/hr):", ko_growth)
+
+# === Essentiality call ===
+if ko_growth is None:
+    print("KO optimization failed (status:", ko_solution.status, "). Cannot determine essentiality.")
+else:
+    if ko_growth < threshold:
+        print(f"ESSENTIAL: KO growth {ko_growth:.6g} < threshold {threshold}")
+    else:
+        print(f"NON-ESSENTIAL: KO growth {ko_growth:.6g} >= threshold {threshold}")
+
+# Optionally: print fluxes of key reactions in KO and WT for inspection
+key_reactions = ['Biomass_Ecoli_core','EX_glc__D_e','EX_o2_e']
+print("\nSelected fluxes (WT):")
+for rid in key_reactions:
+    if rid in model.reactions:
+        print(rid, ":", wt_solution.fluxes.get(rid, 'n/a'))
+print("\nSelected fluxes (KO):")
+for rid in key_reactions:
+    if rid in ko_model.reactions:
+        print(rid, ":", ko_solution.fluxes.get(rid, 'n/a'))
+
+
+What I need from you now
+- Choice A (local script above) or B (download-from-BiGG script) or C (you will run commands and paste outputs).
+- Confirm medium choice for glucose uptake (use recommended -10 / -20 or use model defaults or give specific numbers).
+- If you run the script, paste these outputs here:
+  - WT growth rate
+  - KO growth rate
+  - Printed associated reactions list
+
+I will then classify b0116 as essential or non-essential (threshold 0.01 1/hr) and provide interpretation and reaction-level notes.

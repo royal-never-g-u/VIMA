@@ -1,0 +1,68 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+Task Type (selected): Gene Knockout Analysis
+
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant): Identify essential and non-essential genes for survival; analyze impact of gene knockout on metabolite synthesis
+- Typical Outputs (expected): Essential gene call (essential / non-essential), growth rates (WT and KO), percent of WT growth
+- Common Use Cases: Drug discovery, synthetic biology, evolutionary studies
+
+Notes / Open questions:
+- Confirm essentiality threshold to use (default proposed: KO growth < 1% of WT => essential).
+- Confirm gene ID mapping in model (YPL231W).
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+Model(s) specified: iND750
+
+- Validated against internal list: iND750 is present in the allowed model list.
+- Model source provided: local file path ./downloads/iND750.mat (user-specified)
+- Rationale for using iND750:
+  - iND750 is a genome-scale reconstruction for Saccharomyces cerevisiae (S288C) covering ~750 genes; it's tailored to yeast metabolism and commonly used for gene essentiality and flux analyses.
+  - Advantages: curated yeast network topology, biomass reaction(s) suitable for S. cerevisiae, many exchange/boundary reactions pre-defined, compatible with COBRA frameworks.
+- Open questions:
+  - Confirm the exact biomass objective reaction ID(s) in this model (user provided BIOMASS_SC4_bal and BIOMASS_SC4_bal_reverse_bb385) — will verify presence in model or use default.
+
+# Section 3: Parameter Configuration (Optional — pending user confirmation)
+
+Experimental conditions provided:
+- Organism: Saccharomyces cerevisiae S288C
+- Carbon source: glucose
+- Oxygen availability: aerobic
+- Medium type: minimal
+- Temperature: 30°C (informational only — no direct parameter in FBA unless temperature-specific parameters available)
+
+Proposed default uptake constraints (to be confirmed):
+- EX_glc__D_e: lower bound = -10 mmol/gDW/hr (glucose uptake)
+- EX_o2_e: lower bound = -20 mmol/gDW/hr (aerobic)
+- All other minimal medium exchange reactions: allow uptake for inorganic nutrients (NH4, Pi, SO4, K, Na etc.) per common yeast minimal medium defaults
+- GAM / NGAM: use model defaults (unless user specifies experimental GAM/NGAM values)
+
+Open items to confirm:
+- Exact exchange reaction IDs in iND750 (script will check and adapt).
+- Whether to accept these default bounds or to leave the model default bounds.
+
+# Section 4: The Experimental Algorithms (Optional)
+
+Algorithms specified:
+- FBA (Flux Balance Analysis) — Optimization objective: maximize biomass production
+- Objective expression specified: 1.0*BIOMASS_SC4_bal - 1.0*BIOMASS_SC4_bal_reverse_bb385
+  - Will verify reaction IDs exist; if not present, will set model.objective to the model's biomass reaction or to another ID specified by user.
+
+Optional additional analyses (offered):
+- Flux Variability Analysis (FVA) to check alternative flux ranges
+- SingleGeneDeletion (batch) to compare consistency with other essential genes
+- MOMA or ROOM if wanting to capture suboptimal adjustments on gene deletion
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report contents and corresponding code outputs:
+- WT growth rate (flux through biomass objective) -> model.optimize().objective_value
+- KO growth rate (flux after gene deletion) -> model_knockout.optimize().objective_value
+- Percent of WT -> (KO_growth / WT_growth) * 100
+- Essentiality call -> boolean based on threshold (default: KO_growth < 0.01 * WT_growth => essential)
+- Optional: flux difference vector or list of reactions with zero flux post-KO -> export via pandas CSV from solution.fluxes
+- Optional: list of reactions knocked out by gene deletion (gene-reaction mapping) -> model.genes.get_by_id('YPL231W').reaction list
+
+Next actions after your confirmation:
+- I will produce the exact COBRApy script to run locally using your ./downloads/iND750.mat file, plus usage notes and example expected output formatting.

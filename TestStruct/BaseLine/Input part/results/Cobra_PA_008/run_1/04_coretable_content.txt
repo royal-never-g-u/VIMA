@@ -1,0 +1,67 @@
+# Experimental Plan Checklist (Pathway Analysis for e_coli_core)
+
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected classification: Pathway Analysis (confirmed by user pending)
+  - Core Purpose: Identify and analyze key metabolic pathways and their contributions
+  - Key Application here: Analyze activity of the Pentose Phosphate Pathway (PPP) for NADPH generation and pentose synthesis under minimal-glucose, aerobic conditions
+  - Typical outputs intended: Pathway importance scores (aggregate PPP flux), per-reaction fluxes, identification of most active pathways under conditions, potential bottlenecks
+  - Use cases for this experiment: Systems-level understanding of PPP activity, NADPH supply capacity, and contribution to biomass production
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model specified by user: e_coli_core (local file: ./downloads/e_coli_core.mat)
+- Validated against supported model list: E_coli_Core (model accepted)
+- Rationale for model selection (to be confirmed by user):
+  - E. coli core model is a compact, well-curated representation of central metabolism, ideal for pathway-level analysis (fast solves, clear reaction set for PPP, glycolysis, TCA).
+  - Advantages:
+    - Small size → faster linear programs and clearer flux interpretations.
+    - Contains standard biomass reaction (Biomass_Ecoli_core) enabling straightforward growth maximization.
+    - Good mapping of central carbon metabolism including PPP reactions and NADPH-producing steps (G6PDH2r, PGL, GND, RPE, RPI, TAL, TKT).
+- If user requires genome-scale resolution later, propose switching to iJO1366 or iML1515 (not requested currently).
+
+Section 3: Parameter Configuration (Optional / Suggested)
+- Environmental and medium settings (from user):
+  - Medium: minimal
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (not directly used by FBA solver; recorded for experimental context)
+- Uptake constraints (user did not specify). Recommended defaults (please confirm):
+  - glucose exchange (EX_glc__D_e): lower bound = -10 mmol/gDW/h (uptake); upper bound = 1000
+  - oxygen exchange (EX_o2_e): lower bound = -20 mmol/gDW/h (uptake); upper bound = 1000
+  - other external metabolites: closed (0 uptake) except for essential salts/water that are unconstrained per model defaults
+- Maintenance parameters:
+  - Use model’s default GAM and NGAM (if present). If user wants explicit GAM/NGAM values, provide them now.
+- Objective:
+  - Maximize Biomass_Ecoli_core (as specified)
+- Notes:
+  - If you prefer different uptake rates (e.g., glucose -8 or -20), specify them and I’ll update the plan.
+
+Section 4: The Experimental Algorithms (Optional)
+- Primary algorithm: FBA (linear programming maximize biomass)
+- Additional recommended analyses (please confirm which to run):
+  - Flux Variability Analysis (FVA) for PPP reactions and biomass to get alternate optimal flux ranges (recommended)
+  - Pathway aggregation: compute pathway throughput as sum(|v_i|) over PPP reactions and compute net NADPH production rate from NADP(H)-coupled reactions (recommended)
+  - Reaction-level reporting: export flux vector (all reactions) and PPP subset
+  - Optional: single-gene deletion screen for PPP-associated genes (identify genes whose knockout reduces PPP flux or biomass)
+- Solver: use COBRApy’s default solver (e.g., glpk/cplex/gurobi if available); specify solver if you prefer.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Desired report sections and mapped code outputs:
+  1. Summary: growth rate (model.optimize().objective_value) — maps to biomass flux
+  2. PPP pathway activity score: aggregated PPP throughput (sum absolute fluxes) and net NADPH production rate (calculate from fluxes of G6PDH2r, GND, etc.) — maps to computed aggregates from flux vector
+  3. Per-reaction PPP flux table: reaction ID, name, flux value (model.optimize().fluxes) — direct mapping
+  4. FVA results (if requested): min/max flux for each PPP reaction (cobra.flux_analysis.flux_variability_analysis) — maps to FVA output
+  5. Sensitivity / knockout analysis (if requested): predicted growth after gene knockouts and impact on PPP flux — maps to single_gene_deletion results
+  6. Interpretation: identification of most active pathways under conditions — derived by comparing pathway aggregated fluxes (PPP vs glycolysis vs TCA) from the solution
+- Expected file/plot outputs:
+  - Table: fluxes_PPP.csv (reaction, flux)
+  - Table: pathway_activity_summary.md (growth rate, PPP throughput, NADPH rate)
+  - Optional: figures showing flux map or bar plots of pathway throughput and FVA ranges
+
+Next steps and required confirmations (user action items)
+- Confirm classification (Pathway Analysis) and model (E_coli_Core) — yes/no
+- Confirm uptake defaults or provide explicit uptake bounds
+- Choose PPP aggregation/reporting option (A, B, or C)
+- Indicate if you want additional analyses (FVA, gene knockouts)
+- Indicate whether you want a runnable COBRApy script included (yes/no) or an analysis plan only
+
+End of checklist.

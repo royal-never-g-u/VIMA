@@ -1,0 +1,32 @@
+Short answer
+- Predicted phenotype: No growth (biomass cannot be produced) when 23cgmp[e] is the sole carbon source under aerobic minimal conditions with the iJO1366 model and the BIOMASS_Ec_iJO1366_core_53p95M objective.
+
+Reasoning and steps used to reach this conclusion
+1. What the model needs for growth
+   - For the biomass reaction to carry flux the model must be able to import the carbon source and convert it into central carbon metabolites (e.g., glycolysis, pentose phosphate pathway, TCA intermediates) and supply precursors for amino acids, nucleotides, lipids, etc.
+2. Likely missing capabilities for 23cgmp[e]
+   - 23cgmp (a cyclic guanosine monophosphate species) is not a standard minimal-carbon source (like glucose, acetate, glycerol). Successful growth would require:
+     a) an exchange/transport reaction allowing uptake of 23cgmp[e] into the cytosol, and
+     b) intracellular enzymes that convert 23cgmp into metabolites that feed central metabolism (for example hydrolysis to guanosine + phosphate or phosphodiesterase activity generating GMP or ribose-phosphate derivatives and guanine).
+   - iJO1366 generally contains nucleotide salvage pathways for common nucleosides/nucleotides, but it typically does not define extracellular uptake and catabolism for every possible cyclic nucleotide. It is therefore unlikely that the model as shipped contains both (a) and (b) for 23cgmp[e].
+3. Consequence
+   - If the model has no exchange/transport for 23cgmp[e] or no conversion pathway from 23cgmp_c to metabolites feeding central metabolism, then the optimizer cannot route carbon from 23cgmp into biomass precursors. FBA therefore returns zero flux through the biomass objective (no growth).
+4. How this conclusion would be confirmed computationally
+   - Load iJO1366 and run FBA maximizing BIOMASS_Ec_iJO1366_core_53p95M with only 23cgmp[e] allowed as the carbon uptake (and oxygen allowed for aerobic). If biomass flux = 0, organism is predicted not to grow.
+   - Inspect existence of reactions named like EX_23cgmp_e (exchange), a transport reaction (23cgmp_e <-> 23cgmp_c), and intracellular conversion reactions for 23cgmp_c (e.g., cyclic GMP phosphodiesterase or phosphorolytic cleavage into guanine + ribose phosphate). Absence of these corroborates the no-growth result.
+
+Possible modifications to obtain growth (if you want a positive phenotype)
+- Add or enable an exchange reaction: EX_23cgmp_e: 23cgmp_e ↔
+- Add a transport reaction: 23cgmp_e → 23cgmp_c
+- Add intracellular reactions to convert 23cgmp_c to usable metabolites, for example:
+  - 23cgmp_c → gmp_c (cyclic → linear GMP)
+  - gmp_c + H2O → gua_c + r5p_c + H+ (GMP nucleotidase-like cleavage yielding ribose-5-phosphate and base)
+  - or 23cgmp_c → guanosine_c + Pi, then guanosine phosphorylase: guanosine_c → gua_c + r1p_c → r5p_c
+- After adding these reactions and allowing uptake at a reasonable upper bound, re-run FBA. The minimal necessary pathway is a route from 23cgmp to central carbon (e.g., ribose-5-phosphate) and from there to biomass precursors.
+
+Recommended exact checks in the model
+- Run model.optimize() with default iJO1366 but turn off all carbon sources except 23cgmp[e] and oxygen. If optimum biomass = 0 → predicted no growth.
+- Query model.reactions for names/IDs containing "23cgmp", "23cgmp_e", "EX_23cgmp", and for enzymes annotated for cyclic nucleotide phosphodiesterase or nucleoside salvage (e.g., cpdA or deoA family) to see whether appropriate reactions exist.
+
+Interpretation mapping
+- The conclusion (no growth) is grounded in the model’s requirement for an import reaction plus catabolic path from the supplied substrate into central metabolism. If either import or catabolism is missing for 23cgmp in iJO1366, FBA will not be able to produce biomass and will predict a non-growth phenotype. If you want, I can (a) run the actual model optimization on your local iJO1366.mat and report numeric biomass flux and the reactions missing/active, or (b) prepare the minimal set of reaction additions (with stoichiometry) to enable growth and test predicted biomass yield. Which would you prefer?

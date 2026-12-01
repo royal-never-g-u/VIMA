@@ -1,0 +1,137 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (user-specified): Pathway Analysis
+
+- Core Purpose:
+  - Identify and analyze key metabolic pathways and their contributions under the specified growth condition (aerobic glucose minimal medium) in E. coli K-12 MG1655.
+
+- Key Applications (selected):
+  - Identify important/active pathways for glucose catabolism (EMP, ED, PPP) and central carbon metabolism (TCA).
+  - Analyze pathway redundancy and alternative routes (e.g., Entner-Doudoroff vs Embden-Meyerhof-Parnas).
+  - Evaluate contribution of pathways to biomass production.
+
+- Typical Outputs (to be produced):
+  - Per-reaction flux vector under FBA optimum (reaction_fluxes.csv)
+  - Pathway-level aggregated activity metrics (pathway_activity.csv)
+  - Flux Variability Analysis results for ED/EMP/PPP/TCA reactions (fva_results.csv)
+  - Final report (pathway_report.pdf or pathway_report.md) documenting methods, results and archived CSVs
+
+- Common Use Cases:
+  - Metabolic engineering guidance, pathway prioritization, systems-biology interpretation of carbon flux distribution
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+
+- Model selected (user-specified): iJO1366
+  - Model validity check: iJO1366 is on the validated-models list — confirmed.
+
+- Rationale for selecting iJO1366 (advantages):
+  - Genome-scale model specifically curated for E. coli K-12 (iJO1366 is a well-established, high-coverage reconstruction).
+  - Includes an appropriate biomass objective function and curated gene–reaction associations.
+  - Widely used and validated in literature for central carbon metabolism analyses (EMP, ED, PPP, TCA).
+  - Good compatibility with COBRApy / standard SBML workflows; reaction and metabolite identifiers are well-documented.
+  - Contains the biomass function requested by the user: BIOMASS_Ec_iJO1366_core_53p95M (selected as objective).
+
+- If user had given a different model not on the valid list: (not applicable — iJO1366 is supported)
+
+Section 3: Parameter Configuration (Required per corrections)
+
+- Experimental conditions (user-specified):
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium type: M9-like minimal medium (see below)
+  - Temperature: 37°C (annotated in report; not an FBA solver parameter)
+
+- Uptake constraints (explicit as requested for reproducibility):
+  - EX_glc__D_e (glucose uptake): lower bound = -10 mmol/gDW/h (import), upper bound = 0
+  - EX_o2_e (oxygen uptake): lower bound = -20 mmol/gDW/h, upper bound = 0
+
+- M9-like minimal inorganic exchanges (proposed standard set; each set to permissive uptake e.g., LB-like exchange bounds: lower bound = -1000 mmol/gDW/h unless otherwise restricted):
+  - Allowed uptake (examples to include by default):
+    - EX_nh4_e (ammonium): lb = -1000
+    - EX_pi_e (inorganic phosphate): lb = -1000
+    - EX_so4_e (sulfate): lb = -1000
+    - EX_k_e (potassium): lb = -1000
+    - EX_na1_e (sodium): lb = -1000
+    - EX_ca2_e (calcium): lb = -1000
+    - EX_mg2_e (magnesium): lb = -1000
+    - EX_cl_e (chloride): lb = -1000
+    - EX_h2o_e (water): lb = -1000
+    - EX_h_e (proton): lb = -1000
+    - EX_co2_e (carbon dioxide): lb = -1000
+    - EX_fe2_e or EX_fe3_e (iron): lb = -1000 (optional trace metal)
+  - Disallowed or closed by default (set lb = 0):
+    - Organic nutrients (amino acids, vitamins, nucleotides) unless explicitly requested.
+
+- Growth-associated parameters:
+  - Objective: maximize biomass production
+  - Objective function: BIOMASS_Ec_iJO1366_core_53p95M
+  - Optimization method: Flux Balance Analysis (FBA)
+
+- Additional solver/settings:
+  - Solver: user can choose (e.g., glpk, cplex, gurobi); default to glpk or a high-precision solver if available.
+  - Tolerances: default solver tolerances unless user requests specific settings.
+
+- Notes:
+  - GAM/NGAM not specified by user — using model default parameters embedded in iJO1366. If you want to override GAM/NGAM, specify values and I will add them.
+  - Temperature is recorded but not used by standard stoichiometric FBA.
+
+Section 4: The Experimental Algorithms (Optional but specified)
+
+- Algorithms to be executed:
+  - Primary optimization: FBA (maximize BIOMASS_Ec_iJO1366_core_53p95M)
+  - Post-processing:
+    - Extract per-reaction fluxes (full model) with emphasis/per-reaction outputs for:
+      - Entner–Doudoroff (ED) pathway reactions (user-specified pathway_name: Entner_Doudoroff; pathway_description: alternative glucose catabolism pathway)
+      - Embden–Meyerhof–Parnas (EMP / glycolysis) reactions
+      - Pentose Phosphate Pathway (PPP) reactions
+      - Tricarboxylic Acid Cycle (TCA) reactions
+    - Flux Variability Analysis (FVA) for the ED, EMP, PPP and TCA reaction sets
+      - Default FVA constraint: enforce biomass flux >= optimal biomass (fraction_of_optimum = 1.0). If you prefer a relaxed constraint (e.g., 0.9), specify and I will update.
+      - Output per reaction: min_flux, max_flux under FVA
+
+- Reaction selection for pathway-specific outputs:
+  - I will map canonical pathway reactions (ED: edd, eda, associated reaction IDs in iJO1366; EMP: glycolytic reactions; PPP: oxidative and non-oxidative PPP; TCA: citrate synthase, aconitase, isocitrate dehydrogenase, etc.) — confirm if you want me to enumerate exact iJO1366 reaction IDs, or I will use a curated mapping.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional but specified)
+
+- Report sections mapped to computational outputs:
+  - Summary & Methods:
+    - Model: iJO1366 (SBML or model object)
+    - Medium & constraints: glucose = -10, O2 = -20, M9 inorganic exchanges list
+    - Objective & solver settings
+  - FBA results:
+    - Predicted growth rate (biomass flux) -> scalar value (reported in report)
+    - Full flux vector -> reaction_fluxes.csv (columns: reaction_id, reaction_name, flux_value)
+    - Per-pathway extracted fluxes for ED/EMP/PPP/TCA -> pathway_activity.csv (columns: pathway, reaction_id, reaction_name, flux_value, contribution_metric)
+  - FVA results:
+    - Per reaction FVA min/max at specified fraction_of_optimum -> fva_results.csv (columns: reaction_id, reaction_name, min_flux, max_flux)
+  - Interpretation:
+    - Identify most active pathways under the given conditions (based on summed absolute flux, net carbon flux to biomass precursors, and FVA robustness)
+    - Highlight ED pathway flux (user-specified pathway_name = Entner_Doudoroff) and compare to EMP/PPP
+  - Archival outputs:
+    - reaction_fluxes.csv (full model fluxes)
+    - fva_results.csv (FVA for ED/EMP/PPP/TCA reactions)
+    - pathway_activity.csv (pathway-level summary)
+    - pathway_report.pdf (detailed methods, figures, tables) or pathway_report.md
+    - All files to be archived together (zip) for reproducibility
+
+- File naming (default):
+  - reaction_fluxes.csv
+  - fva_results.csv
+  - pathway_activity.csv
+  - pathway_report.pdf (or .md)
+  - Archive: pathway_analysis_iJO1366_M9_glc_o2.zip
+
+- Quality control / notes:
+  - I will not report any ad-hoc “pathway count” or lethality summary lines that do not come from the baseline FBA/FVA run; such summaries will only be included if computed explicitly.
+  - All assumptions, solver tolerances and bounds will be recorded in the report for reproducibility.
+
+Pending confirmations / Questions for user (please answer to finalize):
+1. Confirm the M9 inorganic exchange set above is acceptable, or provide your precise list of exchange reactions to open/close.
+2. Confirm FVA fraction_of_optimum: 1.0 (strict) or e.g., 0.9 (relaxed)?
+3. Confirm file naming and desired computational environment (COBRApy or other). If COBRApy, I will include a ready-to-run snippet for FBA + FVA and CSV export.
+4. Do you want me to enumerate the exact iJO1366 reaction IDs for ED/EMP/PPP/TCA in the checklist (I can add them automatically), or should I leave them as pathway labels and extract them programmatically when the run is executed?
+
+Once you confirm items 1–3 (and optionally 4), I will finalize the run-ready experimental plan and provide the exact command snippets and reaction-ID mapping to extract per-reaction fluxes and run FVA.

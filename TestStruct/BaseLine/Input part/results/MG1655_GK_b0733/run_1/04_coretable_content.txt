@@ -1,0 +1,104 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected category: Gene Knockout Analysis
+  - Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+  - Key Application (this experiment): Determine whether gene b0733 is essential for growth of E. coli K-12 MG1655 under the specified minimal, aerobic, glucose-fed conditions.
+  - Typical Outputs to be produced:
+    - Wild-type (WT) growth rate (1/hr) under specified uptake constraints
+    - Knockout (Δb0733) growth rate (1/hr) after constraining affected reactions
+    - Essentiality call: "essential" if (growth_knockout < 0.01 1/hr), otherwise "non-essential"
+    - (Optional) Flux vectors, reaction-level differences, and short interpretation of metabolic consequences
+
+Notes / Assumptions:
+- The experiment uses a reaction-constraining knockout method (set reaction bounds to zero) rather than editing GPR rules. The provided affected_reactions mapping (CYTBDpp) will be used directly.
+- If multiple reactions are associated with b0733 in the model, only the provided reaction(s) will be constrained unless you instruct otherwise.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model(s) selected: iAF1260 (Escherichia coli K-12 MG1655)
+  - Model availability: iAF1260 is in the validated internal model list.
+  - Local file (if confirmed): ./downloads/iAF1260.mat
+- Rationale / Advantages for using iAF1260:
+  - Genome-scale model specifically curated for E. coli K-12 strain with extensive reaction and GPR annotation.
+  - Well-suited for gene knockout and essentiality studies due to detailed respiratory chain and biomass definitions.
+  - Compatible with COBRApy / MATLAB COBRA Toolbox formats — straightforward to load from .mat.
+- Confirmed objective function to use: Ec_biomass_iAF1260_core_59p81M (please confirm this is present in the model; otherwise the model's default biomass reaction will be used).
+
+# Section 3: Parameter Configuration (Optional — filled from your inputs)
+
+- Environmental / uptake constraints:
+  - Carbon source: glucose
+  - EX_glc_e (glucose uptake): -10.0 mmol/gDW/hr
+  - EX_o2_e (oxygen uptake): -20.0 mmol/gDW/hr (aerobic condition)
+  - Medium type: minimal (as specified)
+  - Temperature: 37°C (informational; not directly used by stoichiometric FBA)
+- Maintenance & other parameters:
+  - Growth-associated maintenance (GAM): model default (unspecified) — please provide if you want a specific value.
+  - Non-growth-associated maintenance (NGAM): model default (unspecified) — please provide if you want a specific value.
+- Gene knockout implementation:
+  - gene_knockout: b0733
+  - affected_reactions: ['CYTBDpp']
+  - method: constrain listed reaction bounds to zero (lb = ub = 0) to simulate deletion.
+- Essentiality threshold:
+  - essentiality_threshold = 0.01 1/hr (growth rate strictly below this threshold => essential)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA)
+  - Optimization method: linear programming maximize biomass (objective = Ec_biomass_iAF1260_core_59p81M)
+  - Solver: model default solver (COBRApy uses supported solver; ensure a linear solver is installed, e.g., glpk, gurobi, or cplex)
+- Optional analyses (recommended if you want deeper insight):
+  - Flux Variability Analysis (FVA) to see alternative flux ranges for key reactions.
+  - Single-reaction knockout or multi-gene knockouts if GPRs imply additional affected reactions.
+  - Sensitivity analysis on uptake bounds (e.g., glucose or O2) to test conditional essentiality.
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections mapped to expected code outputs:
+
+- Methods
+  - Statement of model file used (./downloads/iAF1260.mat)
+  - Precise steps implemented (load model, set uptake bounds, set objective, optimize, set CYTBDpp bounds = 0, re-optimize)
+- Results
+  - WT growth rate: numeric value from model.optimize().objective_value
+  - Δb0733 growth rate: numeric value after constraining CYTBDpp
+  - Essentiality call: "essential" if Δgrowth < 0.01 1/hr else "non-essential"
+  - (Optional) Top changed fluxes: list of reactions with largest absolute flux change between WT and knockout
+- Interpretation
+  - Short mechanistic explanation referencing CYTBDpp function (cytochrome bd oxidase / terminal oxidase) and reason why deletion changes growth under aerobic minimal glucose conditions (if observed)
+- Files to save / attach
+  - WT_fluxes.csv, KO_fluxes.csv, summary.txt (growth rates and essentiality call)
+  - Jupyter notebook or script (COBRApy commands) used to run the analysis
+
+Execution procedure (summary of commands you will run locally with COBRApy):
+1. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+2. Set uptake bounds:
+   - model.reactions.get_by_id('EX_glc_e').lower_bound = -10.0
+   - model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0
+3. Set objective:
+   - model.objective = 'Ec_biomass_iAF1260_core_59p81M' (or set index to reaction)
+4. WT optimization:
+   - wt_solution = model.optimize()
+   - wt_growth = wt_solution.objective_value
+5. Knockout:
+   - model_knock = model.copy()
+   - r = model_knock.reactions.get_by_id('CYTBDpp')
+   - r.bounds = (0.0, 0.0)
+   - ko_solution = model_knock.optimize()
+   - ko_growth = ko_solution.objective_value
+6. Essentiality decision:
+   - If ko_growth < 0.01: gene b0733 = essential; else non-essential
+7. (Optional) Save flux lists and perform FVA or additional analysis.
+
+Caveats & checks before running:
+- Confirm reaction ID 'CYTBDpp' exists in the model exactly as provided. If not, provide the exact reaction ID used in iAF1260.
+- Confirm objective reaction name exists exactly. If not present, specify which biomass reaction to use.
+- Solver availability: ensure a compatible LP solver is installed for COBRApy.
+
+Pending confirmations from you:
+- Use local .mat file? (Yes/No)
+- Set both lower and upper bounds of CYTBDpp to zero? (Yes/No)
+- Confirm the objective reaction string exists or allow fallback to model default biomass? (Confirm)
+- Output detail level: (a) minimal (growth rates + essentiality) or (b) full fluxes + interpretation? (a/b)
+
+Once you confirm these points (or say "Proceed with defaults"), I will finalize the plan and produce the exact COBRApy script and the final expected outputs and interpretation for reporting.

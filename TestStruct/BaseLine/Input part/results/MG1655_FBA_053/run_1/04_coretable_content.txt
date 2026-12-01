@@ -1,0 +1,127 @@
+Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Selected Category: Flux Balance Analysis (FBA)
+
+- Core Purpose:
+  Analyze flux distribution in a metabolic network under steady-state conditions; maximize biomass production.
+
+- Key Applications (selected):
+  * Calculate metabolic fluxes under optimal growth conditions
+  * Identify key metabolic reactions and bottlenecks
+  * Predict maximum theoretical yields of target metabolites
+  * Optimize metabolic pathways for bioproduction
+
+- Typical Outputs:
+  Flux vectors, growth rates, metabolite production rates, reaction essentiality
+
+- User-provided experiment summary:
+  Perform FBA on iAF1260 (E. coli K-12 MG1655)
+  - Carbon source: EX_ser_D(e)
+  - Oxygen: aerobic
+  - Medium: minimal
+  - Temperature: 37°C
+  - Objective: maximize Ec_biomass_iAF1260_core_59p81M
+  - Optimization method: FBA
+  - Expected result: growth_rate (provide numeric growth_rate value)
+
+Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model chosen by user: iAF1260
+  - Validated against internal list: YES (iAF1260 is in the supported models list)
+
+- Rationale (user-specified): iAF1260 for E. coli K-12 MG1655
+
+- Advantages of using iAF1260 (recommended text for protocol):
+  * Well-curated, widely used genome-scale model of E. coli K-12.
+  * Contains detailed gene–reaction associations enabling gene-knockout analysis later.
+  * Compatible with COBRApy and Matlab COBRA toolbox; numerous prior studies for benchmarking.
+  * Suitable for FBA and associated constraint-based analyses (FVA, MOMA, etc.).
+
+- Note: Objective reaction name provided: Ec_biomass_iAF1260_core_59p81M
+  * Action item: check that this reaction ID exists in the loaded model; if not present, fall back to model.objective or the model's canonical biomass reaction.
+
+Section 3: Parameter Configuration (Optional — partially filled)
+
+- Medium and uptake defaults (pending user confirmation):
+  * EX_ser_D(e) lower bound (uptake): default -10 mmol·gDW^-1·h^-1 (user to confirm or specify)
+  * EX_o2(e) lower bound (uptake): default -20 mmol·gDW^-1·h^-1 to represent aerobic conditions (user to confirm or specify)
+  * Minimal medium: recommended to close (set to 0) other organic exchange reactions to ensure serine is the sole carbon source.
+  * Essential inorganic ions: allow uptake (e.g., lower bounds -1000) for H2O, H+, NH4, Pi, SO4, K, Na, Mg2, Ca2, Cl, Fe2/3, etc. (user to confirm exact whitelist)
+
+- Maintenance parameters:
+  * GAM / NGAM not explicitly provided by user. Use model's default GAM/NGAM parameters encoded in iAF1260 (no change) unless user specifies otherwise.
+
+- Fallback behavior:
+  * If Ec_biomass_iAF1260_core_59p81M is missing, the script will print available biomass-like reactions and either use model.objective or ask user to select one.
+
+Section 4: The Experimental Algorithms (Optional)
+
+- Algorithms to be used:
+  * Primary: Flux Balance Analysis (FBA)
+  * Optional (if requested by user later): Flux Variability Analysis (FVA), single-gene/reaction essentiality (knockouts), flux sampling.
+
+- Optimization solver:
+  * Use the COBRApy / COBRA toolbox default solver (e.g., glpk/cplex/gurobi if available). The script will not hardcode a commercial solver unless user specifies.
+
+Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+- Report items and corresponding code outputs:
+  * Growth rate -> solution.objective_value (COBRApy) or solution.f (Matlab)
+  * Flux distribution -> solution.fluxes (COBRApy) or solution.x (Matlab)
+  * Reaction list with nonzero fluxes -> filtered solution.fluxes
+  * CSV export of fluxes -> write solution.fluxes.to_csv('fluxes.csv') or equivalent
+  * If essentiality analysis requested -> list of genes with growth_rate <= threshold (e.g., <= 1e-6)
+
+Runnable command templates (will be finalized once you confirm uptake bounds and environment):
+
+- Python / COBRApy example (template):
+  1. import cobra
+  2. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+  3. # Optional: check objective exists
+     if 'Ec_biomass_iAF1260_core_59p81M' in model.reactions:
+         model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+     else:
+         print('Objective not found; available biomass reactions:', [r.id for r in model.reactions if 'biomass' in r.id.lower()]); model.objective = model.objective
+  4. # Close all exchange reactions (set lb = 0) then open the ones we allow
+     for rxn in model.exchanges:
+         rxn.lower_bound = 0.0
+  5. # Allow inorganic ions (whitelist) and set their lower bounds to -1000 (example)
+     whitelist = ['EX_h2o_e','EX_h_e','EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_mg2_e','EX_ca2_e']
+     for rxn_id in whitelist:
+         if rxn_id in model.reactions:
+             model.reactions.get_by_id(rxn_id).lower_bound = -1000
+  6. # Set serine and oxygen uptake per your confirmation
+     model.reactions.get_by_id('EX_ser__D_e').lower_bound = -10  # user-confirm
+     model.reactions.get_by_id('EX_o2_e').lower_bound = -20      # user-confirm
+  7. sol = model.optimize()
+  8. growth_rate = sol.objective_value
+  9. fluxes = sol.fluxes
+  10. print('growth_rate =', growth_rate)
+
+- Matlab / COBRA toolbox example (template):
+  1. model = cobra.io.load_matlab_model('./downloads/iAF1260.mat');
+  2. if any(strcmp({model.rxns}, 'Ec_biomass_iAF1260_core_59p81M'))
+       model = changeObjective(model, 'Ec_biomass_iAF1260_core_59p81M');
+     else
+       disp('Objective not found; check model.rxns for biomass reaction.');
+     end
+  3. % Close all exchange reactions then open whitelist
+     exchRxns = findExcRxns(model);
+     model.lb(exchRxns) = 0;
+     % set whitelist and bounds as above
+  4. model = changeRxnBounds(model,'EX_ser__D_e',-10,'l');  % user-confirm
+     model = changeRxnBounds(model,'EX_o2_e',-20,'l');      % user-confirm
+  5. sol = optimizeCbModel(model,'max');
+  6. growth_rate = sol.f;
+     fluxes = sol.x;
+
+Pending user confirmations (action items):
+- Confirm uptake bounds for EX_ser_D(e) and EX_o2(e) or provide alternatives.
+- Confirm minimal medium policy (close other organics, allow inorganic ions).
+- Confirm objective reaction name or allow script to auto-detect fallback.
+- Indicate preferred environment for running (Python/Matlab) and desired outputs (growth rate only or flux table etc.)
+
+Once you reply with these confirmations, I will:
+- finalize the script with exact reaction IDs present in iAF1260 (and an existence check),
+- provide a final expected numeric growth_rate field location,
+- and produce the final experimental plan that you can run locally to obtain the growth_rate and flux distribution.

@@ -1,0 +1,91 @@
+Summary
+I cannot run the model here, but I can give an exact, reproducible procedure (COBRApy) you can run locally on ./downloads/iJO1366.mat to answer whether b0431 is essential under the specified conditions. I also give the precise decision rule and example output interpretation so you can immediately classify the gene once you run it.
+
+Decision rule (how I will determine essentiality)
+- Compute WT growth rate v_WT by optimizing the model for objective BIOMASS_Ec_iJO1366_core_53p95M.
+- Delete gene b0431 and compute growth rate v_ko.
+- Compute growth ratio R = v_ko / v_WT.
+  - If R < 0.01 (i.e. <1% of WT) → classify as essential.
+  - If R ≥ 0.01 → classify as non-essential (often also report if growth is reduced but still viable).
+
+Recommended simulation settings (matching your experiment)
+- Model: iJO1366 from ./downloads/iJO1366.mat
+- Carbon source: glucose (minimal medium)
+- Aerobic: allow O2 uptake
+- Temperature: not used explicitly in FBA; no change to model needed
+- Objective: maximize BIOMASS_Ec_iJO1366_core_53p95M
+- Typical exchange bounds (suggested; change if you have different lab constraints):
+  - glucose uptake EX_glc__D_e lower bound = -10 mmol/gDW/hr
+  - oxygen uptake EX_o2_e lower bound = -20 mmol/gDW/hr
+  - other nutrient exchange lower bounds = 0 (unless you allow additional compounds)
+
+Exact COBRApy script to run locally
+(Use this in a Python environment with cobra installed; it will load the .mat, set medium, run WT and knockout, and print classification.)
+
+from cobra.io import load_matlab_model
+from cobra.manipulation import delete_model_genes
+
+# Load model (adjust path if needed)
+model = load_matlab_model('./downloads/iJO1366.mat')
+
+# Ensure objective is the requested biomass function
+model.objective = 'BIOMASS_Ec_iJO1366_core_53p95M'
+
+# Set minimal aerobic glucose medium (example bounds)
+# Make bounds permissive for glucose and O2, block other carbon sources
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+# Allow secretion (positive upper bounds remain)
+# Enable glucose and oxygen uptake
+if 'EX_glc__D_e' in model.reactions:
+    model.reactions.EX_glc__D_e.lower_bound = -10.0  # glucose uptake
+else:
+    print('Warning: EX_glc__D_e not found; check exchange reaction name in model.')
+if 'EX_o2_e' in model.reactions:
+    model.reactions.EX_o2_e.lower_bound = -20.0     # aerobic
+else:
+    print('Warning: EX_o2_e not found; check exchange reaction name in model.')
+
+# Run WT FBA
+wt_sol = model.optimize()
+v_WT = wt_sol.objective_value
+print('WT growth rate:', v_WT)
+
+# Confirm gene b0431 exists in model
+gene_id = 'b0431'
+if gene_id not in [g.id for g in model.genes]:
+    print('Gene', gene_id, 'not found in model gene list. Check gene ID mapping.')
+else:
+    # Make a deep copy of the model for knockout
+    import copy
+    ko_model = copy.deepcopy(model)
+    delete_model_genes(ko_model, [gene_id])
+    ko_sol = ko_model.optimize()
+    v_KO = ko_sol.objective_value
+    print('Knockout growth rate (', gene_id, '):', v_KO)
+
+    # Compute ratio and classify
+    if v_WT is None or v_WT <= 0:
+        print('WT growth is zero or undefined; cannot evaluate essentiality.')
+    else:
+        ratio = v_KO / v_WT
+        print('Growth ratio (KO/WT):', ratio)
+        if ratio < 0.01:
+            print('Classification: ESSENTIAL (growth < 1% of WT)')
+        else:
+            print('Classification: NON-ESSENTIAL (growth ≥ 1% of WT)')
+
+Notes and troubleshooting
+- If model.objective assignment fails, list model.objective.expression and available reaction IDs for the biomass reaction (sometimes naming differs); set objective to the exact reaction id.
+- If EX_glc__D_e or EX_o2_e are named differently, list exchange reactions: [r.id for r in model.exchanges] and pick the appropriate one.
+- If gene b0431 is absent, the model may use different gene identifiers (e.g., b0431 might be annotated as 'b0431' or 'EG10806' etc.). Use model.genes to search gene.name and gene.id fields.
+- If you want a stricter or looser essentiality threshold use 5% or 10% instead of 1%—report which threshold you used.
+
+How to report results (what I would report back)
+- v_WT: numeric growth rate (mmol gDW^-1 h^-1)
+- v_KO: numeric growth rate after deletion
+- ratio R = v_KO / v_WT
+- Classification: ESSENTIAL or NON-ESSENTIAL (using the threshold)
+- Any observed changes in flux distribution or blocked reactions causing the phenotype (optional)
+
+If you run the script and paste the printed output here, I will interpret the numbers and give a definitive essential/non-essential conclusion and relate the mechanistic cause (which reactions/pathways fail) to the iJO1366 gene-reaction rules.

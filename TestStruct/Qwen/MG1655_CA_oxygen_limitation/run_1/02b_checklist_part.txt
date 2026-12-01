@@ -1,0 +1,129 @@
+
+
+# Constraint-Based Analysis Experimental Plan
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+**Selected Task Type(s):**  
+✅ Constraint-Based Analysis
+
+**Justification:**  
+The user aims to evaluate how imposed environmental and uptake constraints (specifically limited oxygen and fixed glucose uptake) affect metabolic behavior in *E. coli*. This aligns directly with constraint-based modeling, which uses physicochemical and environmental constraints to predict feasible flux states. The analysis focuses on the trade-off between growth maximization and resource availability.
+
+**Sub-tasks included:**
+- Evaluate the impact of oxygen limitation on biomass production
+- Compare flux distributions under baseline vs. test oxygen conditions
+- Identify metabolic shifts (e.g., from aerobic respiration to mixed-acid fermentation)
+- Predict growth rate reduction due to energetic inefficiency under hypoxia
+
+---
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+**Model Name:**  
+✅ iAF1260
+
+**Organism:**  
+*Escherichia coli* K-12 MG1655
+
+**Model Validation Status:**  
+🟢 Validated – iAF1260 is a well-curated, genome-scale metabolic model of *E. coli* K-12 MG1655, containing 1,307 open reading frames, 2,077 metabolic reactions, and 1,039 unique metabolites.
+
+**Advantages of iAF1260:**
+- High biochemical accuracy and extensive literature validation
+- Includes key pathways: central carbon metabolism, TCA cycle, electron transport chain, fermentation pathways
+- Supports simulation of diverse environmental conditions (aerobic, anaerobic, microaerobic)
+- Contains a well-parameterized biomass objective function (Ec_biomass_iAF1260_core_59p81M)
+- Widely used in metabolic engineering and systems biology studies
+
+**Suitability for This Task:**  
+Highly appropriate for studying oxygen-limited metabolism due to its detailed representation of respiratory and fermentative pathways.
+
+---
+
+## Section 3: Parameter Configuration (Optional)
+
+**Growth Conditions:**
+- **Medium Type:** Minimal (M9-like, inorganic salts + glucose)
+- **Carbon Source:** Glucose (via EX_glc[e])
+- **Temperature:** 37°C (standard for *E. coli*)
+- **pH:** ~7.0 (implied default)
+
+**Uptake Constraints (Flux Bounds in mmol/gDW/hr):**
+| Reaction ID | Metabolite | Lower Bound | Upper Bound | Biological Meaning |
+|------------|-----------|-------------|-------------|--------------------|
+| EX_glc__D_e | D-glucose | -10.0 | 0 | Fixed glucose uptake (10 mmol/gDW/hr) |
+| EX_o2_e     | Oxygen     | -5.0  | 0 | Oxygen-limited condition (test) |
+| (Baseline)  | Oxygen     | -20.0 | 0 | Fully aerobic reference (for comparison) |
+
+**Other Constraints:**
+- All other exchange reactions set to default minimal medium values (e.g., NH₄⁺, Pi, SO₄²⁻, etc., unconstrained except for lower bounds reflecting availability)
+- No additional gene or reaction knockouts
+
+**Maintenance Energy:**
+- Growth-Associated Maintenance (GAM): Included in biomass equation
+- Non-Growth-Associated Maintenance (NGAM): ~7.6 mmol ATP/gDW/hr (default in iAF1260)
+
+---
+
+## Section 4: The Experimental Algorithms (Optional)
+
+**Primary Algorithm:**  
+✅ Flux Balance Analysis (FBA)
+
+**Objective Function:**  
+Maximize `Ec_biomass_iAF1260_core_59p81M`
+
+**Optimization Method:**  
+Linear Programming (LP) solver (e.g., Gurobi, CPLEX, or GLPK)
+
+**Additional Analyses (Implied by Comparative Design):**
+- **Comparative FBA:** Run simulations under two oxygen conditions:
+  1. Baseline: EX_o2 = -20.0
+  2. Test: EX_o2 = -5.0
+- **Flux Variability Analysis (FVA)** (optional follow-up): To assess flexibility in flux distribution under oxygen limitation
+- **Shadow Price Analysis** (optional): To identify nutrients that become growth-limiting under hypoxia
+
+---
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+**Expected Result Type:**  
+🎯 `constraint_effect` — Quantitative assessment of how oxygen limitation affects metabolic performance.
+
+**Predicted Simulation Outputs:**
+
+| Output Metric | Baseline (O₂ = -20) | Test (O₂ = -5) | Interpretation |
+|--------------|----------------------|----------------|---------------|
+| **Growth Rate (h⁻¹)** | ~0.87 | ~0.55–0.60 | Significant reduction due to reduced ATP yield |
+| **O₂ Uptake** | -20.0 | -5.0 | Enforced constraint |
+| **Glucose Uptake** | -10.0 | -10.0 | Fixed input |
+| **CO₂ Production** | High | Moderate | Reduced TCA cycle activity |
+| **ATP Production** | ~55–60 mmol/gDW/hr | ~40–45 mmol/gDW/hr | Lower energy generation |
+| **Fermentation Products** | Negligible | Acetate, formate, ethanol, lactate | Shift to mixed-acid fermentation |
+| **TCA Cycle Flux** | High | Low (incomplete) | Limited by NAD⁺ regeneration and O₂ availability |
+| **NADH/NAD⁺ Ratio** | Balanced | Elevated | Electron carrier imbalance under hypoxia |
+
+**Key Metabolic Shifts:**
+- Downregulation of succinate dehydrogenase and cytochrome oxidases
+- Upregulation of lactate dehydrogenase (ldhA), alcohol dehydrogenase (adhE), and pyruvate formate lyase (pflB)
+- Increased acetate production via phosphotransacetylase (pta) and acetate kinase (ackA)
+- Reduced flux through NADH-producing pathways
+
+**Biological Interpretation:**
+Under oxygen limitation, *E. coli* shifts from efficient aerobic respiration to less efficient fermentation pathways to regenerate NAD⁺ and maintain redox balance. This results in:
+- Lower biomass yield per glucose
+- Accumulation of organic acids
+- Increased substrate consumption per unit biomass (Crabtree-like effect)
+
+**Report Sections Mapped to Outputs:**
+| Report Section | Source of Data |
+|---------------|----------------|
+| Growth Rate Prediction | FBA solution (objective value) |
+| Flux Distribution Overview | Reaction flux vectors |
+| Key Pathway Activities | Central carbon metabolism fluxes (glycolysis, TCA, fermentation) |
+| Metabolic Efficiency | ATP yield, biomass yield on glucose |
+| Constraint Impact Summary | Comparative analysis of O₂-limited vs. aerobic |
+| Redox and Energy Balance | NADH production/consumption, ATP synthesis rates |
+
+---END OF SYSTEM CHECKLIST---

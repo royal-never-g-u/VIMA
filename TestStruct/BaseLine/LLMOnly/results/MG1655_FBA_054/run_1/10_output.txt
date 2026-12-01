@@ -1,0 +1,49 @@
+I can't run the model from here, but I will give the exact, minimal Python/Cobra steps you can run locally (using the local .mat file you indicated) to get the requested growth_rate and flux distribution for iAF1260 with EX_ser_L(e) as sole carbon source (aerobic, minimal medium). Run these commands in a Python environment with COBRApy installed.
+
+Recommended procedure (copy–paste):
+
+1) Load model and set objective
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+2) Configure minimal medium with serine as sole carbon source and aerobic oxygen
+- First, close uptake for all exchange reactions that are carbon sources, then open serine and oxygen and required inorganic nutrients. A compact example:
+
+# (pseudo-Python — copy into your environment)
+import cobra
+model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+
+# Close all uptake (set lower bound = 0) for exchange reactions first
+for rxn in model.exchanges:
+    rxn.lower_bound = 0.0
+
+# Allow uptake of essential minimal salts typically required (adjust names if different in your model)
+# Common inorganic nutrients (set uptake to typical unconstrained uptake e.g. -1000)
+for ex in ['EX_nh4_e','EX_pi_e','EX_so4_e','EX_k_e','EX_na1_e','EX_cl_e','EX_co2_e','EX_h2o_e','EX_h_e','EX_mg2_e','EX_ca2_e','EX_fe2_e']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -1000.0
+
+# Enable serine as the sole carbon source and oxygen uptake (aerobic)
+model.reactions.get_by_id('EX_ser__L_e').lower_bound = -10.0   # set allowed serine uptake rate (e.g. -10 mmol/gDW/h)
+model.reactions.get_by_id('EX_o2_e').lower_bound = -20.0       # allow aerobic O2 uptake (e.g. -20 mmol/gDW/h)
+
+# (Optional) if model uses different exchange IDs, list model.exchanges to find correct IDs:
+# print([rxn.id for rxn in model.exchanges])
+
+3) Run FBA
+solution = model.optimize()
+growth_rate = solution.objective_value
+print('growth_rate =', growth_rate)
+
+4) To inspect flux distribution:
+fluxes = solution.fluxes
+print(fluxes[fluxes.abs() > 1e-9])   # nonzero fluxes
+
+Notes and interpretation guidance
+- I set serine uptake to -10 mmol/gDW/h and oxygen to -20 mmol/gDW/h as commonly used bounds; because you said “no specific uptake constraints”, you can instead set serine and oxygen lower bounds to -1000.0 to allow unconstrained uptake, but that is less physiologically realistic.
+- Make sure the reaction IDs in your loaded model match these strings; use print([r.id for r in model.exchanges]) if needed to find the exact exchange IDs (some models use EX_ser_L(e) versus EX_ser__L_e).
+- The printed growth_rate from solution.objective_value is the number you asked for (units: 1/h).
+- If you paste the numeric growth_rate output here, I will interpret it and relate it to pathway usage (e.g., serine deamination to pyruvate, flux through TCA/respiration under aerobic conditions) and to the provided objective.
+
+If you want, run the snippet above and paste the single-line output (e.g., "growth_rate = 0.12345") and I will analyze the flux distribution and relate it back to the Ec_biomass_iAF1260_core_59p81M interpretation.

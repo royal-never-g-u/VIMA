@@ -1,0 +1,115 @@
+Summary (what I did and main conclusion)
+- Under aerobic glucose minimal medium (glucose uptake -10 mmol/gDW/h) E. coli iAF1260 is expected to route pyruvate primarily through the pyruvate dehydrogenase (PDH) complex into the TCA cycle. Pyruvate formate-lyase (PFL) will be effectively inactive under aerobic conditions. PEP carboxylase (PPC) will provide the main anaplerotic flux from PEP → OAA. PEP synthase (PPS, gluconeogenic) will be inactive or near zero. Malic enzymes (ME1/ME2) are typically low-flux; they may carry small fluxes for NADPH/NADH balancing but are not major pyruvate producers under aerobic glycolytic growth.
+- Therefore the Pyruvate Metabolism pathway activity (sum of absolute fluxes) will be dominated by PDH and PPC; ME1/ME2 give minor contributions; PPS and PFL contribute ≈ 0.
+
+Rationale (how the expectation arises)
+- Aerobic glucose growth: glycolysis produces pyruvate which is oxidatively decarboxylated by PDH to acetyl-CoA feeding the TCA cycle and respiration (best ATP yield). PDH is expressed aerobically.
+- PFL is an oxygen-sensitive enzyme used in anaerobic fermentation to produce acetyl-CoA + formate; it is repressed/inactive aerobically.
+- PPC (PEP carboxylase) provides oxaloacetate for TCA anaplerosis during rapid growth on glucose and typically carries significant flux under aerobic conditions.
+- PPS (PEP synthase) runs in gluconeogenic direction (pyruvate → PEP) and is not active when cells import glucose and run glycolysis forward.
+- Malic enzymes (MaeA/MaeB) can interconvert malate ↔ pyruvate and contribute to NADPH/NADH balance; their fluxes depend on cofactor needs and TCA flux distribution — usually modest under standard aerobic glucose growth.
+
+Expected qualitative ranking (by absolute flux contribution)
+1. PDH (highest)
+2. PPC (moderate)
+3. ME1 / ME2 (low; rank between PPC and PPS/PFL depending on cofactor demands)
+4. PPS ≈ 0 (inactive)
+5. PFL ≈ 0 (inactive)
+
+What you should compute exactly (recommended minimal FBA workflow)
+1. Load the model (iAF1260) and set objective to Ec_biomass_iAF1260_core_59p81M (or detect the biomass reaction name if different).
+2. Set EX_glc (glucose exchange) lower bound = -10 mmol/gDW/h.
+3. Ensure aerobic oxygen availability (set EX_o2 lower bound e.g. -20 mmol/gDW/h or leave as model default if it already allows O2 uptake).
+4. Close other carbon source exchanges (minimal medium) if desired.
+5. Run FBA (model.optimize()).
+6. Extract fluxes for:
+   - All reactions in subsystem "Pyruvate Metabolism" (sum absolute values).
+   - The key reactions (map names to model IDs): PDH, PFL, PPS, PPC, ME1, ME2 — report flux and absolute value.
+7. Compute pathway activity = sum(|flux|) for the pathway and percent contribution per reaction.
+
+Exact COBRApy snippet you can run locally (copy/paste)
+- This will find likely matches and compute sums (replace biomass id if needed):
+
+from cobra.io import load_matlab_model
+from cobra import Reaction
+model = load_matlab_model('./downloads/iAF1260.mat')
+
+# set objective (use exact id in your model if different)
+biomass_id = 'Ec_biomass_iAF1260_core_59p81M'
+if biomass_id in model.reactions:
+    model.objective = model.reactions.get_by_id(biomass_id)
+else:
+    # fallback: print candidate biomass reactions
+    print([rxn.id for rxn in model.reactions if 'biomass' in rxn.id.lower() or 'biomass' in (rxn.name or '').lower()])
+    # set model.objective manually after inspecting printed list
+
+# uptake bounds
+# Set glucose (common IDs: 'EX_glc__D_e' or 'EX_glc_e')
+for ex in ['EX_glc__D_e','EX_glc_e','EX_glc__L_e','EX_glc']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -10.0
+        break
+
+# ensure oxygen uptake allowed (common ids: 'EX_o2_e' or 'EX_o2')
+for ex in ['EX_o2_e','EX_o2']:
+    if ex in model.reactions:
+        model.reactions.get_by_id(ex).lower_bound = -20.0
+        break
+
+# run FBA
+sol = model.optimize()
+print('Growth rate:', sol.objective_value)
+
+# identify pyruvate subsystem reactions
+pyruvate_rxns = [r for r in model.reactions if r.subsystem and 'pyruvate' in r.subsystem.lower()]
+print('Number of Pyruvate Metabolism reactions:', len(pyruvate_rxns))
+
+# key reaction name mapping (common ids)
+candidates = {
+    'PDH': ['PDH', 'PDH_','PDHc','PDHpr','PDH_c'],
+    'PFL': ['PFL','PFLi','PYRFORM','PFL_'],
+    'PPS': ['PPS','PPSA','PPS_syn'],
+    'PPC': ['PPC','PPCarbox'],
+    'ME1': ['ME1','MAE1','ME'],
+    'ME2': ['ME2','MAE2']
+}
+key_matches = {}
+for name, patts in candidates.items():
+    matched = None
+    for rxn in model.reactions:
+        if any(patt.lower() in rxn.id.lower() or patt.lower() in (rxn.name or '').lower() for patt in patts):
+            matched = rxn
+            break
+    key_matches[name] = matched
+
+for k,v in key_matches.items():
+    if v is None:
+        print(f'{k}: NOT FOUND (search candidates: {candidates[k]})')
+    else:
+        f = sol.fluxes[v.id]
+        print(f'{k} -> {v.id} | flux = {f:.6f} | abs = {abs(f):.6f}')
+
+# pathway activity (sum of abs)
+pathway_sum = sum(abs(sol.fluxes[r.id]) for r in pyruvate_rxns)
+print('Pyruvate pathway activity (sum abs flux):', pathway_sum)
+
+# percent contributions for matched keys (if found)
+for k,v in key_matches.items():
+    if v is not None:
+        contrib = abs(sol.fluxes[v.id]) / pathway_sum * 100 if pathway_sum>0 else 0
+        print(f'{k} contribution: {contrib:.1f}%')
+
+Interpretation guidelines (how to read the numbers)
+- If PDH absolute flux >> others (e.g., >50% of pathway sum): cell uses oxidative decarboxylation → typical aerobic behavior.
+- If PFL carries appreciable flux (>1e-3) under an aerobic simulation, check oxygen exchange bound (may be inadvertently closed or oxygen uptake limited).
+- Nonzero PPS indicates gluconeogenic flow (rare with high glucose uptake), check bounds or objective mismatch.
+- Significant ME1/ME2 flux suggests malate → pyruvate cycling or NADPH demand (MaeB is NADP-dependent and can supply NADPH).
+
+Optional extensions you can run after FBA
+- Flux Variability Analysis (FVA) on the pyruvate subsystem reactions at a fraction of optimum to see alternative routes.
+- Single reaction/gene knockouts (PDH knock-out) to see whether flux reroutes to PFL (would only be meaningful under anaerobic condition) or whether PPC/ME compensate.
+- Flux sampling to quantify variability under same constraints.
+
+If you want, I can:
+- Run this analysis for you (I can execute the commands if you permit execution) and return the exact per-reaction fluxes, the pathway sum, contribution percentages, and an ordered table and short interpretation.
+- Or—if you run the COBRApy snippet above and paste the output here—I will interpret the numeric results and produce a concise ranked pathway-activity report.

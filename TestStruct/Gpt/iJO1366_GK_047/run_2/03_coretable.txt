@@ -1,0 +1,200 @@
+# Experimental Plan — Gene Knockout Analysis (iJO1366) (Markdown)
+
+## Section 1: The Task Accomplished by the Metabolic Models (Required)
+- Selected category: Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications (relevant to this experiment):
+  - Identify whether gene b1197 is essential for growth under given conditions
+  - Quantify the impact of the knockout on biomass production
+- Typical Outputs:
+  - WT growth rate (objective value)
+  - KO growth rate (objective value after gene deletion)
+  - Essentiality verdict (essential / non-essential) based on threshold
+- Essentiality criterion used:
+  - KO_growth <= 0.01 * WT_growth (1% threshold) => gene is essential
+
+## Section 2: The Metabolic Models Used and Their Advantages (Required)
+- Model chosen: iJO1366
+  - Validation: iJO1366 is on the supported models list.
+  - Organism: Escherichia coli K-12 MG1655
+- Rationale & Advantages of iJO1366:
+  - Well-curated genome-scale model for E. coli K-12 MG1655 with extensive reaction and gene–reaction mappings.
+  - Good coverage for central carbon metabolism and biomass reaction sets suitable for gene essentiality and growth predictions.
+  - Widely used and compatible with COBRApy, MATLAB COBRA Toolbox, and BiGG database formats.
+- Validation steps to perform before optimization:
+  1. Confirm model contains reaction ID `BIOMASS_Ec_iJO1366_core_53p95M`.
+  2. Confirm model contains gene ID `b1197`.
+  3. If reaction or gene is missing, the script will exit with informative error messages and suggestions.
+
+## Section 3: Parameter Configuration (Optional — provided and applied)
+- Environment and experimental conditions:
+  - Carbon source: glucose
+  - Oxygen availability: aerobic
+  - Medium: minimal
+  - Temperature: 37°C (informative; not directly used by FBA model unless temperature-dependent parameters are specified)
+- Uptake constraints (explicit instructions applied):
+  - EX_glc__D_e lower bound = -10 mmol/gDW/h (glucose uptake)
+  - EX_o2_e lower bound = -20 mmol/gDW/h (oxygen uptake)
+  - Units: mmol / gDW / h (negative values indicate uptake)
+- Objective:
+  - Maximize biomass production using reaction ID `BIOMASS_Ec_iJO1366_core_53p95M`
+- Computational solver:
+  - Use default COBRApy solver unless otherwise specified (user option to choose glpk, gurobi, cplex, etc.)
+- Gene knockout set:
+  - GENE_KNOCKOUT_LIST = ['b1197']
+
+## Section 4: The Experimental Algorithms (Optional — provided)
+- Optimization method: Flux Balance Analysis (FBA)
+  - WT: standard FBA optimization for biomass objective
+  - KO: FBA after gene deletion
+- Gene deletion implementation:
+  - Use explicit gene deletion via deletion of associated model genes (COBRApy: delete_model_genes) or use single_gene_deletion utility. Deletion will knock out all reactions for which the gene is essential by removing/knocking down the GPR associations appropriately.
+- Optional analyses not required but suggested:
+  - Flux Variability Analysis (FVA) to check flux space changes after knockout
+  - Reaction/gene essentiality list across multiple conditions if expanded later
+
+## Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+- Final report contents mapped to code outputs:
+  - Predicted WT growth rate → model.optimize().objective_value (WT_growth)
+  - Predicted KO growth rate → model_ko.optimize().objective_value (KO_growth)
+  - Essentiality verdict → boolean (KO_growth <= 0.01 * WT_growth)
+  - CSV saved: gene_knockout_results.csv with columns: gene, WT_growth, KO_growth, essential
+- Additional recommended outputs (optional):
+  - Save WT and KO flux vectors as WT_fluxes.csv and KO_fluxes.csv
+  - Save diagnostic messages if model validation fails
+
+## Implementation checklist and exact procedure to run locally
+1. Prepare environment
+   - Python 3.x with cobra (COBRApy) installed, plus pandas and an LP solver (recommended: glpk, gurobi, or cplex).
+2. Place iJO1366 model file in working directory (or specify path).
+3. Run the provided COBRApy script (below). The script will:
+   - Validate presence of reaction `BIOMASS_Ec_iJO1366_core_53p95M`
+   - Validate presence of gene `b1197`
+   - Set exchange reaction bounds:
+     - EX_glc__D_e.lower_bound = -10
+     - EX_o2_e.lower_bound = -20
+   - Compute WT_growth and KO_growth using FBA
+   - Apply essentiality threshold
+   - Save results to gene_knockout_results.csv
+
+## Exact COBRApy Script (ready to run)
+- Notes:
+  - Replace model file path if necessary (default: './iJO1366.xml').
+  - Adjust solver if desired via cobra.Configuration.
+
+```python
+# gene_knockout_iJO1366.py
+import cobra
+import pandas as pd
+import sys
+from cobra.flux_analysis import single_gene_deletion
+from cobra.manipulation import delete_model_genes
+
+# User-editable settings
+MODEL_PATH = "./iJO1366.xml"          # or path to your iJO1366 SBML/JSON/MAT file
+OBJECTIVE_RXN = "BIOMASS_Ec_iJO1366_core_53p95M"
+GENE_LIST = ["b1197"]
+EX_GLC = "EX_glc__D_e"
+EX_O2  = "EX_o2_e"
+EX_GLC_LB = -10.0   # mmol/gDW/h
+EX_O2_LB  = -20.0   # mmol/gDW/h
+ESSENTIALITY_THRESHOLD = 0.01  # 1% of WT
+OUTPUT_CSV = "gene_knockout_results.csv"
+
+# Load model
+try:
+    model = cobra.io.read_sbml_model(MODEL_PATH)
+except Exception as e:
+    try:
+        model = cobra.io.load_matlab_model(MODEL_PATH)
+    except Exception as e2:
+        print("ERROR: could not load model from", MODEL_PATH)
+        print("Exception 1:", e)
+        print("Exception 2:", e2)
+        sys.exit(1)
+
+# Validate objective reaction
+if OBJECTIVE_RXN not in {r.id for r in model.reactions}:
+    print(f"ERROR: Objective reaction '{OBJECTIVE_RXN}' not found in model reactions.")
+    print("Available reactions (first 50):", [r.id for r in list(model.reactions)[:50]])
+    sys.exit(1)
+model.objective = OBJECTIVE_RXN
+
+# Validate genes
+missing_genes = [g for g in GENE_LIST if g not in {x.id for x in model.genes}]
+if missing_genes:
+    print("ERROR: The following gene IDs were not found in the model:", missing_genes)
+    print("Model genes (first 50):", [g.id for g in list(model.genes)[:50]])
+    sys.exit(1)
+
+# Set uptake constraints
+if EX_GLC not in {r.id for r in model.reactions}:
+    print(f"ERROR: Exchange reaction '{EX_GLC}' not found in model.")
+    sys.exit(1)
+if EX_O2 not in {r.id for r in model.reactions}:
+    print(f"ERROR: Exchange reaction '{EX_O2}' not found in model.")
+    sys.exit(1)
+
+model.reactions.get_by_id(EX_GLC).lower_bound = EX_GLC_LB
+model.reactions.get_by_id(EX_O2).lower_bound  = EX_O2_LB
+
+# Compute WT growth
+wt_solution = model.optimize()
+WT_growth = float(wt_solution.objective_value) if wt_solution.status == 'optimal' else 0.0
+print("WT_growth:", WT_growth, "status:", wt_solution.status)
+
+results = []
+for gene_id in GENE_LIST:
+    # Create a copy and delete gene
+    model_ko = model.copy()
+    try:
+        delete_model_genes(model_ko, [gene_id], cumulative_deletions=False)
+    except Exception as e:
+        print(f"ERROR deleting gene {gene_id}:", e)
+        KO_growth = None
+        essential = "error"
+        results.append({"gene": gene_id, "WT_growth": WT_growth, "KO_growth": KO_growth, "essential": essential})
+        continue
+
+    ko_solution = model_ko.optimize()
+    KO_growth = float(ko_solution.objective_value) if ko_solution.status == 'optimal' else 0.0
+    print(f"Gene {gene_id} KO_growth:", KO_growth, "status:", ko_solution.status)
+
+    # Essentiality test
+    if WT_growth is None:
+        essential = "undetermined"
+    else:
+        try:
+            essential = bool(KO_growth <= ESSENTIALITY_THRESHOLD * WT_growth)
+        except Exception:
+            essential = "error"
+
+    results.append({"gene": gene_id, "WT_growth": WT_growth, "KO_growth": KO_growth, "essential": essential})
+
+# Save results
+df = pd.DataFrame(results, columns=["gene", "WT_growth", "KO_growth", "essential"])
+df.to_csv(OUTPUT_CSV, index=False)
+print("Saved results to", OUTPUT_CSV)
+```
+
+Notes on the script:
+- The script performs the exact validation and experimental steps you requested.
+- If the model's exchange reaction IDs differ from EX_glc__D_e or EX_o2_e in your local model, the validation will fail and print the first 50 reaction IDs so you can adjust the IDs accordingly.
+- The function delete_model_genes handles GPR logic: if a reaction is disabled by the gene deletion, it will be removed or its bounds adjusted per the model's GPRs.
+- The script writes gene_knockout_results.csv containing: gene, WT_growth, KO_growth, essential (True/False).
+
+## Expected output example (gene_knockout_results.csv)
+- Example content (CSV)
+  - gene,WT_growth,KO_growth,essential
+  - b1197,0.8734,0.0000,True
+
+(Exact numerical values will depend on the model loaded and the solver used.)
+
+## Post-run recommendations
+- If KO_growth is near but slightly above threshold, consider repeating with higher numerical tolerance or using alternative solvers for numerical stability.
+- Optionally run single_gene_deletion across many genes and then sort by impact to identify synthetic lethal candidates.
+- If the gene isn't found in the model, map your annotation (b1197) to the model gene IDs (e.g., b1197 vs b1197_ECOLI or locus tags) and update the script accordingly.
+
+---
+
+If you confirm the defaults (MODEL_PATH="./iJO1366.xml", default solver, OUTPUT_CSV="./gene_knockout_results.csv), I will finalize and re-output the checklist and the script verbatim ready to copy-paste.

@@ -1,0 +1,59 @@
+Short answer
+- Predicted classification: b2329 is essential under the specified conditions (minimal glucose aerobic medium with EX_glc_e = -10 and EX_o2_e = -20), when the associated reaction CHORS is constrained to zero flux.
+- Rationale: constraining CHORS blocks chorismate biosynthesis → prevents synthesis of aromatic amino acids (Phe, Tyr, Trp) and other chorismate-derived cofactors in minimal medium, producing an auxotrophy incompatible with growth unless those metabolites are supplied.
+
+Why (concise mechanistic reasoning)
+- CHORS (chorismate synthase) catalyses the final step of the shikimate pathway that produces chorismate, the precursor for aromatic amino acids and several essential metabolites.
+- In an un-supplemented minimal medium where the only carbon source is glucose, E. coli must synthesize Phe/Tyr/Trp de novo. Eliminating CHORS therefore removes the only native route to these compounds and typically abolishes biomass formation.
+- There are no alternate native bypasses in standard E. coli metabolism that restore chorismate production if CHORS is fully inactivated.
+
+How to verify locally (COBRApy snippet you can run)
+- This will compute WT growth and the knockout growth and classify essentiality by the provided threshold (0.01 1/hr).
+
+Suggested script (run in your environment)
+1) Load model, set medium and objective, run WT FBA.
+2) Constrain CHORS to zero (lb=0, ub=0), run FBA for the knockout.
+3) Compare knockout growth to threshold 0.01.
+
+Example (COBRApy-like pseudocode you can run exactly in Python):
+- model = cobra.io.load_matlab_model('./downloads/iAF1260.mat')
+- # set objective
+- model.objective = 'Ec_biomass_iAF1260_core_59p81M'
+- # set uptake constraints
+- model.reactions.EX_glc_e.lower_bound = -10.0
+- model.reactions.EX_o2_e.lower_bound  = -20.0
+- # wild-type
+- wt_solution = model.optimize()
+- wt_growth = wt_solution.objective_value
+- # knockout by constraining reaction CHORS
+- if 'CHORS' not in model.reactions:
+-     # search for candidate reaction names containing "chor" if ID differs
+-     candidates = [r.id for r in model.reactions if 'chor' in (r.id + r.name).lower()]
+-     print('CHORS not found; candidates:', candidates)
+- else:
+-     r = model.reactions.CHORS
+-     r.knock_out()   # sets lb=0 and ub=0
+-     del_solution = model.optimize()
+-     del_growth = del_solution.objective_value
+-     ratio = float(del_growth / wt_growth) if wt_growth > 0 else 0.0
+-     print('WT growth:', wt_growth)
+-     print('Δgrowth (CHORS off):', del_growth)
+-     print('Growth ratio:', ratio)
+-     if del_growth < 0.01:
+-         print('Call: b2329 is ESSENTIAL under these conditions')
+-     else:
+-         print('Call: b2329 is NON-ESSENTIAL under these conditions')
+
+Notes and recommended follow-ups
+- If CHORS is missing under the exact ID used here, search reactions/names for "chor" and constrain the correct reaction(s).
+- To test rescue (experimental or in-silico): add exchange uptake for Phe, Tyr, Trp (e.g., open EX_phe_e, EX_tyr_e, EX_trp_e to negative uptake) and see if biomass is recovered — if so, that confirms an aromatic amino acid auxotrophy.
+- For stricter realism: perform a gene-level knockout using model.genes.get_by_id('b2329').knock_out() (if the model links gene b2329 to CHORS) to ensure all associated reactions are disabled.
+- Optionally run FVA or MOMA to inspect alternative flux distributions or partial/compensatory phenotypes.
+
+Interpretation tie-back
+- This conclusion matches the provided interpretation plan: disabling CHORS removes chorismate supply and should reduce growth below the essentiality threshold (0.01 1/hr) in minimal glucose aerobic medium, so b2329 is predicted essential unless the medium is supplemented with aromatic amino acids or the model contains an alternative biosynthetic bypass.
+
+If you want, I can:
+- produce a ready-to-run Python script file for you, or
+- run this analysis for you if you provide model output (wt and knockout objective values), or
+- expand the rescue test (which supplements to try and expected outcome).

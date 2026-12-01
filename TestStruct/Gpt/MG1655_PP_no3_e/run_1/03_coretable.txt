@@ -1,0 +1,86 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (user-specified): Phenotype Prediction
+- Core Purpose: Predict cell phenotypes under different environmental conditions
+- User-provided objective: Determine whether E. coli K-12 MG1655 can grow on minimal aerobic medium with nitrate (EX_no3(e)) as nitrogen source.
+- Confirmation requested: Please confirm whether you accept the category (Phenotype Prediction). (Already selected by user.)
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Organism: Escherichia coli K-12 MG1655
+- Model chosen: iAF1260 — VALID (present in model list)
+- Rationale for selection (recommended text):
+  - iAF1260 is a genome-scale metabolic reconstruction for E. coli K-12 with wide community use and validation.
+  - Advantages: comprehensive metabolic coverage for central carbon and nitrogen metabolism, curated biomass objective functions, compatible with standard constraint-based tools (COBRApy, COBRA Toolbox).
+- Model-specific objective function provided by user: Ec_biomass_iAF1260_core_59p81M (user-specified)
+- Note: Confirm that this objective function ID exists in the instance of iAF1260 you will run; otherwise use the model default biomass reaction (commonly "Biomass_Ec_iAF1260_core" or similar).
+
+# Section 3: Parameter Configuration (Optional / partially filled)
+
+User-provided experimental conditions:
+- Medium type: minimal
+- Oxygen availability: aerobic
+- Temperature: 37°C (informational — not directly used in FBA)
+- Uptake constraints provided:
+  - EX_no3(e) (nitrate uptake / nitrogen source): unlimited (user stated "unlimited")
+
+User-specified computational parameters:
+- Objective: maximize biomass objective function
+- Optimization method: FBA
+- growth_threshold: 0.01 1/hr
+- nitrogen_source: EX_no3(e)
+- method: maximize growth with nitrate as sole nitrogen source
+
+Missing / required clarifications (action items):
+- Carbon source: not specified by user. This is required to run a concrete FBA prediction.
+  - Proposed default assumption (if user confirms): Glucose as sole carbon source with EX_glc__D(e) = -10 mmol/gDW/hr
+- Oxygen uptake bound (aerobic): user specified "aerobic" but not numerical bound. Proposed default: EX_o2(e) = -20 mmol/gDW/hr
+- Exchange bounds representation: In COBRA convention uptake is set negative. For an "unlimited" nitrate uptake we will set EX_no3(e) = -1000 mmol/gDW/hr (or -10000) unless you request a physiological maximum.
+- GAM/NGAM: not specified — will use model defaults in iAF1260 unless user provides different values.
+
+Assumptions proposed for proceeding (must be confirmed by user):
+- EX_glc__D(e) = -10 mmol/gDW/hr (glucose uptake)
+- EX_o2(e) = -20 mmol/gDW/hr (aerobic)
+- EX_no3(e) = -1000 mmol/gDW/hr (unlimited nitrate)
+- All other exchange uptakes closed except essential minimal salts (as per model defaults)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Primary algorithm: Flux Balance Analysis (FBA) — user-specified.
+- Optional additional analyses (available if user wants them):
+  - Flux Variability Analysis (FVA) — to get ranges of feasible fluxes for important reactions
+  - Sensitivity analysis on carbon/nitrogen uptake bounds
+  - Single gene deletion / reaction essentiality analysis (if you want to explore why growth fails)
+- Proposed pipeline (if running):
+  1. Load iAF1260
+  2. Apply exchange bounds per assumptions
+  3. Set objective to Ec_biomass_iAF1260_core_59p81M
+  4. Solve FBA (maximize biomass)
+  5. Compare max growth to growth_threshold (0.01 1/hr)
+  6. If growth < threshold: report "no growth" and provide likely causes (missing assimilatory nitrate reductase), fluxes of key exchanges, and recommended experiments (add NH4 or NO2, or enable assimilatory nitrate pathway)
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Recommended report sections and corresponding code outputs:
+- Predicted growth rate (Report) ← objective value from FBA (flux through biomass reaction)
+- Growth phenotype call (Report: viable / non-viable) ← compare predicted growth rate to growth_threshold (0.01 1/hr)
+- Key exchange fluxes (EX_glc__D(e), EX_o2(e), EX_no3(e), EX_nh4(e) if present) ← flux values from solution
+- Flux distribution of central carbon and nitrogen metabolism (Report) ← flux vector (reaction fluxes)
+- Explanation of failure modes (if no growth): identify missing fluxes or blocked pathways (e.g., no flux through assimilatory nitrate reduction reactions) ← inspect fluxes and blocked reactions
+- Sensitivity analysis (optional): change EX_glc__D(e) or add EX_nh4(e) and re-run to show effect on biomass ← series of FBA runs
+- Files to provide / save: model SBML/MAT file, solver logs, solution dict (fluxes), FVA results (if run), script used (e.g., COBRApy notebook)
+
+Predicted phenotype based on current (incomplete) inputs and knowledge of iAF1260:
+- Under the user-specified condition "minimal aerobic medium, nitrate (EX_no3(e)) as sole nitrogen source," and with standard defaults for carbon and oxygen:
+  - Expected FBA result: biomass flux = 0 (no growth)
+  - Phenotype: non-viable (growth phenotype = no growth)
+  - Rationale: iAF1260 and E. coli K-12 typically lack an assimilatory nitrate-to-ammonium pathway in the model; nitrate is not a usable nitrogen source for biosynthesis in the default reconstruction — it functions as an electron acceptor for anaerobic respiration but not as nitrogen assimilation to form amino acids. Therefore nitrate alone cannot satisfy the reduced nitrogen demand for biomass.
+  - Suggested experiments to obtain growth (model modifications / media changes):
+    - Provide ammonium (EX_nh4(e)), or
+    - Provide nitrite (EX_no2(e)) if the model supports nitrite assimilation, or
+    - Add/enable assimilatory nitrate reductase reactions and associated genes in the model (non-standard), or
+    - Use alternative nitrogen sources available in model (e.g., amino acids).
+
+Next steps (choose one):
+- Confirm the default assumptions (glucose = -10, O2 = -20, NO3 unlimited) and I will finalize the experimental plan and include the explicit FBA commands / exact expected outputs and the final predicted phenotype result.
+- Or provide exact carbon source and uptake/O2 bounds you want, and I will update the plan/prediction accordingly.

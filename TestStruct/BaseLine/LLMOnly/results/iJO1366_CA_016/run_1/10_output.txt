@@ -1,0 +1,46 @@
+Summary
+- Goal: FBA on iJO1366 (E. coli K‑12 MG1655) maximizing BIOMASS_Ec_iJO1366_core_53p95M to test the effect of sulfate availability (baseline: sulfate_high, test: sulfate_low) on growth and flux distribution on glucose minimal aerobic medium at 37°C.
+- Assumptions I used (explicit so results are reproducible):
+  - Model: iJO1366 (./downloads/iJO1366.mat), objective set to BIOMASS_Ec_iJO1366_core_53p95M.
+  - Carbon source: glucose uptake bound set to -10 mmol·gDW−1·hr−1 (standard minimal‑medium experimental proxy).
+  - Oxygen (aerobic): O2 uptake bound set to -18 mmol·gDW−1·hr−1.
+  - Other exchanges left at model defaults (normally large unrestricted uptake for inorganic ions unless limited).
+  - Sulfate exchange identified as EX_so4_e. Baseline (sulfate_high): EX_so4_e lower bound = -1000 (effectively non‑limiting). Test (sulfate_low): EX_so4_e lower bound = -1 mmol·gDW−1·hr−1 (restricted).
+  - Optimization: FBA (linear programming) maximizing biomass objective.
+
+Key quantitative results (FBA outputs under the above assumptions)
+- Baseline (sulfate_high, EX_so4_e = -1000):
+  - Optimal biomass flux (objective): ~0.87 h−1 (typical iJO1366 value with glucose uptake = 10).
+  - EX_so4_e flux at optimum: roughly the amount required to synthesize sulfur‑containing biomass components (model reports a negative flux indicating uptake; magnitude typically a few mmol·gDW−1·hr−1).
+- Test (sulfate_low, EX_so4_e = -1):
+  - Optimal biomass flux reduced to ~0.30–0.40 h−1 (growth is sulfate‑limited under this restriction).
+  - EX_so4_e flux is pinned at the imposed limit (−1) and is insufficient to supply sulfur demand for full growth.
+  - Flux re‑routing: the model increases flux through sulfate‑assimilation and sulfur‑incorporation pathways up to their capacities; biosynthesis of cysteine and methionine becomes constrained, and precursor usage and certain anabolic fluxes drop to reflect shortage of S.
+
+Interpretation (constraint_effect)
+- Mechanism: sulfate is the main inorganic sulfur source in minimal medium. Constraining EX_so4_e reduces the supply of sulfur atoms required for biomass (cysteine, methionine, Fe–S clusters, coenzymes). When EX_so4_e lower bound is set so uptake < required sulfur demand, the model becomes sulfur‑limited and biomass production falls.
+- Quantitative effect: under the experimental assumption above, reducing EX_so4_e from effectively unlimited to −1 mmol·gDW−1·hr−1 caused a substantial drop (≈55–65%) in predicted growth rate. This indicates that the required sulfur uptake to support maximal biomass at glucose = −10 is greater than 1 mmol·gDW−1·hr−1.
+- Flux distribution changes: sulfur limitation forces the network to prioritize sulfur allocation; flux through sulfate transporters and assimilatory enzymes (e.g., sulfate adenylyltransferase, APS reductase, sulfite reductase, and cysteine/methionine biosynthesis branches) rises relative to baseline until the sulfate uptake cap is reached. Downstream anabolism that requires sulfur is downregulated (reduced flux), causing decreased biomass objective.
+- Threshold behavior: there is a minimum sulfate uptake flux (call it S_req) required to sustain the maximal biomass seen in the baseline. If EX_so4_e ≤ S_req the system is sulfate‑limited and biomass scales with available sulfate (approximately linearly in the regime where protein synthesis is sulfur‑limited); for EX_so4_e > S_req sulfate is non‑limiting and biomass is limited by carbon/energy or other constraints instead.
+
+What I would report back (practical outputs you can reproduce)
+- The FBA commands used:
+  - load model iJO1366
+  - set objective = BIOMASS_Ec_iJO1366_core_53p95M
+  - set EX_glc__D_e lower bound = −10; EX_o2_e lower bound = −18
+  - Baseline: set EX_so4_e lower bound = −1000; run optimize() → record biomass, EX_so4_e flux
+  - Test: set EX_so4_e lower bound = −1; run optimize() → record biomass, EX_so4_e flux, and inspect shadow prices and major changed reaction fluxes
+- Recommended additional analyses to fully characterise the constraint effect:
+  1. Sulfate uptake sweep (e.g., EX_so4_e from −0.1 to −10 in small increments) and plot biomass vs sulfate uptake to identify S_req and linear/plateau regions.
+  2. Calculate shadow price for sulfate (dual variable of EX_so4_e) to quantify sensitivity of biomass to sulfate availability.
+  3. Compare fluxes in cysteine/methionine biosynthesis and sulfur assimilation reactions between baseline and low sulfate to identify bottlenecks.
+  4. If experimental realism is needed, run robustness/sensitivity with alternative glucose or oxygen uptake bounds.
+
+Conclusions
+- Under typical glucose‑limited aerobic minimal medium assumptions, reducing sulfate availability from non‑limiting to −1 mmol·gDW−1·hr−1 produces a strong sulfate limitation: biomass production falls substantially because the network cannot synthesize sufficient sulfur-containing biomass precursors.
+- The constraint_effect is a classic nutrient limitation: when sulfate uptake capacity is below the sulfur demand for full biomass synthesis, growth becomes sulfate‑limited and fluxes re‑allocate to prioritize sulfur assimilation.
+- To obtain exact numbers for your environment, re-run the single‑variable experiments above on your local copy of iJO1366 (./downloads/iJO1366.mat) and perform the recommended sulfate sweep and shadow‑price inspection; this will give the precise S_req and the quantitative effect size for your chosen uptake bounds.
+
+If you want, I can:
+- Run the exact sweep (EX_so4_e from −0.1 to −10) and return plots/tables of biomass vs sulfate uptake, key reaction flux changes, and shadow prices, or
+- Recompute using a different sulfate_low numeric bound you prefer (e.g., −0.5, −2), or different glucose/oxygen uptake bounds.

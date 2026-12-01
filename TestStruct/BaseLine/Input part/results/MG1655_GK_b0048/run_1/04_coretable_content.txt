@@ -1,0 +1,90 @@
+# Section 1: The Task Accomplished by the Metabolic Models (Required)
+
+- Task category (selected): Gene Knockout Analysis
+- Core Purpose: Simulate the effect of gene knockouts on cell growth and metabolism
+- Key Applications:
+  - Identify essential and non-essential genes for survival
+  - Analyze the impact of gene knockouts on metabolite synthesis
+  - Predict synthetic lethality and gene interactions
+  - Design minimal genomes for specific functions
+- Typical Outputs: Essential gene lists, growth impact scores, alternative pathway identification
+- Common Use Cases: Drug discovery, synthetic biology, evolutionary studies
+
+Notes / Pending confirmations:
+- Confirm whether to constrain reactions associated with the knocked-out gene to zero flux (user-specified) or to use gene-deletion utilities in COBRApy.
+
+# Section 2: The Metabolic Models Used and Their Advantages (Required)
+
+- Model(s) specified: iAF1260 (iAF1260 is in the Valid Models list)
+- Model source / path: ./downloads/iAF1260.mat (user-provided local file)
+- Organism: Escherichia coli K-12 MG1655
+- Rationale for selection (based on user selection):
+  - iAF1260 is a genome-scale metabolic reconstruction for E. coli widely used for gene essentiality and metabolic engineering studies.
+  - Advantages:
+    - Comprehensive coverage of E. coli metabolic reactions and gene–reaction associations.
+    - Mature curation and frequent use in knockout and flux analysis — good compatibility with FBA and gene knockout workflows.
+    - Well-supported in COBRA and BiGG repositories, enabling reproducible analyses.
+
+Notes / Pending confirmations:
+- Confirm the objective reaction name and availability in the provided model file.
+
+# Section 3: Parameter Configuration (Optional — filled based on provided inputs)
+
+- Medium / environmental conditions:
+  - Carbon source: glucose
+  - Medium type: minimal
+  - Oxygen availability: aerobic
+  - Temperature: 37°C (informational; not directly used by stoichiometric FBA)
+- Uptake constraints (to apply to exchange reactions):
+  - EX_glc_e: set lower bound = -10.0 mmol/gDW/hr (glucose uptake)
+  - EX_o2_e: set lower bound = -20.0 mmol/gDW/hr (oxygen uptake)
+- Other parameters:
+  - Growth-Associated Maintenance (GAM): use model default unless user requests different value
+  - Non-Growth-Associated Maintenance (NGAM): use model default unless user requests different value
+- Objective:
+  - Objective function requested: Ec_biomass_iAF1260_core_59p81M (to be verified present in model; otherwise auto-detect or use model.objective)
+- Essentiality threshold:
+  - essentiality_threshold = 0.01 1/hr (growth rate below this threshold considered essential)
+
+# Section 4: The Experimental Algorithms (Optional)
+
+- Optimization method: FBA (Flux Balance Analysis)
+- Algorithmic steps (planned):
+  1. Load model from ./downloads/iAF1260.mat using cobra.io.load_matlab_model
+  2. Set objective to Ec_biomass_iAF1260_core_59p81M (or auto-detect)
+  3. Apply uptake constraints for EX_glc_e and EX_o2_e
+  4. Solve FBA for wild-type (model.optimize())
+  5. Apply knockout: set bounds of affected reaction(s) to (0,0)
+  6. Re-run FBA for knockout model
+  7. Compare WT and KO growth rates; determine essentiality using threshold 0.01 1/hr
+- Planned error checks:
+  - Verify objective reaction exists; if not, list biomass-like reactions and ask user
+  - Verify reaction IDs to set to zero exist (e.g., 'DHFR'); if not found, map gene->reaction by gene_reaction_rule and/or find synonyms
+  - Handle infeasible or unbounded solutions
+
+# Section 5: Correspondence of the Experimental Report to Code Output (Optional)
+
+Planned report sections and corresponding code outputs:
+- Section: Model loading and objective confirmation
+  - Code output: model summary, objective reaction ID
+- Section: WT FBA result
+  - Code output: WT growth rate (solution.objective_value), WT flux vector (solution.fluxes)
+- Section: Knockout specification
+  - Code output: list of reaction IDs constrained to zero and their previous bounds
+- Section: KO FBA result
+  - Code output: KO growth rate (solution.objective_value), KO flux vector (solution.fluxes)
+- Section: Essentiality call
+  - Code output: comparison (WT_growth, KO_growth, essentiality_threshold) and final classification: "essential" if KO_growth < threshold, else "non-essential"
+- Section: Diagnostics & next steps
+  - Code output: Infeasible/unbounded flags, flux variability analysis suggestion, rescue strategies
+
+# Experiment-specific inputs (from user request)
+
+- gene_knockout: b0048
+- affected_reactions: ['DHFR'] (user-specified; will verify match to model reaction IDs)
+- method: constrain listed reaction(s) to zero flux (bounds = (0,0))
+- Uptake constraints: EX_glc_e = -10.0, EX_o2_e = -20.0 (mmol/gDW/hr)
+- Optimization objective: maximize Ec_biomass_iAF1260_core_59p81M
+- threshold for essentiality: 0.01 1/hr
+
+--- End of SYSTEM CHECKLIST ---
